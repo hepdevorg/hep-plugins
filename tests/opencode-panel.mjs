@@ -39,7 +39,7 @@ const strict = (target, path) => new Proxy(target, { get(value, name) {
 } });
 const list = ({ reason, age = 5 }) => `,{"id":"gateway.catalog","state":"${age < 3600 ? "unknown" : "stale"}","reason":"${reason}","source":"extension_report","age_seconds":${age}}`;
 
-async function fixture(t, { plugin = "hep-qa", env = {}, server = { status: "needs_auth", error: "" }, config = [], connections = [], listed = "", installed = true, registry = "empty", far } = {}) {
+async function fixture(t, { plugin = "hep-qa", env = {}, server = { status: "needs_auth", error: "" }, config = [], connections = [], listed = "", installed = true, keyed = false, registry = "empty", far } = {}) {
   const dir = realpathSync(mkdtempSync(join(temporary, "opencode-panel-"))), bin = join(dir, "bin"), file = name => join(dir, name);
   for (const name of ["bin", "tmp", "repo", "second"]) mkdirSync(file(name));
   for (const name of names) delete process.env[name];
@@ -90,7 +90,9 @@ esac`);
       // Ends when the server goes, as the app's own stream of events does.
       event: { async *subscribe({ signal, types }) { assert.deepEqual(types, ["server.connected"]); if (!app.gone) await new Promise(end => { streams.add(end); signal.addEventListener("abort", end, { once: true }); }); } },
       mcp: { list: lists(() => app.server ? [{ ...app.server }] : []) }, model: { list: lists(() => app.models) },
-      integration: { list: lists(() => [{ id: "mcp-hepm", methods: [{ type: "oauth", id: "oauth" }], connections: [] }, ...(app.installed || existsSync(file("installed")) ? [{ id: provider, methods: [{ type: "oauth", id: "device" }], connections: app.connections }] : [])]), oauth: {
+      integration: { list: lists(() => [{ id: "mcp-hepm", methods: [{ type: "oauth", id: "oauth" }], connections: [] }, ...(app.installed || existsSync(file("installed")) ? [{ id: provider, methods: [{ type: "oauth", id: "device" }], connections: app.connections }]
+        // As OpenCode 2.6.7 lists a provider that its settings give a key.
+        : keyed ? [{ id: provider, methods: [{ type: "key", label: "Manually enter API Key" }], connections: [] }] : [])]), oauth: {
         async connect({ integrationID, methodID, location }) { app.calls.push(["connect", integrationID, methodID, location.directory]); await app.busy; app.attempts.a1 = { integrationID, status: "pending" }; return { data: { attemptID: "a1", url: integrationID === provider ? gatewaySignIn : signIn, instructions: integrationID === provider ? "Enter code ABCD-EFGH at https://id.example" : "", mode: "auto" } }; },
         async status({ attemptID }) { return { data: { status: app.attempts[attemptID].status } }; },
         async cancel({ attemptID }) { app.calls.push(["cancel", attemptID]); app.attempts[attemptID].status = "canceled"; },
@@ -369,7 +371,7 @@ test("a refused message for a budget leads to the spending, one Enter away", asy
 
 test("hep tries a workspace key whatever older answers say, and a refused one is said after a 401 too", async t => {
   for (const [age, error] of [[2 * 86_400_000], [1000, { type: "provider.auth", status: 401, message: "x" }]]) for (const catalog of ["", `,{"id":"gateway.catalog","state":"skipped","reason":"probe_not_requested","source":"gateway"}`]) {
-    const f = await fixture(t, { installed: false, server: { status: "connected" }, listed: `,{"id":"gateway.session","state":"ok","reason":"key_present","source":"credential_store"}${catalog}` });
+    const f = await fixture(t, { installed: false, keyed: true, server: { status: "connected" }, listed: `,{"id":"gateway.session","state":"ok","reason":"key_present","source":"credential_store"}${catalog}` });
     Object.assign(f.app, { models: [{ id: "gpt-5.6", name: "gpt-5.6", providerID: provider, status: "active" }], chosen: { providerID: provider, modelID: "gpt-5.6" }, session: { id: "s", location: { directory: join(f.dir, "repo") } } });
     f.app.messages.s = [{ model: { providerID: provider, id: "gpt-5.6" }, error, time: { created: Date.now() - age, completed: Date.now() - age } }];
     f.put("probe", ["session", "catalog"].map(id => `,{"id":"gateway.${id}","state":"failed","reason":"credential_refused","source":"gateway"}`).join(""));
@@ -377,13 +379,37 @@ test("hep tries a workspace key whatever older answers say, and a refused one is
     await f.until(/✕ +Gateway +gpt-5\.6 · hepos +(?:⏎ )?Try again/);
     await f.to("Gateway");
     assert.match(f.shown().replace(/\s+/g, " "), /its workspace key does not work/);
+    await f.key("right");
+    assert.match((await f.until(/For support/)).replace(/\s+/g, " "), /To store another key, run in a terminal: hep install --harness opencode --env qa --auth key --opencode-key-file \\ --force/);
+    await f.key("escape");
     assert.equal(f.log().filter(line => line.includes("--probe")).length, 1);
     await f.key("escape");
   }
 });
 
+test("with a workspace key nobody is signed out, and an older key in OpenCode says how to renew it", async t => {
+  const model = { id: "gpt-5.6", name: "gpt-5.6", providerID: provider, status: "active" }, check = (state, reason, source) => ["session", "workspace", "catalog"].map(id => `,{"id":"gateway.${id}","state":"${state}","reason":"${reason}","source":"${source}"}`).join("");
+  // hep has nothing to say about the key yet.
+  const f = await fixture(t, { installed: false, keyed: true, server: { status: "connected" } });
+  Object.assign(f.app, { models: [model], chosen: { providerID: provider, modelID: "gpt-5.6" } });
+  await f.ready();
+  await f.to("Gateway");
+  assert.doesNotMatch(f.shown(), /[Ss]igned out|Sign in/);
+  await f.key("escape");
+  const old = await fixture(t, { installed: false, keyed: true, server: { status: "connected" }, listed: check("stale", "key_file_changed", "settings") });
+  Object.assign(old.app, { models: [model], chosen: { providerID: provider, modelID: "gpt-5.6" } });
+  await old.ready();
+  await old.until(/▲ +Gateway +gpt-5\.6 · hepos/);
+  await old.to("Gateway");
+  assert.match(old.shown().replace(/\s+/g, " "), /OpenCode does not have the workspace key that hep stores now\. It has an older one, or none\./);
+  await old.key("right");
+  assert.match((await old.until(/For support/)).replace(/\s+/g, " "), /To give OpenCode that key, run in a terminal: hep install --harness opencode --env qa --auth key --opencode-key-file \\ --force/);
+  assert.match(old.shown(), /key file changed/);
+  await old.key("escape", "escape");
+});
+
 test("what hep found about a key stays until something about that key changes", async t => {
-  const f = await fixture(t, { installed: false, server: { status: "connected" }, listed: `,{"id":"gateway.session","state":"ok","reason":"key_present","source":"credential_store"}` });
+  const f = await fixture(t, { installed: false, keyed: true, server: { status: "connected" }, listed: `,{"id":"gateway.session","state":"ok","reason":"key_present","source":"credential_store"}` });
   Object.assign(f.app, { models: [{ id: "gpt-5.6", name: "gpt-5.6", providerID: provider, status: "active" }], chosen: { providerID: provider, modelID: "gpt-5.6" } });
   const result = reason => f.put("probe", `,{"id":"gateway.session","state":"ok","reason":"authenticated","source":"gateway"},{"id":"gateway.catalog","state":"${reason === "models_listed" ? "ok" : "failed"}","reason":"${reason}","source":"gateway"}`), tries = () => f.log().filter(line => line.includes("--probe")).length;
   for (const [reason, row] of [["models_listed", /● +Gateway +gpt-5\.6 · hepos/], ["credential_refused", /✕ +Gateway +gpt-5\.6 · hepos +(?:⏎ )?Try again/]]) {
