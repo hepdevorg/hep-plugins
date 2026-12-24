@@ -4,7 +4,8 @@ import { brainHere, setupBrain, type Checkout } from "./brain-setup.ts";
 import { deferred, type HepTools } from "./hep-tools.ts";
 import { apps, describe, gatewayProof, loading, patience, readOverview, unanswered, type Can, type Item, type Live, type Mcp, type Notice, type Overview, type State } from "./hub.ts";
 import { directory, flags, forget, hepCommands, sameChoice, sections, switchDetail, switchEffect, switchQuestion, switchTitle, terminal, text, verified, type Target } from "./panel-state.ts";
-import { support, type Address, type Model, type Page } from "./panel-layout.ts";
+import { support, type Address, type Model, type Page, type Search } from "./panel-layout.ts";
+import { ranked, readRefusal, readServers, type Listing, type Refusal } from "./mcp-search.ts";
 import type { Copied } from "./clipboard.ts";
 import type { Report } from "./report.ts";
 import type { SessionUsage } from "./session-usage.ts";
@@ -285,8 +286,9 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
       };
       const openHere = async (url: string, name?: string) => { if (await openPage(url, name)) await showAddress(url); };
       // From a row: the panel stays usable while the browser starts.
-      const openBeside = ({ url, name }: { url: string; name: string }) => void openPage(url, name)
-        .then(unseen => unseen && (acting ? update({ notice: { words: [`No browser opened here. Open ${name} again for the address`, "No browser · open it again for the address"], failed: true } }) : start(() => showAddress(url))))
+      // here takes over the address where another page than the first one is open.
+      const openBeside = ({ url, name }: { url: string; name: string }, here?: (work: () => Promise<void>) => boolean) => void openPage(url, name)
+        .then(unseen => unseen && !here?.(() => showAddress(url)) && (acting ? update({ notice: { words: [`No browser opened here. Open ${name} again for the address`, "No browser · open it again for the address"], failed: true } }) : start(() => showAddress(url))))
         .catch(() => update({ notice: "That did not work. Try again" }));
       // For where no browser opened, or not the right one: the address is in the clipboard before anybody asks.
       const byHand = (url: string, step: AbortSignal, lead = ""): Address => {
@@ -528,6 +530,129 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         }
         update({ live: { ...state.live, mcp }, notice: mcp.state === "connected" ? "MCP is connected" : mcp.state === "signed_out" ? mcp.why : undefined });
       };
+      // What hep listed last without a search, so that the page opens with it the next time.
+      let listed: Listing | undefined;
+      const servers = async (search: string, limit: number, cursor: string | undefined, step: AbortSignal): Promise<Listing | Refusal> => {
+        const { args, timeout } = hepCommands.servers(env, search, limit, cursor);
+        for (let again = false; ; again = true) {
+          let heard = "";
+          const result = await startHep(args, cwd, step, timeout, undefined, { line: true, heard: chunk => { heard = (heard + chunk).slice(-8192); } }).result;
+          const list = result.code === 0 ? readServers(result.stdout, env) : undefined;
+          if (list) return list;
+          const refusal = readRefusal(result, heard);
+          // Another terminal can have changed the workspace just then.
+          if (refusal.why !== "unsure" || again) return refusal;
+        }
+      };
+      // The person connects, asks or sets up on the server's own page. The panel only finds it.
+      const searchMcp = async () => {
+        let turn = 0, wanted = "", step: AbortController | undefined, cursor: string | undefined, loading = false, visited = 0, went = false, url: string | undefined, workspace = "";
+        let helps: (() => void) | undefined, left = deferred<(() => Promise<void>) | undefined>();
+        const instead = (work: () => Promise<void>) => { const here = model.page === page; if (here) left.resolve(work); return here; };
+        const search: Search = { from: "", behind: false,
+          enter(id) {
+            if (search.told) return helps?.();
+            const at = page.options.findIndex(o => o.id === id), server = page.options[at];
+            // It would open a page from before the search.
+            if (search.behind || !server) return;
+            page.index = at;
+            visited = Date.now();
+            went = true;
+            openBeside({ name: server.label, url: server.url }, instead);
+          },
+          typed() {
+            if (page.filter.trim() === wanted && !search.told) return;
+            if (state.notice) update({ notice: undefined });
+            void ask("new");
+          },
+          moved() { if (cursor && !loading && !search.behind && !search.told && page.index >= page.options.length - 1) void ask("more"); },
+          // Whoever comes back from the browser has changed something there. Two seconds: a second Enter is no return.
+          seen() { if (visited && Date.now() - visited > 2000 && !loading && !search.behind) { visited = 0; update({ notice: undefined }); void ask("again"); } },
+        };
+        const page = { title: "MCP servers", filter: "", index: 0, options: [] as Listing["options"], search,
+          done() { if (model.page === page) model.page = undefined; left.resolve(undefined); model.render(); } };
+        const tell = (words: string, does?: string, help?: () => void, tone: "warn" | "note" = "warn") => { search.told = { words, tone, does }; helps = help; };
+        const fill = (list: Listing) => {
+          ({ cursor, workspace } = list);
+          url = list.url ?? url;
+          search.from = list.name;
+          page.options = wanted ? list.options : ranked(list.options);
+          if (!page.options.length) tell(wanted ? "No MCP server has all these words." : "There is no MCP server here yet.", url && "Add one yourself", () => openBeside({ name: "hepos MCP", url: url! }, instead), "note");
+        };
+        const refuse = ({ why, said }: Refusal) => {
+          const retry = () => void ask("new", 0);
+          // Without an answer the last ones still help. Otherwise they may not be this person's any more.
+          if (why !== "silent") page.options = [];
+          switch (why) {
+          case "missing": return tell("Searching needs the hep command. Install it, then try again.", "Try again", retry);
+          case "signed_out": case "unsure": return tell(why === "unsure" && said ? said : "hep is signed out, and the search needs its sign-in.", "Sign in", () => instead(signInHep));
+          case "access": return tell("You cannot use hepos MCP in this workspace.", "Change workspace", () => instead(switchWorkspace));
+          case "mcp_old": return tell("hepos MCP cannot search yet.", "Try again", retry);
+          // Without any answer before, it is the command that hep does not know.
+          case "search": return wanted && workspace ? tell("This search does not work. Change it.") : tell("This hep cannot search yet. Update hep, then try again.", "Try again", retry);
+          }
+          tell("hepos MCP did not answer.", "Try again", retry);
+        };
+        // new: for what the person typed. more: what comes after the last one. again: the same, as it is now.
+        // Only the answer to the newest of them counts.
+        const ask = async (what: "new" | "more" | "again", wait = 250): Promise<void> => {
+          const own = ++turn, old = () => own !== turn || signal.aborted;
+          step?.abort();
+          step = new AbortController();
+          const both = AbortSignal.any([signal, step.signal]), text = page.filter.trim(), first = what === "new";
+          if (first) { wanted = text; search.told = undefined; search.behind = page.options.length > 0 || text !== ""; search.tail = undefined; }
+          loading = what === "more";
+          if (loading) search.tail = "Loading more…";
+          model.render();
+          if (first && wait) await delay(wait);
+          if (switching) await switching;
+          if (old()) return;
+          const answer = await servers(text, text || loading ? 20 : 50, loading ? cursor : undefined, both);
+          if (old()) return;
+          loading = search.behind = false;
+          const id = page.options[page.index]?.id;
+          if ("why" in answer) {
+            if (what === "more") {
+              if (answer.why === "cursor") return ask("new", 0);
+              search.tail = "More did not load. ↓ tries again";
+              // A list that was not read again is only a little older.
+            } else if (first || answer.why !== "silent") refuse(answer);
+          } else if (what === "more") {
+            search.tail = undefined;
+            cursor = answer.cursor;
+            page.options = [...page.options, ...answer.options.filter(o => !page.options.some(({ id }) => id === o.id))];
+          } else {
+            if (!text) listed = answer;
+            // Pages that came after the first one stay, unless this is another workspace.
+            if (first || workspace !== answer.workspace || page.options.length <= answer.options.length) fill(answer);
+            else page.options = page.options.map(o => answer.options.find(({ id }) => id === o.id) ?? o);
+            page.index = first ? 0 : Math.max(0, page.options.findIndex(o => o.id === id));
+          }
+          model.render();
+        };
+        try {
+          if (listed?.workspace !== state.overview?.workspace?.id) listed = undefined;
+          if (listed) fill(listed);
+          void ask(listed ? "again" : "new", 0);
+          for (;;) {
+            model.page = page;
+            model.render();
+            const work = await Promise.race([left.promise, closed.promise]);
+            if (!work) return;
+            left = deferred();
+            await work();
+            if (signal.aborted) return;
+            void ask(search.told ? "new" : "again", 0);
+          }
+        } finally {
+          turn++;
+          step?.abort();
+          if (model.page === page) model.page = undefined;
+          model.render();
+          // The row counts what is still to connect.
+          if (went) void readHep();
+        }
+      };
       // In OpenCode only a newer hep can list them again, and the first try tells. Until then nothing offers it.
       let lists = target.harness !== "opencode";
       const refreshModels = async (quietly = false, opening = false) => {
@@ -673,6 +798,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
           return update(notice ? { notice } : {});
         }
         switch (`${id} ${action}`) {
+        case "hepm Search": return searchMcp();
         case "hepm Sign in": if (target.harness === "opencode" && !state.can.mcpSignIn) return openList("Sign in to MCP?", `Choose ${target.server}.`, item);
           return (actions.signInMcp || target.harness === "pi") && (state.can.mcpSignIn ?? state.can.mcp) ? signInMcp() : stage(item.command!);
         case "hepm Try again": case "hepm Reconnect": return reconnectMcp();

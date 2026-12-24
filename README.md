@@ -108,13 +108,13 @@ model request, and nothing it shows is sent to the model. Add `doctor`, `setup`,
 shows its details, `r` reads everything again, `m` does what Enter does on the Gateway row, such as choosing a
 model, and Esc goes back or stops the step under way. In the Desktop
 and VS Code apps you click, and there are buttons for details, refresh and back. What omp's section says about
-spending, Brain setup, approvals and workspaces holds here too. In Claude Code:
+spending, MCP servers, Brain setup, approvals and workspaces holds here too. In Claude Code:
 
 - **MCP (hepm):** *Sign in* asks, opens your browser and brings the tools into the running session. Newer versions
   of Claude Code then ask whether that sign-in was you; choose Yes. If you press Esc and finish in the
   browser later, that question still comes and the row then changes by itself. After a No, only Claude
   Code's own `/mcp` can sign in for the rest of that session. A plugin cannot list MCP servers or reconnect
-  one, so *Manage* opens Claude Code's `/mcp`.
+  one, so *Manage* (behind → once it is connected) opens Claude Code's `/mcp`.
 - **No browser:** while a sign-in waits, its address is already in your clipboard, so you can paste it in
   any browser. `c` copies it again and `a` shows it: below the panel, or alone in the window where there is
   no room below, and Esc brings the panel back. A mouse selection in Claude Code gives the whole address.
@@ -192,9 +192,16 @@ not answered after 12 seconds counts as not checked.
   over SSH. During a sign-in, `c` copies again and `a` shows the address alone on the screen, so that you can
   select it in one piece. `a` is there too when a page could be neither opened nor copied, and when
   you press Enter again after "sent". Opening or refreshing the panel never touches the clipboard.
-- **MCP (hepm):** signing in uses omp's own OAuth and brings the tools into the running session. The panel does
+- **MCP servers:** once omp is connected, Enter on the MCP row searches the MCP servers of your workspace and the
+  rest of the hepos catalog while you type. Enter on one opens its page in your browser and copies the address:
+  there you connect it, turn it on or ask an admin for it. The panel does none of that by itself. When you
+  come back, your next key reads the list again. The search needs a hep with `hep mcp list` and uses hep's own
+  sign-in, not omp's. "2 to connect" on the row counts the servers that only need your account or your setup; they
+  are no alarm.
+- **MCP (hepm), the connection:** signing in uses omp's own OAuth and brings the tools into the running session. The panel does
   this only for the server name and address the plugin ships. *Reconnect* and *Try again* restart the
-  connection for every omp session that shares it. omp may ask your model once for a one-line
+  connection for every omp session that shares it. While it works, *Reconnect* is behind →, for example to see the
+  tools of a server that you just connected. omp may ask your model once for a one-line
   hint when more than a dozen tools arrive, as it does after `/mcp reauth`.
 - **Gateway with a key** (`hep install --auth key`): the row says so and offers no sign-in.
 - **Brain:** *Set up* suggests the project that matches the repository, names the workspace and the files,
@@ -254,6 +261,7 @@ model request. It asks Pi to list your hepos models, which shows whether the Gat
 With a workspace key, hep tries the key instead. Whatever nobody could check, the panel names instead of saying
 that nothing needs you. From there you can:
 
+- **MCP servers:** Enter on a connected MCP row searches them, as in [omp](#omp). *Reconnect* is then behind →.
 - **MCP (hepm):** sign in or connect again. After your yes the panel runs Pi's own `/mcp login hepm` or
   `/mcp reconnect hepm`, and only while Pi is idle. Pi does not tell extensions when a connection drops
   later, so the row says when hepm last answered, and an hour later it counts as not checked. If you
@@ -298,6 +306,7 @@ It lists the plugin by commit in `/plugins`, not by version.
 In OpenCode's terminal app, `/hep` (`/hep-qa` on QA, also in the command palette) opens the same panel as in
 [omp](#omp), without the Lesson row. It needs OpenCode 2.3 or later and makes no model request when it opens.
 
+- **MCP servers:** Enter on a connected MCP row searches them, as in [omp](#omp). *Manage*, behind →, opens `/mcps`.
 - **MCP (hepm) and the Gateway:** sign in to each through OpenCode's own sign-in. The Gateway row also sets hepos models up,
   and OpenCode loads them without a restart. To choose a model or manage hepm, the panel opens OpenCode's `/models`
   or `/mcps`. Over SSH it leaves the sign-ins to `/mcps` and `/connect`, which take the address your browser ends on.
@@ -306,7 +315,7 @@ In OpenCode's terminal app, `/hep` (`/hep-qa` on QA, also in the command palette
 - **Another folder:** the panel is about the folder of the open session, and begins again when that changes.
 - **A server on another computer** (`opencode --server`): the panel shows the model, the Gateway and hepm there. It
   does not run the hep on your computer or read its files instead, so spending, approvals, workspace and Brain stay
-  unknown. Both computers need the plugin.
+  unknown and MCP servers cannot be searched. Both computers need the plugin.
 
 Without the panel, sign in to hepm in `/mcps`. For hepos models run `@hep-setup` or
 `hep install --harness opencode` in a terminal. Then open `/connect`, type `hep` and choose **hepos Gateway** to sign in,

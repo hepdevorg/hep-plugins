@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { listing, mcpCase, server as mcpServer } from "./fake-mcp.mjs";
 import { registerPanel } from "../src/scripts/panel.ts";
 import { piActions } from "../src/scripts/pi-live.ts";
 
@@ -36,6 +37,7 @@ function pi(t, { error, reload = false, checks = "", installed = true, connectio
   program("hep", `case "$1 $2" in
 "overview "*) echo '${JSON.stringify(overview)}';;
 "doctor "*) echo '{"schema_version":1,"observed_at":"'$(date -u +%FT%TZ)'","harness":"pi","environment":"prod","checks":[{"id":"cli.session","state":"ok","reason":"credential_present","source":"credential_store"},{"id":"brain.config","state":"ok","reason":"configured","source":"checkout"},{"id":"brain.render","state":"ok","reason":"managed_block_present","source":"checkout"},{"id":"registry.installs","state":"ok","reason":"empty","source":"manifest"}'"$(case " $* " in *--probe*) cat ${root}/probe;; *) cat ${root}/checks; [ -f ${root}/listed ] && echo ',{"id":"gateway.catalog","state":"unknown","reason":"'$(cat ${root}/listed)'","source":"extension_report","age_seconds":'$(($(date +%s) - $(date -r ${root}/listed +%s)))'}';; esac)"']}'; echo "$@" >> ${root}/log;;
+${mcpCase.replaceAll("$d", root)}
 "install --harness") echo '{"files":["~/.pi/x"]}';;
 esac`);
   // hep can read a file at any moment, so each one changes at once.
@@ -185,14 +187,15 @@ test("a hepm that failed connects again inside the panel, which says how it went
   f.state.connection = "MCP HTTP request failed with status 403"; await again();
   await f.until(/▲ MCP +This account has no access/);
   f.state.connection = ""; await again();
-  await f.until(/● MCP +14 tools, connected just now +⏎ Reconnect/);
+  await f.until(/● MCP +14 tools, connected just now +⏎ Search/);
   assert.deepEqual([f.sent, f.state.prompts], [["/mcp reconnect hepm", "/mcp reconnect hepm"], []]);
-  await again(); await done; await sleep(20);
+  const reconnect = async () => { f.press("right"); await f.until(/› +Search *\n +Reconnect/); f.press("down", "enter"); await f.until(/Connect to MCP again\?[^]*› +Cancel/); f.press("up", "enter"); };
+  await reconnect(); await done; await sleep(20);
   let next = f.open();
   await f.until(/Nothing needs you[^]*● MCP +14 tools, connected just now/);
   // Pi reports a failure only in its chat. The old connection then proves nothing, and nobody is asked to test in a loop.
   await f.focus("MCP");
-  f.state.connection = "MCP HTTP request failed with status 503"; await again(); await next; await sleep(20);
+  f.state.connection = "MCP HTTP request failed with status 503"; await reconnect(); await next; await sleep(20);
   next = f.open();
   await f.until(/Not checked: MCP[^]*· MCP +14 tools, see Pi's chat/);
   assert.doesNotMatch(f.shown(), /Test/);
@@ -202,6 +205,21 @@ test("a hepm that failed connects again inside the panel, which says how it went
   f.result({ toolName: "mcp__hepm__brain_recall", isError: false }); f.press("r");
   await f.until(/Nothing needs you[^]*● MCP +14 tools, connected just now/);
   f.press("esc"); await next;
+});
+
+test("Enter on a connected MCP searches its servers and opens the page of one", async t => {
+  const f = pi(t);
+  await sleep(5);
+  f.state.tools = 14;
+  f.result({ toolName: "mcp__hepm__brain_recall", isError: false });
+  f.put("list--", listing([mcpServer("alpha"), mcpServer("notion", "needs_connecting", "connect")], null, { env: "prod" })); f.put("list-no-", listing([mcpServer("notion", "needs_connecting", "connect")], null, { env: "prod" }));
+  const done = f.open();
+  await f.until(/MCP +14 tools, connected just now/); await f.focus("MCP");
+  f.press("enter"); await f.until(/MCP servers +Acme\n[^]*› ● Alpha/);
+  f.press("n", "o"); await f.until(/Search no▏ *\n[^]*› ◆ Notion/);
+  f.press("enter"); await f.until(/MCP servers[^]*Opening Notion in your browser · address copied/);
+  assert.deepEqual([f.read("opened"), f.read("clipboard"), f.state.prompts], ["https://app.mcp.qa.hep.dev/catalog/notion\n", "https://app.mcp.qa.hep.dev/catalog/notion", []]);
+  f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
 });
 
 test("a hepm connection from over an hour ago is not fine any more, until the agent hears from it again", async t => {

@@ -36,7 +36,7 @@ const differs = state => ({ state, reason: state === "ok" ? "authenticated" : "l
 const table = [
   ["hepm", "connected", mcp({ state: "connected", tools: 1 }), "fine"], ["hepm", "connected 59 min ago", mcp({ state: "connected", tools: 1, at: now - hour + 60_000 }), "fine"],
   ["hepm", "connected an hour ago", mcp({ state: "connected", tools: 1, at: now - hour }), "unchecked"], ["hepm", "connected at the latest an hour ago", mcp({ state: "connected", tools: 1, since: now - hour }), "unchecked"],
-  ["hepm", "connecting", mcp({ state: "connecting" }), "checking"], ["hepm", "signed out", mcp({ state: "signed_out" }), "needs"], ["hepm", "failed", mcp({ state: "failed" }), "needs"],
+  ["hepm", "servers to connect", section("mcp", { state: "ok", open: 2, more: false }), "fine"], ["hepm", "connecting", mcp({ state: "connecting" }), "checking"], ["hepm", "signed out", mcp({ state: "signed_out" }), "needs"], ["hepm", "failed", mcp({ state: "failed" }), "needs"],
   ["hepm", "turned off", mcp({ state: "off" }), "fine"], ["hepm", "another server", mcp({ state: "other" }), "needs"], ["hepm", "unknown", mcp({ state: "unknown" }), "unchecked"], ["hepm", "asked to reconnect", mcp({ state: "unknown", told: true, tools: 1 }), "unchecked"],
 
   ["gateway", "listed", gateway({ state: "ready" }), "fine"], ["gateway", "model not listed", gateway({ state: "ready", gone: true }), "needs"], ["gateway", "pending", gateway({ state: "pending" }), "checking"],

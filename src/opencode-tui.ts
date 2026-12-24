@@ -9,7 +9,7 @@ import { brainHere } from "./scripts/brain-setup.ts";
 import { brandName, colored, inks, type Role, type Span } from "./scripts/ink.ts";
 import { near, openCodeActions, type OpenCode, type OpenCodeContext } from "./scripts/opencode-live.ts";
 import { copy, local as computer } from "./scripts/panel.ts";
-import type { Model, Row } from "./scripts/panel-layout.ts";
+import { choose, type Model, type Row } from "./scripts/panel-layout.ts";
 import { createPanel } from "./scripts/panel-steps.ts";
 import { screen, type Terminal } from "./scripts/panel-view.ts";
 
@@ -88,7 +88,7 @@ export default {
     function draw(model: Model, signal: AbortSignal, close: () => void) {
       const body = new TextRenderable(renderer, { wrapMode: "none" });
       const box = new BoxRenderable(renderer, { focusable: true, paddingBottom: 1, onKeyDown: ({ name, sequence, ctrl, meta, shift }: Key) =>
-        key(ctrl || meta ? `${ctrl ? "ctrl" : "meta"}+${name}` : keys[name] ?? (/^[^\p{Cc}]$/u.test(sequence) ? sequence : shift && name.length === 1 ? name.toUpperCase() : name)) });
+        key(ctrl || meta ? `${ctrl ? "ctrl" : "meta"}+${name}` : keys[name] ?? (/^[^\p{Cc}]$/u.test(sequence) ? sequence : shift && name.length === 1 ? name.toUpperCase() : name), sequence) });
       const terminal: Terminal = { requestRender: () => paint(), async suspend(work) {
         await renderer.suspend();
         try { return await work(); } finally { await renderer.resume(); }
@@ -115,7 +115,7 @@ export default {
       body.onMouseUp = ({ y }: { y: number }) => {
         const id = drawn[y - body.y]?.id;
         if (id === undefined || renderer.getSelection()?.getSelectedText()) return;
-        if (model.page) return model.page.done(id);
+        if (model.page) return choose(model.page, id);
         model.focus = id;
         model.act(id);
       };

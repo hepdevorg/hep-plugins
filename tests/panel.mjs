@@ -6,10 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { failure, listing, mcpCase, server } from "./fake-mcp.mjs";
 import { describe, readOverview } from "../src/scripts/hub.ts";
 import { inks, signs } from "../src/scripts/ink.ts";
 import { layout, support } from "../src/scripts/panel-layout.ts";
 import { registerPanel } from "../src/scripts/panel.ts";
+import { readServers } from "../src/scripts/mcp-search.ts";
 import { text } from "../src/scripts/panel-state.ts";
 import { view } from "../src/scripts/panel-view.ts";
 import { sessionUsage } from "../src/scripts/session-usage.ts";
@@ -55,6 +57,7 @@ case "$1 $2" in
 "login "*) printf 'To sign hep in to hepos (QA), open\\n  https://id.qa.hep.dev/device\\nand confirm the code ABCD-EFGH. Waiting…\\n' >&2
  case " $* " in *" --no-browser "*) ;; *) [ -n "$SSH_CONNECTION" ] || { echo page >> $d/pages; echo 'hep opened that page in your browser.' >&2; };; esac
  while [ ! -f $d/approve ]; do sleep .05; done;;
+${mcpCase}
 "brain scope") [ -f $d/refused ] && exit 5; echo '{"scopes":[{"path":"/company"},{"path":"/projects/accounts"},{"path":"/projects/repo"},{"path":"/projects/BAD SLUG"},{"path":"/teams/core"}]}';;
 "brain api") [ -f $d/refused ] && exit 5; echo '{"id":"'$(cat $d/key 2>/dev/null || echo $current)'"}';;
 "brain init") echo $@ | grep -q -- "--workspace $current" || ! echo $@ | grep -q -- --workspace || exit 10; echo "project: $4" > .brain.yaml; printf '/.brain.local.yaml\\n/CLAUDE.local.md\\n' >> .gitignore; [ -f $d/moves ] && echo ${beta} > $d/current;;
@@ -905,8 +908,205 @@ test("opening and refreshing only read hepm. Its own row connects again, after a
   await f.focus("MCP");
   f.press("r"); await f.until(/Refreshing/); await f.until(/needs you *\n/);
   assert.equal(connects, 1);
-  assert.match(f.shown(), /MCP +14 tools ready +⏎ Reconnect/);
+  assert.match(f.shown(), /MCP +14 tools ready +⏎ Search/);
+  // Connecting again stays with the details.
+  f.press("right"); await f.until(/› +Search *\n +Reconnect/); f.press("down", "enter"); await f.until(/Connect to MCP again\?[^]*› +Cancel/); f.press("enter"); await f.until(/At a glance/);
+  assert.equal(connects, 1);
   f.press("esc"); await done;
+});
+
+test("a connected MCP row searches, and tells what is still to connect without an alarm", () => {
+  const row = (mcp, state) => { const { items, headline } = hub({ approvals: { state: "ok", waiting: 0 }, mcp }, state); return [...["value", "tone", "health", "action", "also"].map(key => items.find(({ id }) => id === "hepm")[key]), headline]; };
+  const quiet = "Nothing needs you", some = { state: "ok", connected: 3, needs_you: 2, more: false };
+  assert.deepEqual(row(some), ["14 tools ready · 2 to connect", "wait", "fine", "Search", "Reconnect", quiet]);
+  assert.deepEqual(row({ ...some, more: true })[0], "14 tools ready · 2+ to connect");
+  for (const none of [undefined, { ...some, needs_you: 0 }, { state: "signed_out" }, { state: "unsupported" }, { state: "ok", needs_you: "2" }]) assert.deepEqual(row(none), ["14 tools ready", "ok", "fine", "Search", "Reconnect", quiet]);
+  assert.deepEqual(hub({ mcp: some }).items.find(({ id }) => id === "hepm").brief, ["2 to connect"], "a narrow window says why the row is blue");
+  // Where the connections fold into one line, it is not among those with nothing to do.
+  const folded = layout(width, { sign: () => "" }).hub({ hub: hub({ approvals: { state: "ok", waiting: 0 }, mcp: some }), focus: "spend" }, 78, 13).map(({ line }) => line.map(([s]) => s).join("")).join("\n");
+  assert.match(folded, /◆ MCP +14 tools ready · 2 to connect\n +● Workspace, Gateway, Registry: nothing to do/);
+  // Its own connection comes first.
+  for (const [mcp, action] of [[{ state: "signed_out" }, "Sign in"], [{ state: "failed" }, "Try again"], [{ state: "unknown" }, "Test"], [{ state: "off" }, "Turn on"]]) {
+    const [value, , , does] = row(some, { live: { ...connected, mcp } });
+    assert.deepEqual([does, /to connect/.test(value)], [action, false]);
+  }
+  const far = describe({ target: { ...omp, harness: "opencode" }, away: true, live: connected, can: { mcp: true }, now: 0 }).items.find(({ id }) => id === "hepm");
+  assert.equal(far.action, "Manage", "hep here knows nothing about the other computer");
+});
+
+test("each state of a server has its shape, its words and what Enter does", () => {
+  const said = (state, next, more) => { const [{ tone, says, does, about }] = readServers(listing([server("x", state, next, more)]), "qa").options; return [tone, says[0], does, about]; };
+  const about = "About x";
+  for (const [state, next, ...rest] of [
+    ["connected", "none", "ok", "Connected", "Open", about], ["needs_connecting", "connect", "wait", "Needs your account", "Connect", about], ["needs_connecting", "reconnect", "warn", "Needs connecting again", "Connect again", about],
+    ["needs_setup", "set_up", "wait", "Needs your setup", "Set it up", about], ["needs_setup", "turn_on", "note", "Not on; you can turn it on", "Turn it on", about], ["needs_setup", "ask", "note", "Needs an admin's setup", "Ask an admin", about],
+    ["needs_setup", "wait", "busy", "Waiting for an admin", "Open", about], ["can_request", "request", "note", "Not on in this workspace", "Ask for it", about], ["requested", "wait", "busy", "You asked; waiting for an admin", "Open", about],
+    ["not_allowed", "ask", "off", "Not allowed here", "Open", "Your workspace's rules refuse it. Its page says more."], ["not_allowed", "review_rules", "off", "Not allowed here", "Open", "Your workspace's rules refuse it. Its page leads to them."],
+    ["unavailable", "try_again", "warn", "Not responding", "Open", about], ["unavailable", "none", "off", "Not available", "Open", about], ["something_new", "connect", "off", "Not available", "Open", about], ["constructor", "none", "off", "Not available", "Open", about],
+  ]) assert.deepEqual(said(state, next), rest, `${state} ${next}`);
+  assert.deepEqual([12, 1, 0, null, "7"].map(tools => said("connected", "none", { tools })[1]), ["Connected · 12 tools", "Connected · 1 tool", "Connected · 0 tools", "Connected", "Connected"]);
+});
+
+test("only hepos pages are taken from a server list, and other people's words cannot steer the terminal", () => {
+  const list = readServers(listing([server("good", "connected", "none", { name: "\x1b[31mGood\n", description: "a\u202eb\x07" }), ...["https://evil.example/x", "http://app.mcp.qa.hep.dev/x", "https://evilhep.dev/", undefined].map(url => server("bad", "connected", "none", { url })), null]), "qa");
+  assert.deepEqual(list.options.map(({ label, about }) => [label, about]), [["Good", "a b"]]);
+  assert.deepEqual([readServers(listing([]), "prod"), readServers("{}", "qa"), readServers("nonsense", "qa")], [undefined, undefined, undefined]);
+});
+
+const servers = [server("alpha", "can_request", "request"), server("linear", "connected", "none", { tools: 12 }), server("notion", "needs_connecting", "connect"), server("own", "not_allowed", "ask")];
+const acmeServers = { ...linked, approvals: { state: "ok", waiting: 0 }, mcp: { state: "ok", connected: 1, needs_you: 1, more: false } };
+// A panel on its page of servers.
+async function searching(t, lists = { "list--": listing(servers) }, { openPage = () => true, clipboard } = {}) {
+  const f = opening(t, openPage, clipboard);
+  f.put("overview", JSON.stringify(overview(acmeServers)));
+  for (const [name, text] of Object.entries(lists)) f.put(name, text);
+  const done = f.open();
+  await f.focus("MCP");
+  return Object.assign(f, { done, asked: () => f.log().split("\n").filter(line => line.startsWith("mcp ")), async enter() { f.press("enter"); await f.until(/MCP servers/); }, type: words => f.press(...words) });
+}
+
+test("Enter on MCP shows the workspace's servers, what is connected first, and Enter on one opens its page and stays", async t => {
+  const f = await searching(t);
+  assert.match(f.shown(), /◆ MCP +14 tools ready · 1 to connect +⏎ Search/);
+  await f.enter(); await f.until(/Alpha/);
+  assert.match(f.shown(), /› MCP servers +Acme\n[^]*Search ▏\n[^]*› ● Linear +Connected · 12 tools *\n +About linear\n +◆ Notion +Needs your account\n +○ Alpha +Not on in this workspace\n +· Own +Not allowed here\n[^]*⏎ Open +Esc Back/);
+  f.press("down"); assert.match(f.shown(), /› ◆ Notion[^]*About notion[^]*⏎ Connect +Esc/);
+  f.press("down"); assert.match(f.shown(), /⏎ Ask for it/);
+  f.press("down"); assert.match(f.shown(), /› · Own +Not allowed here *\n +Your workspace's rules refuse it\. Its page says more\.[^]*⏎ Open/);
+  f.press("up", "up", "enter"); await f.until(/MCP servers[^]*Opening Notion in your browser · address copied\n/);
+  assert.deepEqual([f.opened, f.copied()], [["https://app.mcp.qa.hep.dev/catalog/notion"], "https://app.mcp.qa.hep.dev/catalog/notion"]);
+  assert.doesNotMatch(f.shown(), /https:/);
+  assert.deepEqual(f.asked(), ["mcp list --env qa --json --limit 50"]);
+  const before = f.log().match(/^overview/gm).length;
+  f.press("esc"); await f.until(/At a glance/); await sleep(50);
+  assert.equal(f.log().match(/^overview/gm).length, before + 1, "the row counts again");
+  // The next time the page opens with what it knew.
+  f.put("list--.hold", ""); f.press("enter"); assert.match(f.shown(), /MCP servers[^]*Linear/); rmSync(join(f.root, "../list--.hold"));
+  f.press("esc", "esc"); await f.done;
+});
+
+test("typing asks hep once it stops, with the words as one argument, and keeps the old list until the answer", async t => {
+  const f = await searching(t, { "list--": listing(servers), "list--google drive-": listing([server("gdrive", "can_request", "request")]), "list--google drive-.hold": "" });
+  await f.enter(); await f.until(/Linear/);
+  f.type("-google drive"); await f.until(/Search -google drive▏ +Searching…/);
+  for (let i = 0; i < 100 && f.asked().length < 2; i++) await sleep(10);
+  assert.deepEqual(f.asked().slice(1), ["mcp list --env qa --json --limit 20 -- -google drive"]);
+  // The rows are from before the search, so Enter takes none of them.
+  assert.match(f.shown(), /Linear[^]*Esc Back/); assert.doesNotMatch(f.shown(), /⏎/);
+  f.press("enter"); await sleep(20); assert.deepEqual(f.opened, []);
+  rmSync(join(f.root, "../list--google drive-.hold")); await f.until(/› ○ Gdrive/);
+  assert.doesNotMatch(f.shown(), /Linear|Searching/);
+  f.type(" "); await sleep(300); assert.equal(f.asked().length, 2, "the same words");
+  // An arrow or a chord is no text, and a paste is.
+  f.press("\x1b[D", "right", "\x01"); assert.match(f.shown(), /Search -google drive ▏/);
+  f.press("\x1b[200~ x\x1b[201~"); assert.match(f.shown(), /Search -google drive {2}x▏/);
+  f.press("esc", "esc"); await f.done;
+});
+
+test("an older answer never replaces a newer one, and its hep is stopped", async t => {
+  const f = await searching(t, { "list--": listing(servers), "list-n-": listing([server("nope")]), "list-n-.hold": "", "list-no-": listing([server("notion", "needs_connecting", "connect")]) });
+  await f.enter(); await f.until(/Linear/);
+  f.type("n"); for (let i = 0; i < 100 && f.asked().length < 2; i++) await sleep(10);
+  await sleep(50); f.type("o"); await f.until(/› ◆ Notion/);
+  rmSync(join(f.root, "../list-n-.hold")); await sleep(100);
+  assert.doesNotMatch(f.shown(), /Nope/);
+  assert.equal(readFileSync(join(f.root, "../stopped"), "utf8"), "n\n");
+  // Back to the words from before, while an answer is on its way.
+  f.put("list-nox-.hold", ""); f.type("x"); await sleep(20); f.press("\x7f"); await f.until(/› ◆ Notion[^]*⏎ Connect/);
+  f.press("esc", "esc"); await f.done;
+});
+
+test("the end of the list brings more, once, without a server twice and without a way round to the first", async t => {
+  const many = (from, to) => Array.from({ length: to - from }, (_, i) => server(`s${from + i}`)), end = f => f.press(...Array(60).fill("down"));
+  const f = await searching(t, { "list--": listing(many(0, 20), "c1"), "list--c1": listing(many(19, 30), "c2"), "list--c1.hold": "", "list--c2.fail": failure(1, "failure", "timeout") });
+  await f.enter(); await f.until(/S0 /); f.press("up"); assert.match(f.shown(), /› ● S0 /);
+  end(f); await f.until(/› ● S19[^]*Loading more…/); end(f); await sleep(20);
+  assert.equal(f.asked().filter(line => line.includes("--cursor c1")).length, 1);
+  rmSync(join(f.root, "../list--c1.hold")); await f.until(/S20/);
+  assert.equal(f.shown().match(/S19 /g).length, 1); assert.match(f.shown(), /› ● S19/);
+  end(f); await f.until(/› ● S29[^]*More did not load\. ↓ tries again/);
+  rmSync(join(f.root, "../list--c2.fail")); f.put("list--c2", listing(many(30, 31))); end(f); await f.until(/S30/); end(f); assert.match(f.shown(), /› ● S30/);
+  assert.doesNotMatch(f.shown(), /Loading|More did/);
+  f.press("esc", "esc"); await f.done;
+  // A cursor that hep does not take any more begins the list again.
+  const g = await searching(t, { "list--": listing(many(0, 20), "c1"), "list--c1.fail": failure(2, "usage", "cursor_invalid") });
+  await g.enter(); await g.until(/S0 /); end(g); await g.until(/› ● S0 /);
+  g.press("esc", "esc"); await g.done;
+});
+
+test("without a list the page says why in one sentence, and Enter does what helps", async t => {
+  for (const [why, fail, words, does] of [
+    ["no answer", failure(1, "failure", "timeout"), "hepos MCP did not answer\\.", "Try again"], ["an old hep", "2\nunknown command \"mcp\"\n", "This hep cannot search yet\\. Update hep, then try again\\.", "Try again"],
+    ["an old hepm", failure(6, "blocked", "unsupported"), "hepos MCP cannot search yet\\.", "Try again"], ["no access", failure(5, "auth", "access_denied"), "You cannot use hepos MCP in this workspace\\.", "Change workspace"],
+    ["signed out", failure(5, "auth", "signed_out"), "hep is signed out, and the search needs its sign-in\\.", "Sign in"], ["no workspace", failure(5, "auth", undefined, "Select a workspace first."), "Select a workspace first\\.", "Sign in"],
+  ]) await t.test(why, async t => {
+    const f = await searching(t, { "list--": listing(servers), "list--.fail": fail });
+    await f.enter(); await f.until(new RegExp(`${words}\\n[^]*› +${does}[^]*⏎ ${does} +Esc Back`));
+    assert.equal(f.asked().length, why === "no workspace" ? 2 : 1, "asked again only where another terminal may have changed the workspace");
+    assert.deepEqual(f.opened, []);
+    rmSync(join(f.root, "../list--.fail"));
+    f.press("enter");
+    if (does === "Sign in") { await f.until(/Sign hep in to hepos\?[^]*› +Cancel/); f.press("enter"); }
+    if (does === "Change workspace") { await f.until(/Search ▏[^]*Beta/); f.press("esc"); }
+    await f.until(/MCP servers[^]*› ● Linear/);
+    f.press("esc", "esc"); await f.done;
+  });
+});
+
+test("a search that fails keeps the old list in sight, and one with no match offers to add a server", async t => {
+  const f = await searching(t, { "list--": listing(servers), "list-a-.fail": failure(1, "failure"), "list-ab-.fail": failure(2, "usage", "request_invalid"), "list-abc-": listing([]) });
+  await f.enter(); await f.until(/Linear/);
+  f.type("a"); await f.until(/did not answer[^]*Linear/); assert.doesNotMatch(f.shown(), /› ●/);
+  f.type("b"); await f.until(/This search does not work\. Change it\./); assert.doesNotMatch(f.shown(), /⏎|Linear/); f.press("enter");
+  f.type("c"); await f.until(/No MCP server has all these words\.[^]*› +Add one yourself/);
+  f.press("enter"); await f.until(/Opening hepos MCP in your browser · address copied/);
+  assert.deepEqual(f.opened, ["https://app.mcp.qa.hep.dev/connections"]);
+  f.press("esc", "esc"); await f.done;
+});
+
+test("Esc while hep still answers goes back at once and stops it", async t => {
+  const f = await searching(t, { "list--": listing(servers), "list--.hold": "" });
+  await f.enter(); await f.until(/Reading the servers/);
+  for (let i = 0; i < 100 && !f.asked().length; i++) await sleep(10);
+  await sleep(30); f.press("esc"); assert.match(f.shown(), /At a glance/);
+  for (let i = 0; i < 100 && !f.has("stopped"); i++) await sleep(10);
+  assert.ok(f.has("stopped")); assert.match(f.shown(), /› ◆ MCP/);
+  f.press("esc"); await f.done;
+});
+
+test("back from the browser, the first key reads the list again and keeps the place", async t => {
+  const f = await searching(t);
+  await f.enter(); await f.until(/Linear/); f.press("down", "enter"); await f.until(/Opening Notion/);
+  f.press("down"); await sleep(50); assert.equal(f.asked().length, 1, "no return yet");
+  f.press("up"); f.put("list--", listing(servers.map(s => s.id === "notion" ? server("notion", "connected", "none", { tools: 9 }) : s)));
+  await sleep(2050); assert.equal(f.asked().length, 1, "nobody polls");
+  f.press("down"); await f.until(/Notion +Connected · 9 tools/); assert.match(f.shown(), /› ○ Alpha/); assert.doesNotMatch(f.shown(), /Opening/);
+  f.press("up"); await sleep(50); assert.equal(f.asked().length, 2);
+  f.press("esc", "esc"); await f.done;
+});
+
+test("without a browser and a clipboard the address has a page, and Esc leads back to the servers", async t => {
+  const f = await searching(t, undefined, { openPage: () => false, clipboard: "exit 1" });
+  await f.enter(); await f.until(/Linear/); f.press("enter"); await f.until(/No browser could be opened[^]*a Show address/);
+  f.press("esc"); await f.until(/MCP servers[^]*› ● Linear/);
+  f.press("esc"); await f.until(/At a glance/); f.press("esc"); await f.done;
+});
+
+test("the page of servers fits every window, with the search, the chosen server and the way out", () => {
+  const { options } = readServers(listing([...servers, server("long".repeat(30), "requested", "wait", { description: "words ".repeat(33) })]), "qa"), notice = { words: ["Opening Linear in your browser · address copied", "Opening Linear"], failed: false };
+  const search = { from: "Acme", behind: false }, cells = width;
+  for (const cols of [26, 46, 78, 94]) for (const height of [3, 4, 5, 6, 8, 10, 11, 12, 21, 47]) for (const index of [0, 4]) for (const extra of [{}, { notice }, { told: { words: "hepos MCP did not answer.", tone: "warn", does: "Try again" } }, { behind: true }, { tail: "Loading more…" }]) {
+    const { notice, ...more } = extra, page = { title: "MCP servers", filter: "li", index, options, search: { ...search, ...more } };
+    const rows = layout(cells, inks(plain)).pane({ hub: { ...hub(), notice }, focus: "hepm", page }, cols, height).map(({ line }) => line.map(([s]) => s).join("")), all = rows.join("\n"), where = JSON.stringify([cols, height, index, extra]);
+    assert.ok(rows.length <= height && rows.every(row => cells(row) <= cols), where);
+    if (!notice || height > 3) assert.match(all, /Search li▏/, where);
+    if (notice) assert.match(all, /Opening Linear/, where);
+    assert.match(all, more.told ? /hepos MCP did/ : more.behind ? /Esc/ : /^› [○◌] \S/m, where);
+    if (height > 3) assert.match(all, /Esc Back/, where);
+    // A sentence that does not fit ends early: its middle never goes.
+    if (index && cols === 46 && height === 21 && !more.told) assert.match(all, /^ {4}(?:words ){6}words…$/m, where);
+    if (!more.told && !more.behind && height > 4) assert.match(all, index ? /⏎ Open/ : /⏎ Ask for it/, where);
+  }
 });
 
 test("after an unfinished sign-in the row asks to sign in again, and can check for one made in another session", async t => {
@@ -951,7 +1151,7 @@ test("a second quick Enter agrees to nothing", async t => {
   const did = [], no = name => async () => { did.push(name); };
   const all = { signInMcp: no("hepm"), signInGateway: no("gateway"), reconnectMcp: no("connect"), models: () => [{ id: "gpt", name: "GPT" }], useModel: no("model") };
   const cases = [
-    ["MCP", { live: signedOut }], ["MCP", { live: connected }], ["Gateway", { live: { ...connected, gateway: { ...connected.gateway, state: "expired" } } }],
+    ["MCP", { live: signedOut }], ["MCP", { live: failed }], ["Gateway", { live: { ...connected, gateway: { ...connected.gateway, state: "expired" } } }],
     ["Gateway", { live: connected }], ["Gateway", { live: { ...connected, gateway: { ...connected.gateway, count: 0, state: "missing" } } }],
     ["Workspace", { answer: null, checks: '{"id":"cli.session","state":"failed","reason":"signed_out","source":"credential_store"}' }],
     ["Brain", { drift: true }],
