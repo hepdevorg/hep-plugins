@@ -31,13 +31,13 @@ malformed reports. Use the report's `observed_at` with each `checks[]` item's `i
 `reason`, `source` and any `age_seconds`. Map an `action` only to a known local repair below. A stored
 credential (`cli.session` / `credential_present`) is not proof it still works.
 
-- Unknown command or unsupported flags (usage exit 2): check `hep version --json`. For older hep,
-  use native checks plus the optional legacy reads below. Never drop environment or profile to get a
+- Unknown command or unsupported flags (usage exit 2): hep needs an update
+  (`/hep-qa-setup`); go on with the native checks. Never drop environment or profile to get a
   result. Unsupported or absent fields stay unknown. Cancellation (130) is canceled, not a failure.
 - Only for requested live checks, with permission, add `--probe` to the same command. Bound remote
   reads, allow cancellation and stop on timeout. Offline, stale and failed refreshes are not passes;
   do not fall back to cached success or silently retry another way.
-- If older hep or a detail requires it, with the same permission use `hep status --json --env qa`
+- If a detail requires it, with the same permission use `hep status --json --env qa`
   and `hep workspaces list --json --env qa`. Limit status to the matching harness and scope.
   `gateway.session.signed_in` concerns hep's login only; distinguish an error from signed out.
   When the CLI is required and confirmed signed out, suggest `hep login --env qa` in the user's
@@ -88,8 +88,7 @@ switch, reconnect, profile or root change; re-read in the new scope before proce
 
 Kiro keeps its own models: a missing hepos Gateway is unsupported, not broken.
 
-hep installs no Registry skills for Kiro, but Kiro's CLI reads `~/.agents/skills`, where hep puts
-those it installs for omp, Codex, OpenCode, Pi, Copilot CLI or Cursor CLI. Registry agents do not reach it.
+Approved skills and agents are optional (`/hep-qa-setup`), so none installed is normal.
 
 Brain is optional. Check for `.brain.yaml` at the current git root. With `enabled: false` in it Brain is
 turned off there on purpose: report that and skip the rest of this Brain check. Otherwise, with permission, use

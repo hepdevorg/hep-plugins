@@ -2,8 +2,8 @@
 // draws comes from the harness. No runtime import of its own: Claude Code loads this file into a mod, which has no Node.js.
 import { brainHere, setupBrain, type Checkout } from "./brain-setup.ts";
 import { deferred, type HepTools } from "./hep-tools.ts";
-import { apps, describe, gatewayProof, patience, readOverview, unanswered, type Can, type Item, type Live, type Mcp, type Notice, type Overview, type State } from "./hub.ts";
-import { directory, flags, forget, hepCommands, sameChoice, sections, switchDetail, switchEffect, switchQuestion, switchTitle, text, verified, type Target } from "./panel-state.ts";
+import { apps, describe, gatewayProof, loading, patience, readOverview, unanswered, type Can, type Item, type Live, type Mcp, type Notice, type Overview, type State } from "./hub.ts";
+import { directory, flags, forget, hepCommands, sameChoice, sections, switchDetail, switchEffect, switchQuestion, switchTitle, terminal, text, verified, type Target } from "./panel-state.ts";
 import { support, type Address, type Model, type Page } from "./panel-layout.ts";
 import type { Copied } from "./clipboard.ts";
 import type { Report } from "./report.ts";
@@ -65,8 +65,9 @@ export interface Actions<C> {
   signInMcp?(ctx: C, signal: AbortSignal, opened: (url: string, note?: string) => void): Promise<Mcp>;
   // A sign-in that goes on after Esc, or a server that still connects: what became of it, if anything.
   laterMcp?(ctx: C, signal: AbortSignal): Promise<Mcp | undefined>;
-  // False when nothing here can list them again. "failed" where the harness's rows do not show that by themselves.
-  refreshModels?(ctx: C, signal: AbortSignal): Promise<void | false | "failed">;
+  // False when nothing here can list them again. Words where that failed and the harness's rows do not show it by
+  // themselves: only for a person who asked.
+  refreshModels?(ctx: C, signal: AbortSignal): Promise<void | false | string>;
   // instructions is what the provider tells the person, with the code to confirm if there is one.
   signInGateway?(ctx: C, signal: AbortSignal, opened: (url: string, instructions?: string) => void): Promise<void>;
   // facts says in a few words what a model costs and takes.
@@ -528,14 +529,14 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
       let lists = target.harness !== "opencode";
       const refreshModels = async (quietly = false, opening = false) => {
         if (!actions.refreshModels) return;
-        const ask = async (step: AbortSignal) => await actions.refreshModels!(ctx, step) ?? "listed";
+        const ask = async (step: AbortSignal) => await actions.refreshModels!(ctx, step) ?? "";
         const done = quietly ? await ask(signal) : await control.run("Gateway", (step, say) => { say("Refreshing the hepos model list…"); return ask(step); });
         if (done !== undefined) lists = done !== false;
         // What an earlier list brought is no news any more.
         if (done === false) update({ live: { ...state.live, gateway: { ...state.live.gateway, news: undefined } } });
-        if (!done) return;
+        if (done === undefined || done === false) return;
         await readLive();
-        const news = done === "listed" ? state.live.gateway.news : opening ? undefined : "Could not refresh the hepos models";
+        const news = !done ? state.live.gateway.news : opening ? undefined : done;
         if (news) update({ notice: news });
         await probeGateway();
       };
@@ -565,19 +566,24 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         await readLive();
       };
       const install = async () => {
-        const base = ["install", "gateway", "--harness", target.harness, "--env", env, ...(target.profile ? ["--omp-profile", target.profile] : []), "--json"];
-        const plan = await control.run("Set up hepos models", async (step, say) => { say("Checking what would change…"); return runHep([...base, "--dry-run"], cwd, step, 30_000); });
+        const { args, timeout } = hepCommands.install(target), title = "Set up hepos models";
+        const plan = await control.run(title, async (step, say) => { say("Checking what would change…"); return runHep([...args, "--dry-run"], cwd, step, timeout); });
         if (!plan) return;
         const files = plan.code === 0 ? changedFiles(plan.stdout) : undefined;
-        if (!files) return void await control.page({ title: "Set up hepos models", tone: "warn", head: "hep could not prepare this.", lines: ["Nothing changed. To see why, run in a terminal:", `hep install gateway ${flags(target)}`] });
+        if (!files) return void await control.page({ title, tone: "warn", head: "hep could not prepare this.", lines: ["Nothing changed. To see why, run in a terminal:", terminal.install(target)] });
+        if (!files.length) {
+          await control.page({ title, tone: "ok", head: "hepos models are already set up.", lines: [loading(target.harness)] });
+          await readLive();
+          return void readHep();
+        }
         const pi = target.harness === "pi", effect = target.harness === "claude-code" ? "This session and new ones then send their models through hepos." : "You sign in and choose a model afterwards.";
         if (!await control.ask("Set up hepos models?", ["hep writes:", ...files, "", effect], "Set up", { effect })) return;
-        const done = await control.run("Set up hepos models", async (step, say) => { say("Writing the files…"); return runHep([...base, "--yes"], cwd, step, 60_000); });
+        const done = await control.run(title, async (step, say) => { say("Writing the files…"); return runHep([...args, "--yes"], cwd, step, timeout); });
         const [head, next] = target.harness === "claude-code" ? ["Done. Choose a model next.", "Claude Code reads its changed settings by itself. Restart it only if this panel still shows no hepos models."]
           : pi ? ["Done. Pi loads the models when it reloads.", "This panel then opens again, so that you can sign in. No model call."]
           : target.harness === "opencode" ? ["Done. OpenCode loads the models by itself.", "The Gateway row then offers the sign-in. No model call."] : ["Done. Restart to load the models.", "omp loads them when it starts. Then open this panel to sign in."];
         const choice = await control.page({ ...(pi && done?.code === 0 ? { index: 1, options: [{ id: "reload", label: "Reload Pi now" }, { id: "no", label: "Later" }] } : {}),
-           title: "Set up hepos models", tone: done?.code === 0 ? "ok" : "warn", head: done?.code === 0 ? head : "hep did not confirm this.", lines: [done?.code === 0 ? next! : "Refresh to see what is installed."] });
+           title, tone: done?.code === 0 ? "ok" : "warn", head: done?.code === 0 ? head : "hep did not confirm this.", lines: [done?.code === 0 ? next! : "Refresh to see what is installed."] });
         if (choice === "reload") await reloadPi(true);
         if (signal.aborted) return;
         await readLive();
@@ -661,8 +667,6 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
           if (notice) await readExtra();
           return update(notice ? { notice } : {});
         }
-        if (id === "registry") return void await control.page({ title: "Registry", head: item.detail, tone: item.tone,
-          lines: ["hep picks them in a terminal, because it asks about each one there. Run:", "", item.command!, "", "Nothing is installed before you confirm."] });
         switch (`${id} ${action}`) {
         case "hepm Sign in": if (target.harness === "opencode" && !state.can.mcpSignIn) return openList("Sign in to hepm?", `Choose ${target.server}.`, item);
           return (actions.signInMcp || target.harness === "pi") && (state.can.mcpSignIn ?? state.can.mcp) ? signInMcp() : stage(item.command!);
@@ -752,14 +756,16 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
   return { reset, open };
 }
 
-// The files an install plan names, wherever its report lists them.
+// The files an install plan names, wherever its report lists them. None where it says that nothing is left to do.
 function changedFiles(stdout: string): string[] | undefined {
   const files = new Set<string>();
+  let ready = false;
   const visit = (value: unknown, key = ""): void => {
     if (typeof value === "string" && key === "files") files.add(value);
+    else if (key === "state" && value === "up_to_date") ready = true;
     else if (Array.isArray(value)) for (const item of value) visit(item, key);
     else if (value && typeof value === "object") for (const [name, item] of Object.entries(value)) visit(item, name);
   };
   try { visit(JSON.parse(stdout)); } catch { return; }
-  return files.size ? [...files] : undefined;
+  return files.size || ready ? [...files] : undefined;
 }

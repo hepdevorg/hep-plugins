@@ -31,13 +31,13 @@ malformed reports. Use the report's `observed_at` with each `checks[]` item's `i
 `reason`, `source` and any `age_seconds`. Map an `action` only to a known local repair below. A stored
 credential (`cli.session` / `credential_present`) is not proof it still works.
 
-- Unknown command or unsupported flags (usage exit 2): check `hep version --json`. For older hep,
-  use native checks plus the optional legacy reads below. Never drop environment or profile to get a
+- Unknown command or unsupported flags (usage exit 2): hep needs an update
+  (`$hep-qa:setup`); go on with the native checks. Never drop environment or profile to get a
   result. Unsupported or absent fields stay unknown. Cancellation (130) is canceled, not a failure.
 - Only for requested live checks, with permission, add `--probe` to the same command. Bound remote
   reads, allow cancellation and stop on timeout. Offline, stale and failed refreshes are not passes;
   do not fall back to cached success or silently retry another way.
-- If older hep or a detail requires it, with the same permission use `hep status --json --env qa`
+- If a detail requires it, with the same permission use `hep status --json --env qa`
   and `hep workspaces list --json --env qa`. Limit status to the matching harness and scope.
   `gateway.session.signed_in` concerns hep's login only; distinguish an error from signed out.
   When the CLI is required and confirmed signed out, suggest `hep login --env qa` in the user's
@@ -95,9 +95,11 @@ flag as a failure. Only `by: hep` (0.164–0.165) uses `hep login --env qa` for 
 If Codex's own Gateway sign-in is for the wrong workspace, say that Codex cannot change it today:
 no command ends that sign-in, `codex logout` included.
 
-For Registry skills and agents, inspect `registry.packages` for this harness and scope. `pending` is
-incomplete, no selection is valid, and installed does not mean loaded. Check for shadowing or drift.
-For requested missing installs or a deliberate change of picks, use the `$hep-qa:setup` skill.
+Approved skills and agents are optional (`$hep-qa:setup`), so none installed is normal.
+`registry.packages` lists the installed ones. `pending` is incomplete, and installed does not mean loaded. Check
+for shadowing or drift. The user repairs, updates or removes them with `hep skills --env qa`
+or `hep subagent --env qa`
+in their own terminal.
 
 Brain is optional. Check for `.brain.yaml` at the current git root. With `enabled: false` in it Brain is
 turned off there on purpose: report that and skip the rest of this Brain check. Otherwise, with permission, use

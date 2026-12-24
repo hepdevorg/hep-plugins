@@ -31,7 +31,7 @@ let loads = 0;
 const problems = [];
 afterEach(() => assert.deepEqual(problems.splice(0), []));
 
-async function fixture(t, { plugin = "hep-qa", env: more = {}, settings = {}, version = "2.1.353", interactive = true, surface = "terminal", taken = false, repo = true, project = "launch", caches = {}, tools = ["authenticate", "complete_authentication"] } = {}) {
+async function fixture(t, { plugin = "hep-qa", env: more = {}, settings = {}, version = "2.1.353", interactive = true, surface = "terminal", platform = "linux", taken = false, repo = true, project = "launch", caches = {}, tools = ["authenticate", "complete_authentication"] } = {}) {
   const environment = plugin === "hep" ? "prod" : "qa", prefix = `mcp__plugin_${plugin}_hepm__`;
   const dir = mkdtempSync(join(tmpdir(), "hep-claude-")), root = join(dir, "repo"), bin = join(dir, "bin"), data = join(dir, "data");
   for (const path of [root, bin, data, join(dir, "home")]) mkdirSync(path);
@@ -58,12 +58,14 @@ case "$1 $2" in
 "brain init") echo "project: $4" > .brain.yaml;;
 "brain sync") [ "$3" = --help ] && exit 0; [ "$3" = --check ] && exit 0; echo x >> AGENTS.md;;
 "status "*) cat "$d/status-$4" 2>/dev/null;;
-"install gateway") case " $* " in *" --models-only "*) trap 'echo TERM >> $d/signals' TERM; echo "hook $CLAUDECODE" >> $d/refresh; [ -f $d/slow-models ] && { sleep 1; echo done >> $d/refresh; }; [ -f $d/models ] && cp $d/models $d/home/.claude/settings.json; [ -f $d/refused ] && exit 4; echo current;; *" --dry-run "*) echo '{"harnesses":[{"files":["~/.claude/settings.json"]}]}';; *) echo '{}';; esac;;
+"gateway refresh") trap 'echo TERM >> $d/signals' TERM; echo "hook $CLAUDECODE" >> $d/refresh; [ -f $d/slow-models ] && { sleep 1; echo done >> $d/refresh; }; [ -f $d/models ] && cp $d/models $d/home/.claude/settings.json; [ -f $d/refused ] && exit 4; echo '{"mapped":{},"rows":1,"changed":true}';;
+"install --harness") case " $* " in *" --dry-run "*) echo '{"harnesses":[{"files":["~/.claude/settings.json"]}]}';; *) echo '{}';; esac;;
 esac
 `, { mode: 0o700 });
   writeFileSync(join(bin, "claude"), `#!/bin/sh\necho "claude $@" >> '${dir}/log'\ncase "$2" in list) cat '${dir}/plugins';; esac\n`, { mode: 0o700 });
   put("plugins", '[{"id":"hep-qa@hepos","version":"99.9.9"},{"id":"hep@hepos","version":"99.0.1"}]');
   writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$1" >> '${dir}/opened'\n[ ! -f '${dir}/browser' ] || { trap 'echo TERM >> ${dir}/browser' TERM; sleep 4; echo closed >> '${dir}/browser'; }\n`, { mode: 0o700 });
+  writeFileSync(join(bin, "gio"), `#!/bin/sh\necho "$2" >> '${dir}/opened'\n`, { mode: 0o700 });
   writeFileSync(join(bin, "xclip"), `#!/bin/sh\n[ ! -f '${dir}/noclip' ] || exit 1\necho "$*" >> '${dir}/clip'\ncat > '${dir}/copy'\nsleep 3 &\n`, { mode: 0o700 });
   const env = { HOME: join(dir, "home"), PATH: `${bin}:/usr/bin:/bin`, LANG: "C.UTF-8", TERM: "xterm", DISPLAY: ":77", ANTHROPIC_BASE_URL: "https://api.anthropic.com", ...more };
   let hooks = {};
@@ -75,7 +77,7 @@ esac
     child.on("spawn", () => resolve(child));
   });
   const api = {
-    session: { version: async () => ({ version }), model: async () => "claude-opus-5-5", cwd: async () => root, info: async () => ({ platform: "linux" }), usage: async () => ({ cost: { usd: 1.129 } }) },
+    session: { version: async () => ({ version }), model: async () => "claude-opus-5-5", cwd: async () => root, info: async () => ({ platform }), usage: async () => ({ cost: { usd: 1.129 } }) },
     env: { get: async name => env[name] },
     settings: { read: async ({ source }) => { assert.equal(source, "user"); return behave.settings ?? settings; } },
     config: { list: async () => [{ key: "theme", value: "dark" }] },
@@ -454,10 +456,10 @@ test("a choice of its own lets the agent read Brain without asking", async t => 
   await f.key("right");
   assert.match(text(await f.until(/Allow Brain reads/)), /asks before each Brain read, unless a project or organization rule allows it/);
   await f.key("down", "return");
-  await f.until(/Allow Brain reads\?/);
+  assert.match(text(await f.until(/Allow Brain reads\?/)), /To take them out, run in a terminal: hep brain reads ask --harness claude-code --env qa/);
   await f.key("up", "return");
   await f.until(/can read Brain without asking/);
-  assert.match(f.log(), /install brain --harness claude-code --env qa --yes/);
+  assert.match(f.log(), /brain reads allow --harness claude-code --env qa --yes --json/);
   f.put("checks", '{"id":"brain.access","state":"ok","reason":"preapproved","source":"settings"}');
   await f.key("escape", "r");
   await sleep(200);
@@ -692,6 +694,31 @@ test("in another app the choice follows the highlight that Enter presses there",
   await f.until(/At a glance/);
   await f.close();
   assert.deepEqual(f.opened, []);
+});
+
+test("where xdg-open is missing or refuses, a page and a sign-in open with the next program, once", async t => {
+  const direct = "url.dll,FileProtocolHandler ";
+  for (const [platform, env, programs, how] of [
+    ["wsl", { DISPLAY: "" }, { "rundll32.exe": 0 }, direct], ["wsl", { DISPLAY: "" }, { "xdg-open": 3, wslview: 0, "rundll32.exe": 0 }, ""],
+    ["linux", { DISPLAY: "", WSL_INTEROP: "/run/WSL/1_interop" }, { wslview: 1, "rundll32.exe": 0 }, direct], ["linux", {}, { "xdg-open": 3, gio: 0 }, "open "],
+  ]) {
+    const f = await fixture(t, { platform, env });
+    for (const name of ["xdg-open", "gio"]) rmSync(join(f.dir, "bin", name));
+    for (const [name, code] of Object.entries(programs)) writeFileSync(join(f.dir, "bin", name), `#!/bin/sh\n[ ${code} != 0 ] || echo "$*" >> '${f.dir}/opened'\nexit ${code}\n`, { mode: 0o700 });
+    await f.ready();
+    await f.to("Approvals");
+    await f.key("return");
+    for (let i = 0; i < 200 && !f.opened.length; i++) await sleep(10);
+    await f.to("hepm");
+    await f.key("return");
+    await f.until(/Sign in to hepm\?/);
+    await f.key("up", "return");
+    for (let i = 0; i < 200 && f.opened.length < 2; i++) await sleep(10);
+    await sleep(200);
+    assert.deepEqual(f.opened, [`${how}https://approvals.qa.hep.dev/proposals?queue=mine`, `${how}${signIn}`], JSON.stringify([platform, programs]));
+    assert.doesNotMatch(f.shown(), /No browser/);
+    await f.key("escape"); await f.escape();
+  }
 });
 
 test("nothing ends the browser: not Claude Code, and not a time limit", async t => {
@@ -962,13 +989,13 @@ async function refreshable(t, { qa = {}, prod } = {}) {
   f.put("status-qa", installed("qa", qa)); f.put("status-prod", installed("prod", prod));
   // Claude Code sees what hep wrote a moment later.
   f.writes = (...models) => { f.put("models", JSON.stringify(hepos(...models))); void (async () => { while (readFileSync(join(f.dir, "home/.claude/settings.json"), "utf8") !== JSON.stringify(hepos(...models))) await sleep(10); await sleep(300); f.behave.settings = hepos(...models); })(); };
-  f.refreshes = () => f.log().split("\n").filter(line => line.includes("--models-only"));
+  f.refreshes = () => f.log().split("\n").filter(line => line.startsWith("gateway refresh"));
   f.rested = async () => { for (let i = 0; i < 400 && /Refreshing/.test(f.shown()); i++) await sleep(10); };
   return f;
 }
 
 test("opening the panel and r let hep refresh the models, and the Gateway row tells only what changed", async t => {
-  const f = await refreshable(t), command = "install gateway --harness claude-code --env qa --models-only";
+  const f = await refreshable(t), command = "gateway refresh --harness claude-code --env qa --json";
   f.put("slow-models", ""); f.writes("gpt-5.6", "kimi-k3", "glm-5.1");
   await f.ready("workspace");
   await f.to("Gateway");
@@ -1032,20 +1059,45 @@ test("the note about new models goes when a later refresh brings none, is refuse
   }
 });
 
-test("where hep may not write the models, nothing is refreshed, told or offered", async t => {
-  for (const setup of [{ prod: {} }, { qa: { drift: ["settings.json"] } }, { qa: { auth: "key" } }]) {
+test("where the setup does not allow a refresh, the Gateway's details say why and what to do", async t => {
+  const run = "To refresh it, run in a terminal: hep gateway refresh --harness claude-code --env qa";
+  for (const [setup, brief, detail] of [
+    [{ qa: { auth: "key" } }, "a key is in use", `Claude Code uses a workspace key, not hep's sign-in. ${run}`],
+    [{ qa: { scope: "project" } }, "one project only", `hepos is set up for one project only. ${run}`],
+    [{ qa: { drift: ["settings.json"] } }, "changed by hand", "somebody changed hep's settings by hand. To put hep's own settings back, run in a terminal: hep install --harness claude-code --env qa --force"],
+    [{ prod: {} }, "PROD and QA set up", "Claude Code is set up for PROD and QA, and can use only one. To take PROD out, run in a terminal: hep uninstall --harness claude-code --env prod"],
+    [{ signedOut: true }, "hep is signed out", "hep is signed out. To sign in, run in a terminal: hep login --env qa"],
+  ]) {
     const f = await refreshable(t, setup);
+    if (setup.signedOut) f.put("status-qa", installed("qa", {}).replace('"signed_in":true', '"signed_in":false'));
     await f.ready("workspace");
     await f.to("Gateway");
+    await sleep(600);
+    assert.doesNotMatch(f.shown(), /refreshed|does not refresh/, "quiet until somebody asks");
     await f.key("r");
+    await f.until(new RegExp(`Models not refreshed: ${brief}`));
     await f.rested();
-    assert.deepEqual(f.refreshes(), [], JSON.stringify(setup));
-    assert.doesNotMatch(f.shown(), /\/model|did not work/);
     await f.key("right");
-    await f.until(/Requests to hepos models go through/);
-    assert.doesNotMatch(f.shown(), /Refresh the model list/);
+    const page = text(await f.until(/does not refresh the list/));
+    assert.ok(page.includes(`This panel does not refresh the list of models: ${detail}`), page);
+    assert.match(page, /Refresh the model list/);
+    assert.deepEqual(f.refreshes(), [], brief);
     await f.key("escape"); await f.escape();
   }
+});
+
+test("a refresh that cannot start is not offered again", async t => {
+  const f = await refreshable(t);
+  rmSync(join(f.dir, "status-qa"));
+  await f.ready("workspace");
+  await f.to("Gateway");
+  await f.key("r");
+  await f.rested();
+  assert.doesNotMatch(f.shown(), /not refreshed/);
+  await f.key("right");
+  await f.until(/Requests to hepos models go through/);
+  assert.doesNotMatch(f.shown(), /Refresh the model list/);
+  await f.key("escape"); await f.escape();
 });
 
 test("neither closing the panel nor a reload stops hep while it writes the models", async t => {

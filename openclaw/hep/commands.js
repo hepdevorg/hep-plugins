@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { hep } from "./cli.js";
 
 const description = "Check hepos (prod) and show setup steps";
@@ -10,7 +8,7 @@ const topics = {
   workspace: "Review hep workspaces list --env prod. Switching affects all CLI sessions and login-backed services, not independent keys.",
   gateway: "List models: openclaw models list --all --provider hep --refresh\nSelect: /model hep/<exact-id> (keep nested slashes).",
   hepm: "Use hepm only on a private host. Check for overrides with openclaw mcp list before enabling tools.",
-  registry: "Review sources first: every agent of the default profile can load an installed skill, channels included. Install: hep install registry --harness openclaw --env prod\nInspect a skill: openclaw skills info <name> --agent <agent>.",
+  registry: "See, install, update or remove approved skills: hep skills --env prod, or hep skills add <name> --harness openclaw --env prod\nReview sources first: every agent of the default profile can use an installed skill, channels included.\nInspect a skill: openclaw skills info <name> --agent <agent>.",
   update: `Git install: openclaw plugins install git:github.com/hepdevorg/hep-plugins@${branch}\nReview the source and capabilities. For Git updates, stop the Gateway, review openclaw plugins update hep --dry-run, then run openclaw plugins update hep.\nCheck install.gitCommit against the reviewed branch head with openclaw plugins inspect hep --json before restarting the Gateway.`,
   brain: "In the intended checkout, review hep brain sync --check --env prod. For a new project use /skill hep-brain-init.",
 };
@@ -37,8 +35,7 @@ const facts = {
   },
   "brain.config": {
     "ok:configured:checkout": "Brain configured in this checkout",
-    // Older hep gives this reason for a repository that turned Brain off too.
-    "skipped:not_configured:checkout": "Brain is not set up, or turned off, in this repository",
+    "skipped:not_configured:checkout": "Brain is not set up in this repository",
     "skipped:turned_off:checkout": "Brain is turned off in this repository",
     "failed:invalid_configuration:checkout": "Review this checkout's Brain configuration.",
     "unavailable:no_accessible_checkout:checkout": "Run this check inside a Git checkout.",
@@ -64,18 +61,11 @@ export function doctor(stdout) {
   return lines.join("\n");
 }
 
-function hasBrainFile() {
-  for (let dir = process.cwd(); ; dir = dirname(dir)) {
-    if (existsSync(join(dir, ".git"))) return existsSync(join(dir, ".brain.yaml"));
-    if (dir === dirname(dir)) return false;
-  }
-}
-
 function brainNext(report) {
   const messages = facts["brain.config"];
   const lines = report.split("\n");
   if (lines.includes(messages["ok:configured:checkout"])) return ["Compare it with Brain: hep brain sync --check --env prod"];
-  if (!lines.includes(messages["skipped:not_configured:checkout"]) || hasBrainFile()) return [];
+  if (!lines.includes(messages["skipped:not_configured:checkout"])) return [];
   return ["To set Brain up here, use the skill hep-brain-init: /skill hep-brain-init in a Gateway chat, $hep-brain-init in openclaw tui --local."];
 }
 

@@ -11,8 +11,8 @@
 # and the Model refresh never delay input. SessionStart hooks
 # take JSON; the other harnesses get plain lines. Task recall is separate.
 # A subagent's Brain line comes from scripts/subagent. With "models", for Claude Code's panel, only the
-# Model refresh runs, now, and its end is the end of this. Exit code 3: hep may not write the models
-# here. 4: it did not refresh them.
+# Model refresh runs, now, and its end is the end of this. Exit code 4: it did not refresh
+# them. 10 to 14: the setup does not allow it (refused). 3: it cannot, and nobody knows more.
 #
 # omp and Pi show the person every notice, at each start it holds. Claude Code and Codex show the
 # person an ended sign-in and a newer release, Copilot CLI only the first. Everything else only the
@@ -325,7 +325,8 @@ await() { # await <command...>: until it succeeds, or the budget is spent
 }
 
 # judge_status <env> <`hep status --json`>: what a start needs of it, in one line of words:
-# state signed_in sign_in refresh audience. It keeps no identity: the audience is a hash.
+# state signed_in sign_in refresh audience. It keeps no identity: the audience is a hash. refresh is ok where
+# hep may write the models, or what keeps it from that: key, project or changed.
 judge_status() {
   state=unknown signed_in=- sign_in=- refresh=- audience=-
   gateway=$(printf '%s' "$2" | json_member gateway)
@@ -357,8 +358,14 @@ judge_status() {
         claude-code | copilot) sign_in=hep ;;
         codex) case $entry in *'"by":"hep"'*) sign_in=hep ;; esac ;;
       esac
-      [ "$(printf '%s' "$entry" | json_member found)" != true ] ||
-        printf '%s' "$entry" | grep -Eq '"scope":"project"|"supported":false|"enabled":false|"drift":\[[^]]' || refresh=ok
+      case $entry in
+        *'"scope":"project"'*) refresh=project ;;
+        *'"supported":false'* | *'"enabled":false'*) ;;
+        *'"drift":['[!]]*) refresh=changed ;;
+        *) [ "$(printf '%s' "$entry" | json_member found)" != true ] || refresh=ok ;;
+      esac
+    elif [ "$state" = configured ]; then
+      refresh=key
     fi
     case $signed_in:$harness:$(printf '%s' "$session" | json_member error) in
       *: | *:null | *:'""') ;;
@@ -567,13 +574,22 @@ refreshable() {
     { [ "$harness" = copilot ] || { [ "$there" = missing ] && [ -n "$there_live" ]; }; }
 }
 
-# A models-only timeout can exit zero with a warning on stderr and no stdout.
-# Only a completed refresh has a success line. Never start a new install here.
+# refused: what in the setup keeps hep from writing Claude Code's models, as an exit code for the panel.
+refused() {
+  [ -z "$live" ] || [ "$there" != configured ] || return 13
+  case $refresh in key) return 10 ;; project) return 11 ;; changed) return 12 ;; esac
+  [ "$state:$signed_in" != configured:no ] || return 14
+  return 3
+}
+
+# A refresh that the Gateway did not answer in time exits zero too, and says what it skipped.
+# It never installs anything.
 # The model lists hep writes (Claude Code, Copilot CLI) go stale; the other
 # harnesses list the Gateway's models themselves.
 write_models() {
   take "$data/models" || return
-  if result=$(bounded "$hep" install gateway --harness "$harness" --env "$env" --models-only) && [ -n "$result" ]; then
+  if result=$(bounded "$hep" gateway refresh --harness "$harness" --env "$env" --json) && [ -n "$result" ] &&
+    [ -z "$(printf '%s' "$result" | json_member skipped)" ]; then
     stamp "$scope/models-refreshed"
     rm -f "$data/models.failed"
   else
@@ -650,7 +666,7 @@ if [ "$harness:${2:-}" = claude-code:models ]; then
   find_hep
   [ -n "$hep" ] || exit 3
   read_setup
-  { refreshable && open_scope; } || exit 3
+  { refreshable && open_scope; } || { refused; exit; }
   # Somebody else's refresh is as good, once it has ended.
   write_models 2>/dev/null || await [ ! -e "$data/models.lock" ] || exit 4
   [ ! -e "$data/models.failed" ] || exit 4

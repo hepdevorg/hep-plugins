@@ -59,7 +59,7 @@ run_copilot_hook
 check 'Copilot: the person sees that the sign-in has ended, as the agent needs it to answer' \
   contains "$shown" 'use hep'"'"'s sign-in, which has ended. To sign in again, run `hep login --env prod` in a terminal.'
 check 'Copilot: and the agent is not asked to pass it on' eq "$context" ''
-check 'Copilot: no Model refresh while signed out' eq "$(calls 'models-only')" 0
+check 'Copilot: no Model refresh while signed out' eq "$(calls 'gateway refresh')" 0
 ended=$shown
 run_copilot_hook resume s2
 check 'Copilot: a resumed session has the same ended sign-in' eq "$shown:$context" "$ended:"
@@ -103,14 +103,14 @@ new_case copilot-refresh copilot/hep-qa
 status_json qa "$copilot_install" > "$case_dir/fake/status-qa.json"
 run_copilot_hook
 check 'Copilot: refreshes its own models in the plugin environment' \
-  wait_for_calls 1 '^install gateway --harness copilot --env qa --models-only$'
+  wait_for_calls 1 '^gateway refresh --harness copilot --env qa --json$'
 check 'Copilot: a healthy install says nothing' eq "$context" ''
 
 new_case copilot-edited copilot/hep
 status_json prod "$(printf '%s' "$copilot_install" | sed 's/"drift":\[\]/"drift":["providers.json models"]/')" > "$case_dir/fake/status-prod.json"
 run_copilot_hook
 wait_for_update "$case_dir/data"
-check 'Copilot: never refreshes models a person edited' eq "$(calls 'models-only')" 0
+check 'Copilot: never refreshes models a person edited' eq "$(calls 'gateway refresh')" 0
 
 new_case copilot-not-installed copilot/hep
 status_json prod '' > "$case_dir/fake/status-prod.json"

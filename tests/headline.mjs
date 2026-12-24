@@ -218,7 +218,7 @@ test("on another computer only what the harness knows there is told, and what it
   assert.equal(items.filter(item => /known there/.test(`${item.value} ${item.detail}`)).length, 1, "one row says it");
   unset(state);
   const { action, command, facts } = describe(state).items.find(item => item.id === "gateway");
-  assert.deepEqual([action, command, facts.slice(-2)], [undefined, undefined, ["To add them, run on that computer:", "hep install gateway --harness opencode --env prod"]]);
+  assert.deepEqual([action, command, facts.slice(-2)], [undefined, undefined, ["To add them, run on that computer:", "hep install --harness opencode --env prod"]]);
   gateway({ state: "unchecked", ours: true, why: "Not known there." })(state);
   assert.equal(describe(state).headline, "Not checked: Gateway");
 });
@@ -320,7 +320,7 @@ test("changed settings say so, with the command that puts them back", () => {
     gateway({ state: "unchecked" })(state); check("gateway.session", { state: "skipped", reason: "configuration_unconfirmed" })(state); check("gateway.config", bad("configuration_changed"))(state);
     const row = () => describe(state).items.find(i => i.id === "gateway");
     assert.match(row().detail, /settings changed since hep installed them/);
-    assert.match(row().facts.join("\n"), new RegExp(`hep install gateway --harness ${harness} --env prod.* --force`));
+    assert.match(row().facts.join("\n"), new RegExp(`hep install --harness ${harness} --env prod.* --force`));
     state.overview.spending = { state: "unsupported" };
     assert.match(row().detail, /--force/);
   }

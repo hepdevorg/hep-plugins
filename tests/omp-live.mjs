@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test, { after } from "node:test";
 import { setImmediate, setTimeout as sleep } from "node:timers/promises";
 import { ompActions } from "../src/scripts/omp-live.ts";
+import { browsers } from "../src/scripts/openers.ts";
 import register from "../omp/hep-qa/hep-qa.ts";
 
 // omp's own modules, as each test gives them. Without one the import fails, as in an omp that lacks it.
@@ -28,7 +29,7 @@ const bin = mkdtempSync(join(tmpdir(), "hep-open-")), opened = join(bin, "opened
 const browser = script => { for (const name of ["xdg-open", "open"]) writeFileSync(join(bin, name), `#!/bin/sh\necho "$1" >> '${opened}'\n${script}\n`, { mode: 0o700 }); };
 const pages = () => existsSync(opened) ? readFileSync(opened, "utf8").trim().split("\n") : [];
 Object.assign(process.env, { PATH: bin, DISPLAY: ":0" });
-for (const name of ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "WAYLAND_DISPLAY", "WSL_DISTRO_NAME"]) delete process.env[name];
+for (const name of ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "WAYLAND_DISPLAY", "WSL_DISTRO_NAME", "WSL_INTEROP"]) delete process.env[name];
 browser("exit 0");
 after(() => rmSync(bin, { recursive: true, force: true }));
 const provider = "hep-qa-infra", server = "hep-qa:hepm", url = "https://gw.mcp.qa.hep.dev/";
@@ -103,6 +104,30 @@ test("a browser is claimed only when one opened here", async t => {
   if (process.platform === "linux") assert.deepEqual(await go("exit 0", { DISPLAY: "" }), [false, 0]);
   assert.deepEqual(await go(undefined), [false, 0]);
   browser("exit 0");
+});
+
+test("without a working xdg-open the next program opens the address, once", { skip: process.platform !== "linux" }, async t => {
+  const { actions } = omp(t), before = { ...process.env }, address = "https://x.hep.dev/?a=1&b=2", names = ["xdg-open", "wslview", "rundll32.exe", "gio"];
+  t.after(() => { for (const name of ["WSL_DISTRO_NAME", "WSL_INTEROP"]) delete process.env[name]; Object.assign(process.env, before); for (const name of names) rmSync(join(bin, name), { force: true }); browser("exit 0"); });
+  const go = async (env, programs) => {
+    rmSync(opened, { force: true });
+    for (const name of names) rmSync(join(bin, name), { force: true });
+    for (const [name, script] of Object.entries(programs)) writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> '${opened}'\n${script}\n`, { mode: 0o700 });
+    for (const name of ["WSL_DISTRO_NAME", "WSL_INTEROP"]) delete process.env[name];
+    Object.assign(process.env, { DISPLAY: "", ...env });
+    return [await actions.openPage(address), pages()];
+  };
+  const yes = "exit 0", no = "exit 3", wsl = { WSL_DISTRO_NAME: "Ubuntu" };
+  assert.deepEqual(await go(wsl, { wslview: yes, "rundll32.exe": yes }), [true, [`wslview ${address}`]], "no screen is needed on WSL");
+  assert.deepEqual(await go({ WSL_INTEROP: "/run/WSL/1_interop" }, { "xdg-open": no, "rundll32.exe": yes }), [true, [`xdg-open ${address}`, `rundll32.exe url.dll,FileProtocolHandler ${address}`]]);
+  assert.deepEqual(await go(wsl, { "xdg-open": yes, wslview: yes, "rundll32.exe": yes }), [true, [`xdg-open ${address}`]], "one tab");
+  assert.deepEqual(await go(wsl, { "xdg-open": "PATH=/usr/bin:/bin; sleep 3", wslview: yes }), [true, [`xdg-open ${address}`]], "one that did not refuse in two seconds is open");
+  assert.deepEqual(await go({ ...wsl, SSH_CONNECTION: "10.0.0.1 1 10.0.0.2 22" }, { wslview: yes }), [false, []]);
+  delete process.env.SSH_CONNECTION;
+  assert.deepEqual(await go({ DISPLAY: ":0" }, { gio: yes, wslview: yes }), [true, [`gio open ${address}`]]);
+  assert.deepEqual(await go({ DISPLAY: ":0" }, { "xdg-open": no, gio: no, wslview: yes }), [false, [`xdg-open ${address}`, `gio open ${address}`]]);
+  assert.deepEqual(await go({}, { gio: yes }), [false, []], "Linux needs a screen");
+  assert.deepEqual(browsers({ platform: "linux", ssh: false, wsl: true, screen: false }, "a").at(-1), ["/mnt/c/Windows/System32/rundll32.exe", "url.dll,FileProtocolHandler", "a"]);
 });
 
 test("the Gateway's own words, with the device code, reach the panel", async () => {
@@ -201,7 +226,7 @@ test("the Gateway names the live model and why its list is old, from what omp kn
   const signedOut = await read();
   assert.equal(signedOut.state, "signed_out");
   assert.doesNotMatch(JSON.stringify(signedOut), /private/);
-  // hep install gateway --auth key: omp reads a key through a command, and there is no sign-in at all.
+  // hep install --auth key: omp reads a key through a command, and there is no sign-in at all.
   source = { kind: "config" };
   for (const [state, expected] of [
     [{ status: "ok", stale: false }, "ready"], [{ status: "cached", stale: true }, "stale"], [{ status: "unauthenticated", stale: true }, "refused"],

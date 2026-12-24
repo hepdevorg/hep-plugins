@@ -20,7 +20,7 @@ const width = s => Array.from(s.replace(/\x1b\[[\d;]*m|\p{Mark}/gu, "").replace(
 // Plain words unless a test asks for the emoji: they have to be complete without them.
 Object.assign(process.env, { LC_ALL: "C", TERM: "xterm-256color" });
 // Never this computer's clipboard or terminal: a test names the programs it wants.
-for (const name of ["NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "WSL_DISTRO_NAME", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "TMUX", "STY", "ZELLIJ"]) delete process.env[name];
+for (const name of ["NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "WSL_DISTRO_NAME", "WSL_INTEROP", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "TMUX", "STY", "ZELLIJ"]) delete process.env[name];
 Object.defineProperty(process.stdout, "isTTY", { value: false, writable: true });
 const session = { input: 182_000, cached: 142_000, output: 9400, cost: .42, hidden: false, models: [{ name: "claude-opus-5-5", ours: false, input: 182_000, cached: 142_000, output: 9400, cost: .42 }] };
 const overview = (more = {}) => ({
@@ -63,7 +63,7 @@ case "$1 $2" in
  [ "$3" = --check ] && { [ -f $d/drift ] && exit 4; exit 0; }
  [ -f $d/syncfail ] && { read -r code said < $d/syncfail; echo "hep: $said" >&2; echo 'hep: warning: something else' >&2; exit \${code:-1}; }
  echo x >> AGENTS.md; echo x >> CLAUDE.local.md; [ -f $d/moves ] && echo ${beta} > $d/current;;
-"install gateway") case " $* " in *" --dry-run "*) echo '{"harnesses":[{"files":["~/.omp/agent/extensions/x/index.ts"]}]}';; *) echo '{}';; esac;;
+"install --harness") [ -f $d/refuses ] && exit 4; case " $* " in *" --dry-run "*) cat $d/plan 2>/dev/null || echo '{"harnesses":[{"state":"new","files":["~/.omp/agent/extensions/x/index.ts"]}]}';; *) echo '{}';; esac;;
 esac
 exit 0
 `, { mode: 0o700 });
@@ -712,8 +712,82 @@ test("setting up models previews the files, asks, and passes the running profile
   await f.until(/hep writes:[^]*extensions\/x\/index\.ts/);
   assert.doesNotMatch(f.log(), /--yes/);
   f.yes(); await f.until(/Restart to load the models/);
-  assert.match(f.log(), /install gateway --harness omp --env qa --omp-profile fallback --json --yes/);
+  const install = "install --harness omp --env qa --omp-profile fallback --no-plugin --json";
+  assert.deepEqual(f.log().split("\n").filter(line => line.startsWith("install")), [`${install} --dry-run`, `${install} --yes`]);
   f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
+});
+
+test("models that are set up already are no failure, and a failure names the command that says why", async t => {
+  const f = fixture(t, { live: { ...connected, gateway: { ...connected.gateway, count: 0, state: "missing" } } });
+  f.put("plan", '{"harnesses":[{"id":"omp","state":"up_to_date","files":[],"changed":false}]}');
+  const done = f.open();
+  await f.focus("Gateway"); f.press("enter");
+  await f.until(/hepos models are already set up\.[^]*Restart omp to load them\./);
+  f.press("esc"); await f.until(/At a glance/);
+  f.put("refuses", ""); f.press("enter");
+  await f.until(/hep could not prepare this\.[^]*run in a terminal:\s+hep install --harness omp --env qa --omp-profile fallback/);
+  assert.doesNotMatch(f.log(), /--yes/);
+  f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
+});
+
+const approved = { state: "ok", skills: 12, subagents: 3, url: "https://registry.qa.hep.dev/" };
+const registryRow = (harness, registry, check = { state: "ok", reason: "empty" }, more = {}) => describe({ target: { ...omp, harness, profile: harness === "omp" ? "fallback" : undefined }, live: connected, can: {}, now: 0,
+  report: { status: "ok", checks: new Map([["cli.session", { state: "ok", reason: "credential_present" }], ["registry.installs", check]]) },
+  overview: readOverview(JSON.stringify(overview({ registry })), "qa", 0), ...more }).items.find(i => i.id === "registry");
+
+test("the Registry row counts what the workspace approved, calmly, and says how the agent gets it", () => {
+  const says = (registry, check) => { const { value, tone, health, action } = registryRow("claude-code", registry, check); return [value, tone, health, action]; };
+  assert.deepEqual(says(approved, { state: "ok", reason: "installed", installed: 2 }), ["12 skills and 3 subagents approved · 2 installed", "ok", "fine", "Open"]);
+  assert.deepEqual(says(approved), ["12 skills and 3 subagents approved", "ok", "fine", "Open"]);
+  assert.deepEqual(says({ ...approved, skills: 1, subagents: 1 }), ["1 skill and 1 subagent approved", "ok", "fine", "Open"]);
+  assert.deepEqual(says({ ...approved, subagents: 0, more: true }), ["12+ skills approved", "ok", "fine", "Open"]);
+  assert.deepEqual(says({ ...approved, skills: undefined }), ["3 subagents approved", "ok", "fine", "Open"]);
+  assert.deepEqual(says({ ...approved, skills: 0, subagents: 0 }), ["Nothing approved yet", "off", "fine", "Open"]);
+  assert.deepEqual(says({ state: "ok", url: "https://evil.example/" }), ["Count not known", "off", "unchecked", undefined]);
+  assert.deepEqual(says(approved, { state: "pending", reason: "install_incomplete" }).slice(1, 3), ["ok", "fine"], "never an alarm");
+  assert.deepEqual(says({ state: "unavailable" }), ["No answer right now", "off", "unchecked", undefined]);
+  assert.deepEqual(says({ state: "signed_out" }), ["No access with this sign-in", "off", "unavailable", undefined]);
+  // Without the counts it says what hep installed, as before.
+  assert.deepEqual(says(undefined, { state: "ok", reason: "installed" }), ["Approved skills and agents installed", "ok", "fine", undefined]);
+  assert.deepEqual(registryRow("claude-code", approved, { state: "ok", reason: "installed", installed: 2 }).brief, ["12 skills and 3 subagents approved", "12 skills · 3 subagents"]);
+  const commands = { omp: ["hep skills --env qa", "hep subagent --env qa"], pi: ["hep skills --env qa"], opencode: ["hep skills --env qa", "hep subagent --env qa"], "claude-code": ["hep skills --env qa", "hep subagent --env qa"] };
+  for (const [harness, list] of Object.entries(commands)) {
+    const { detail, facts } = registryRow(harness, approved, { state: "ok", reason: "installed", installed: 2 });
+    assert.equal(detail, "Ask your agent to find and install one for you.");
+    assert.match(facts[0], /^For example: "Find a skill for .* and install it\."$/);
+    assert.match(facts[1], /has 2 of them installed\.$/);
+    assert.deepEqual(facts.slice(2), ["To pick them yourself, run in a terminal:", ...list]);
+  }
+});
+
+test("Enter on the Registry row opens its site without a page in between, and Details name the commands", async t => {
+  const f = fixture(t, { answer: overview({ registry: approved }) });
+  const done = f.open("registry");
+  await f.until(/Registry +12 skills and 3 subagents approved +⏎ Open/);
+  f.press("enter"); await f.until(/Opening hepos Registry in your browser/);
+  assert.deepEqual(f.opened, ["https://registry.qa.hep.dev/"]);
+  assert.match(f.shown(), /At a glance/);
+  f.press("right");
+  const page = await f.until(/For example/);
+  assert.match(page, /› +Open/);
+  assert.match(page, /run in a terminal:\n +hep skills --env qa\n +hep subagent --env qa\n/);
+  f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
+});
+
+test("every line of every page wraps at the edge, and a command that breaks still runs as copied", () => {
+  const { step, pane } = layout(width, { sign: s => s });
+  const lines = ["hep picks them in a terminal, because it asks about each one there. Run:", "", "hep install --harness omp --env qa --omp-profile fallback --force", "hep gateway refresh --harness claude-code --env qa", "claude plugin update hep-qa@hepos", "hep asks about each one there, and it needs your answer before it installs anything."];
+  const model = { hub: { env: "QA", items: [] }, focus: "" };
+  for (const cols of [48, 80]) for (const head of [undefined, "A heading that is long enough to need a second row on a narrow screen, too."]) {
+    const page = { title: "Registry", head, lines, done() {} };
+    for (const rows of [step(model, page, cols, 40).rows, pane({ ...model, page }, cols, 40), pane({ ...model, page }, cols, 9)]) {
+      const said = rows.map(({ line }) => line.map(([s]) => s).join(""));
+      for (const row of said) assert.ok(width(row) <= cols, `${cols}: ${row}`);
+      const copied = said.join("\n").replace(/ \\\n */g, " ");
+      for (const command of lines.filter(line => line.includes(" --"))) if (said.length > 12) assert.ok(copied.includes(command), `${cols}: ${copied}`);
+      assert.doesNotMatch(copied, /asks \\|there\. \\/, "only commands");
+    }
+  }
 });
 
 test("every width and height keeps the focused row, its action and a way out, in color and without", async t => {
@@ -1435,7 +1509,7 @@ test("a Gateway with a workspace key is healthy and never offers a sign-in", () 
   const refused = row({ state: "refused" });
   assert.deepEqual([refused.action, refused.group], ["Refresh", "needs"]);
   assert.match(refused.detail, /its workspace key does not work/);
-  assert.match(refused.facts.join(), /hep install gateway --auth key --harness omp --env qa --omp-profile fallback/);
+  assert.match(refused.facts.join(), /run in a terminal:,hep install --harness omp --env qa --omp-profile fallback --auth key/);
 });
 
 test("a question on a very short screen keeps its title, both answers and a way out", async t => {

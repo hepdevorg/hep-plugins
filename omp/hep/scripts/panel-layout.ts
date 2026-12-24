@@ -2,7 +2,7 @@
 // terminal, and Claude Code's panel turns it into its own elements.
 import type { Hub, Item, Notice, Tone } from "./hub.ts";
 import { signs, type Ink, type Line, type Role, type Span } from "./ink.ts";
-import { fit, text, wrap, type Cells } from "./panel-state.ts";
+import { broken, fit, text, wrap, type Cells } from "./panel-state.ts";
 import { clip, length, summary, table, type Spending } from "./spend-view.ts";
 
 // keep leaves things as they are: a search never finds it.
@@ -199,7 +199,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const lines: Row[] = [crumb(model, page, width), ...air];
     const head = page.head ? wrap(text(page.head), width - 2, cells) : [];
     lines.push(...head.map((s, i) => plain([...(i ? [["  "]] as Line : [mark(page.busy ? "busy" : page.tone ?? "note"), [" "]] as Line), [s, undefined, true]])));
-    const facts: Line[] = page.spending ? table(page.spending, marks[page.tone ?? "ok"][1], width - 4, cells, ink).map(line => clip(line, width - 4, cells)) : [...(page.lines ?? []), ...(aid(page) ? [...(page.lines?.length ? [""] : []), aid(page)] : [])].flatMap(line => line ? wrap(text(line), width - 2, cells) : [""]).map(line => [[line]]);
+    const facts: Line[] = page.spending ? table(page.spending, marks[page.tone ?? "ok"][1], width - 4, cells, ink).map(line => clip(line, width - 4, cells)) : [...(page.lines ?? []), ...(aid(page) ? [...(page.lines?.length ? [""] : []), aid(page)] : [])].flatMap(line => line ? broken(text(line), width - 2, cells) : [""]).map(line => [[line]]);
     // The parts of the spending, and the last part of the details, are sections too.
     const fact = (line: Line): Row => {
       const own = page.spending ? !line.length : line[0]?.[0] === support;
@@ -282,7 +282,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     return [...head, ...options.slice(first, first + count).map((option, i) => choice(option, first + i === index, width))];
   };
   const question = (page: Page, width: number, height: number): Row[] => {
-    const split = (s: string) => s ? wrap(text(s), width, cells) : [""];
+    const split = (s: string) => s ? broken(text(s), width, cells) : [""];
     const { short, busy } = page, said = page.lines ?? [], asks = page.options?.some(o => o.id === "no");
     // A title says what is asked. On other pages the heading says what is known.
     const lead = short?.lead ?? ((room: number) => fit(text(asks ? page.title : page.head ?? page.title), room, cells));

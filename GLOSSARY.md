@@ -65,7 +65,7 @@ A skill from `hepdevorg/skills` that ships inside a plugin version and teaches t
 _Avoid_: bundled skill, core skill
 
 **Registry skill**:
-A skill the workspace governs in the hepos Registry, installed per user by Setup.
+A skill the workspace governs in the hepos Registry, which a person, or an agent with their yes, installs with `hep skills` or loads for one session through hepm.
 _Avoid_: workspace skill, marketplace skill
 
 **Brain line**:

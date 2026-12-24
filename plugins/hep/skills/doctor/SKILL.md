@@ -31,13 +31,13 @@ malformed reports. Use the report's `observed_at` with each `checks[]` item's `i
 `reason`, `source` and any `age_seconds`. Map an `action` only to a known local repair below. A stored
 credential (`cli.session` / `credential_present`) is not proof it still works.
 
-- Unknown command or unsupported flags (usage exit 2): check `hep version --json`. For older hep,
-  use native checks plus the optional legacy reads below. Never drop environment or profile to get a
+- Unknown command or unsupported flags (usage exit 2): hep needs an update
+  (`/hep:setup`); go on with the native checks. Never drop environment or profile to get a
   result. Unsupported or absent fields stay unknown. Cancellation (130) is canceled, not a failure.
 - Only for requested live checks, with permission, add `--probe` to the same command. Bound remote
   reads, allow cancellation and stop on timeout. Offline, stale and failed refreshes are not passes;
   do not fall back to cached success or silently retry another way.
-- If older hep or a detail requires it, with the same permission use `hep status --json --env prod`
+- If a detail requires it, with the same permission use `hep status --json --env prod`
   and `hep workspaces list --json --env prod`. Limit status to the matching harness and scope.
   `gateway.session.signed_in` concerns hep's login only; distinguish an error from signed out.
   When the CLI is required and confirmed signed out, suggest `hep login --env prod` in the user's
@@ -95,16 +95,18 @@ Selecting a different provider is valid. `sign_in.models.ok` can attest to a cat
   `hep status --json --env qa` for conflicts. If both environments claim it, identify the
   active one and ask which to keep before any repair. Preserve the other environment's sessions.
 
-For Registry skills and agents, inspect `registry.packages` for this harness and scope. `pending` is
-incomplete, no selection is valid, and installed does not mean loaded. Check for shadowing or drift.
-For requested missing installs or a deliberate change of picks, use the `/hep:setup` skill.
+Approved skills and agents are optional (`/hep:setup`), so none installed is normal.
+`registry.packages` lists the installed ones. `pending` is incomplete, and installed does not mean loaded. Check
+for shadowing or drift. The user repairs, updates or removes them with `hep skills --env prod`
+or `hep subagent --env prod`
+in their own terminal.
 
 For Brain's read tools, use the report's `brain.access`. `preapproved` means user settings allow
 `brain_recall`, `brain_search`, `brain_related` and `brain_get`; it does not prove hepm is connected or
 that project or managed rules agree. `approval_required` is an optional skip: Claude Code asks for each
-read and refuses it in unattended runs, which `/hep:setup` can change. For `restricted_by_rule` the
-user's own rule decides; leave it. For `configuration_changed`, rules hep added are gone: ask before
-suggesting Setup. A report without this check comes from an older hep: unknown, not failed.
+read and refuses it in unattended runs. Only the user can change that, as `/hep:setup` describes. For
+`restricted_by_rule` the user's own rule decides; leave it. For `configuration_changed`, rules hep added are
+gone: ask before suggesting Setup.
 
 Brain is optional. Check for `.brain.yaml` at the current git root. With `enabled: false` in it Brain is
 turned off there on purpose: report that and skip the rest of this Brain check. Otherwise, with permission, use

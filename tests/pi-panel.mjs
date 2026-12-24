@@ -19,7 +19,7 @@ const refused = "OAuth refresh failed for hep: hepos Gateway: the sign-in has en
 function pi(t, { error, reload = false, checks = "", installed = true, connection } = {}) {
   const root = mkdtempSync(join(tmpdir(), "pi-panel-")), bin = join(root, "bin"), cwd = join(root, "repo");
   mkdirSync(bin); mkdirSync(cwd);
-  const saved = Object.fromEntries(["PATH", "PI_CODING_AGENT_DIR", "PI_OFFLINE", "DISPLAY", "WAYLAND_DISPLAY", "WSL_DISTRO_NAME", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"].map(name => [name, process.env[name]]));
+  const saved = Object.fromEntries(["PATH", "PI_CODING_AGENT_DIR", "PI_OFFLINE", "DISPLAY", "WAYLAND_DISPLAY", "WSL_DISTRO_NAME", "WSL_INTEROP", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"].map(name => [name, process.env[name]]));
   for (const name in saved) delete process.env[name];
   Object.assign(process.env, { PATH: `${bin}:/usr/bin:/bin`, PI_CODING_AGENT_DIR: join(root, "agent"), DISPLAY: ":77" });
   t.after(() => {
@@ -29,14 +29,14 @@ function pi(t, { error, reload = false, checks = "", installed = true, connectio
   execFileSync("git", ["init", "-q", cwd]);
   const program = (name, script) => writeFileSync(join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o700 });
   const read = name => existsSync(join(root, name)) ? readFileSync(join(root, name), "utf8") : "";
-  for (const name of ["xdg-open", "open"]) program(name, `echo "$1" >> ${root}/opened`);
+  for (const name of ["xdg-open", "gio", "open"]) program(name, `echo "${name === "gio" ? "$2" : "$1"}" >> ${root}/opened`);
   for (const name of ["xclip", "pbcopy"]) program(name, `cat > ${root}/clipboard`);
   const overview = { schema: "hep.overview/v1", env: "prod", workspace: { id: acme, name: "Acme" }, spending: { state: "ok", today_usd: "1", month_usd: "2" }, brain: { state: "ok", entries: 1 },
     approvals: { state: "ok", waiting: 0, items: [], url: "https://approvals.hep.dev/" }, todo: { state: "unsupported" } };
   program("hep", `case "$1 $2" in
 "overview "*) echo '${JSON.stringify(overview)}';;
 "doctor "*) echo '{"schema_version":1,"observed_at":"'$(date -u +%FT%TZ)'","harness":"pi","environment":"prod","checks":[{"id":"cli.session","state":"ok","reason":"credential_present","source":"credential_store"},{"id":"brain.config","state":"ok","reason":"configured","source":"checkout"},{"id":"brain.render","state":"ok","reason":"managed_block_present","source":"checkout"},{"id":"registry.installs","state":"ok","reason":"empty","source":"manifest"}'"$(case " $* " in *--probe*) cat ${root}/probe;; *) cat ${root}/checks; [ -f ${root}/listed ] && echo ',{"id":"gateway.catalog","state":"unknown","reason":"'$(cat ${root}/listed)'","source":"extension_report","age_seconds":'$(($(date +%s) - $(date -r ${root}/listed +%s)))'}';; esac)"']}'; echo "$@" >> ${root}/log;;
-"install gateway") echo '{"files":["~/.pi/x"]}';;
+"install --harness") echo '{"files":["~/.pi/x"]}';;
 esac`);
   // hep can read a file at any moment, so each one changes at once.
   const put = (name, text) => { writeFileSync(join(root, `${name}.new`), text); renameSync(join(root, `${name}.new`), join(root, name)); };
@@ -340,7 +340,7 @@ test("pages open in the browser, or else the address is in the clipboard and the
   await f.focus("Approvals"); f.press("enter");
   await f.until(/Opening hepos Approvals in your browser · address copied/);
   assert.deepEqual([f.read("opened"), f.read("clipboard")], ["https://approvals.hep.dev/\n", "https://approvals.hep.dev/"]);
-  for (const name of ["xdg-open", "open"]) f.program(name, "exit 3");
+  for (const name of ["xdg-open", "gio", "open"]) f.program(name, "exit 3");
   // A little later, so that it is not the second of two quick presses.
   await sleep(1600); f.press("enter"); await f.until(/No browser opened here\. The address is in your clipboard[^]*Connections/);
   f.press("esc"); await done;

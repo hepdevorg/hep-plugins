@@ -29,7 +29,7 @@ registerHooks({
 
 const acme = "99999999-1111-2222-3333-aaaaaaaaaaaa", provider = "hep-qa-infra", hepm = "hepm-qa";
 const queue = "https://approvals.qa.hep.dev/proposals?queue=mine", signIn = "https://hepm.example/authorize?state=private", gatewaySignIn = "https://id.example/authorize?state=private";
-const problems = [], names = ["PATH", "HOME", "TMPDIR", "DISPLAY", "WAYLAND_DISPLAY", "WSL_DISTRO_NAME", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "TMUX", "STY", "ZELLIJ", "NO_COLOR", "TERM", "LC_ALL", "XDG_CONFIG_HOME"];
+const problems = [], names = ["PATH", "HOME", "TMPDIR", "DISPLAY", "WAYLAND_DISPLAY", "WSL_DISTRO_NAME", "WSL_INTEROP", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "TMUX", "STY", "ZELLIJ", "NO_COLOR", "TERM", "LC_ALL", "XDG_CONFIG_HOME"];
 const before = names.map(name => [name, process.env[name]]), temporary = tmpdir();
 let loads = 0;
 afterEach(() => { effects.clear(); assert.deepEqual(problems.splice(0), []); });
@@ -48,7 +48,7 @@ async function fixture(t, { plugin = "hep-qa", env = {}, server = { status: "nee
   writeFileSync(join(file("repo"), ".brain.yaml"), "version: 1\nproject: launch\n");
   const put = (name, text = "") => writeFileSync(file(name), text), read = name => existsSync(file(name)) ? readFileSync(file(name), "utf8") : "";
   const program = (name, script) => writeFileSync(join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o700 });
-  for (const name of ["xdg-open", "open"]) program(name, `echo "$1" >> ${dir}/opened`);
+  for (const name of ["xdg-open", "gio", "open"]) program(name, `echo "${name === "gio" ? "$2" : "$1"}" >> ${dir}/opened`);
   for (const name of ["xclip", "pbcopy"]) program(name, `cat > ${dir}/copy`);
   put("listed", listed);
   const overview = { schema: "hep.overview/v1", env: "qa", workspace: { id: acme, name: "Acme" }, brain: { state: "ok", entries: 128 }, todo: { state: "unsupported" }, approvals: { state: "ok", waiting: 2, items: [{ id: "a", title: "First" }, { id: "b", title: "Second" }], url: "https://approvals.qa.hep.dev/proposals?queue=mine" },
@@ -57,7 +57,7 @@ async function fixture(t, { plugin = "hep-qa", env = {}, server = { status: "nee
 case "$1 $2" in
 "overview "*) [ -f ${dir}/slow-$here ] && { trap 'echo TERM >> ${dir}/signals; exit 1' TERM; sleep 1 & wait; }; [ $here = second ] && { echo '${JSON.stringify(overview).replace("Acme", "Second")}'; exit; }; echo '${JSON.stringify(overview)}';;
 "doctor "*) echo '{"schema_version":1,"observed_at":"'$(date -u +%FT%TZ)'","harness":"opencode","environment":"qa","checks":[{"id":"cli.session","state":"ok","reason":"credential_present","source":"credential_store"},{"id":"brain.config","state":"ok","reason":"configured","source":"checkout"},{"id":"brain.render","state":"ok","reason":"managed_block_present","source":"checkout"},{"id":"registry.installs","state":"ok","reason":"${registry}","source":"manifest"}'"$(case " $* " in *" --probe "*) cat ${dir}/probe;; *) cat ${dir}/listed;; esac)"']}';;
-"install gateway") case "$*" in *--dry-run*) echo '{"files":["~/.config/opencode/plugins/x/index.ts"]}';; *) touch ${dir}/installed; echo '{}';; esac;;
+"install --harness") case "$*" in *--dry-run*) echo '{"files":["~/.config/opencode/plugins/x/index.ts"]}';; *) touch ${dir}/installed; echo '{}';; esac;;
 esac`);
 
   // The app: its state, its server, its dialog and its keys.
