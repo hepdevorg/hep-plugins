@@ -37,6 +37,9 @@ check 'Pi extension (hep-qa): no persisted status document' [ ! -e "$case_dir/st
 
 start pi none ui session_start startup --no-mcp
 check 'Pi extension: no server registration when MCP is disabled' eq "$(field 'servers')" '[]'
+start pi twin ui session_start startup --no-mcp
+check 'Pi extension: a second copy stays silent with --no-mcp too, and names the first' \
+  eq "$(field '(servers, commands, execs, [e[0] for e in events], len(notices), "Only '"$case_dir"'/plugin/hep-qa.ts works" in notices[0]["text"])')" "([], [], [], ['session_start'], 1, True)"
 start pi collision ui
 check 'Pi extension: preserve a conflicting namespace and offer inspection' \
   eq "$(field '(servers, "/mcp" in str(notices))')" '([], True)'
