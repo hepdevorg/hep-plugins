@@ -120,6 +120,42 @@ run_hook
 check "Claude Code: a copied skill and hep's own server, which it lists beside the plugin's" \
   contains "$context" "$again: hepos-mcp in $case_dir/home/.claude/skills; hepm in $case_dir/home/.claude.json"
 
+# Only the servers that this session has: the user's, and this project's.
+claude_servers() { # claude_servers <.claude.json>: whether a new session is told about a second hepm in it
+  printf '%s' "$1" > "$case_dir/home/.claude.json"
+  rm -f "$case_dir/data"/told-twice
+  run_hook
+  case $context in *"$again"*) echo told ;; *) echo quiet ;; esac
+}
+new_case twice-claude-servers
+set_up prod
+old='{"command":"/x/hep","args":["mcp","serve","--server","hepm"]}'
+direct='{"type":"http","url":"https://gw.mcp.hep.dev/"}'
+check "Claude Code: hep's server in this project" eq "$(claude_servers '{"projects":{"'"$case_dir"'/project":{"mcpServers":{"hepm":'"$old"'}}}}')" told
+check "Claude Code: another project's servers are not in this session" \
+  eq "$(claude_servers '{"projects":{"/other":{"mcpServers":{"hepm":'"$old"'}},"'"$case_dir"'/project":{"mcpServers":{}}}}')" quiet
+check "Claude Code: another server's --server is not hepm's" \
+  eq "$(claude_servers '{"mcpServers":{"hepm":'"$direct"',"db":{"command":"db","args":["--server","x"]}}}')" quiet
+check 'Claude Code: what somebody typed about it is no server' \
+  eq "$(claude_servers '{"history":["\\\"mcpServers\\\": {\\\"hepm\\\": {\\\"--server\\\"}}","\\\\"],"tips":{"mcpServers":{"hepm":["--server"]}},"mcpServers":{"hepm":'"$direct"'}}')" quiet
+check 'Claude Code: and does not hide one that follows' \
+  eq "$(claude_servers '{"history":["a \\\"{[ quote","\\\\"],"mcpServers":{"db":{"args":[]},"hepm":'"$old"'}}')" told
+"$python" - "$case_dir/home/.claude.json" "$case_dir/project" <<'EOF'
+import json, sys
+old = {"command": "/x/hep", "args": ["mcp", "serve", "--server", "hepm"]}
+history = [{"display": 'a "quoted" \\ line {[ ' * 20, "pastedContents": {}} for _ in range(20)]
+projects = {f"/p/{i}": {"history": history, "mcpServers": {"hepm": old}} for i in range(1000)}
+json.dump({"projects": {**projects, sys.argv[2]: {"history": history, "mcpServers": {}}}}, open(sys.argv[1], "w"), indent=2)
+EOF
+rm -f "$case_dir/data"/told-twice
+run_hook
+check 'Claude Code: 10 MB of other projects are quiet too' lacks "$context" "$again"
+large=$elapsed_ms
+printf '{}' > "$case_dir/home/.claude.json"
+run_hook
+# About 0.4 s on an idle machine.
+check 'Claude Code: and do not hold the start up' [ $((large - elapsed_ms)) -lt 4000 ]
+
 new_case twice-omp omp/hep
 omp_status() { status_json prod "$omp_install,$omp_work_install" > "$case_dir/fake/status-prod.json"; }
 omp_status
@@ -128,6 +164,11 @@ printf '{"mcpServers":{"hepm":{"type":"stdio","command":"/x/hep","args":["mcp","
 run_omp_hook
 check "omp: another profile's server is not this one's" eq "$context" ''
 run_omp_hook OMP_PROFILE=work
+told=$context
+printf '{"mcpServers":{"hepm":{"type":"http","url":"https://gw.mcp.hep.dev/"},"db":{"command":"db","args":["--server","x"]}}}\n' > "$case_dir/home/.omp/profiles/work/agent/mcp.json"
+run_omp_hook OMP_PROFILE=work
+check "omp: another server's --server is not hepm's" eq "$context" ''
+context=$told
 check 'omp: tells the person, with the command that removes it' \
   contains "$context" "Some of hepos is here twice, also from $case_dir/home/.omp/profiles/work/agent/mcp.json. Run \`hep install\`"
 
@@ -137,5 +178,24 @@ git -C "$case_dir/project" init -q
 copy_skill "$case_dir/project/.agents/skills/hepos-registry"
 run_codex_hook
 check 'Codex: a copy in the repository' contains "$context" "$again: hepos-registry in $case_dir/project/.agents/skills"
+
+
+new_case twice-home codex/hep
+status_json prod "$codex_install" > "$case_dir/fake/status-prod.json"
+git -C "$case_dir/home" init -q
+copy_skill "$case_dir/home/.agents/skills/hepos-brain"
+rmdir "$case_dir/project" && ln -s home "$case_dir/project"
+run_codex_hook
+check 'Codex: the home folder as the repository is one folder, named once' \
+  eq "$(printf '%s' "$context" | grep -o 'hepos-brain in' | wc -l | tr -d ' ')" 1
+
+new_case twice-opencode opencode/hep
+signed_in prod
+copy_skill "$case_dir/home/.config/opencode/skills/hepos-todo"
+run_harness_hook opencode
+check "OpenCode: a copy in its own configuration folder" contains "$context" "$again: hepos-todo in $case_dir/home/.config/opencode/skills"
+copy_skill "$case_dir/config/opencode/skills/hepos-mcp"
+run_harness_hook opencode XDG_CONFIG_HOME="$case_dir/config"
+check 'OpenCode: and where XDG_CONFIG_HOME puts it' contains "$context" "$again: hepos-mcp in $case_dir/config/opencode/skills"
 
 exit "$failed"

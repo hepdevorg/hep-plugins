@@ -277,7 +277,12 @@ const api = {
 if (harness === "pi") {
   api.registerMcpServer = (name, config) => servers.push({ name, ...config });
   // twin: another copy of the plugin, loaded before this one.
-  api.getMcpServers = () => kind === "collision" ? [{ name: "hepm_qa" }]
+  const asked = {};
+  api.events = { emit: (channel, data) => { for (const handler of asked[channel] ?? []) handler(data); }, on: (channel, handler) => { (asked[channel] ??= []).push(handler); } };
+  const { argv } = process, off = argv.includes("--no-mcp");
+  // With --no-mcp Pi has no servers of extensions. The other copy is then a second load of this file.
+  if (off && kind === "twin") { register(api); for (const record of [commands, servers]) record.length = 0; for (const name in handlers) delete handlers[name]; }
+  api.getMcpServers = () => off ? [] : kind === "collision" ? [{ name: "hepm_qa" }]
     : kind === "twin" ? [{ name: "hepm", config: { url: "https://gw.mcp.hep.dev/" }, extensionPath: "/first/pi/hep/hep.ts" }] : [];
 }
 register(api);

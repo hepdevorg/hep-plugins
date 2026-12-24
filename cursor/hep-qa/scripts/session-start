@@ -669,12 +669,47 @@ connect_hepm() {
   once hepm never-connected '' "hepm, the server with the hepos tools, has not connected here yet. The person signs in to it once: in Antigravity CLI /plugin, expand $plugin under Installed, Sign in; in the Antigravity App, open $plugin under Plugins > Installed."
 }
 
+# second_hepm <servers file>: whether its mcpServers bring hepm a second time. In Claude Code and omp that is hep's own
+# server, `hep mcp serve … --server hepm`, under the same name: one with hepm's address they list once. Elsewhere it is
+# any server with that address. In Claude Code this project's own servers count too, and no other project's.
+# The file can hold megabytes of history, so nearly all are done after one look for the words, and the rest is read once.
+second_hepm() {
+  case $harness in claude-code | omp) address='' words='"--server"' ;; *) address=$hepm_url words="\"$hepm_url" ;; esac
+  grep -Fq -- "$words" "$1" 2>/dev/null || return
+  # Split at the quotes, every other piece is a string.
+  LC_ALL=C name=$server address=$address project=$project repo=$repo awk '
+    BEGIN { RS = "\""; name = ENVIRON["name"]; address = ENVIRON["address"]; project = ENVIRON["project"]; repo = ENVIRON["repo"] }
+    function hepm(from) { # the servers whose object is from levels deep
+      return key[from] == "mcpServers" && depth > from + 1 && (address != "" ? index(text, address) == 1 && substr(text, length(address) + 1) ~ /^(\/|$)/ : key[from + 1] == name && text == "--server")
+    }
+    in_string {
+      # A quote after an odd number of backslashes belongs to the string. No name or address is this long.
+      more = substr($0, length($0)) == "\\" && match($0, /\\+$/) && RLENGTH % 2
+      if (length(text) < 4096) text = text $0 (more ? "\"" : "")
+      if (more) next
+      in_string = 0
+      if (hepm(1) || (key[1] == "projects" && depth > 2 && (key[2] == project || key[2] == repo) && hepm(3))) { found = 1; exit }
+      next
+    }
+    {
+      gsub(/[^][{}:]/, "")
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == ":") key[depth] = text
+        else if (c == "{" || c == "[") key[++depth] = ""
+        else depth--
+      }
+      text = ""; in_string = 1
+    }
+    END { exit !found }' "$1"
+}
+
 # nothing_twice: hepos's skills and hepm come from the plugin alone. An earlier hep, `npx skills` or the
 # person can have put some of them where this harness reads them too, and then the agent has each twice.
 # Only the user's folders this harness reads count, and the repository's. The servers file is one whose
 # hepm this harness lists beside the plugin's; elsewhere one of the two hides the other.
 nothing_twice() {
-  shared=$HOME/.agents/skills own='' in_repo=.agents/skills servers=''
+  shared=$HOME/.agents/skills own='' more='' in_repo=.agents/skills servers=''
   case $harness in
     claude-code)
       shared=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills in_repo=.claude/skills
@@ -686,7 +721,7 @@ nothing_twice() {
       servers=$own/mcp.json own=$own/skills
       ;;
     pi) own=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/skills ;;
-    opencode) own=$HOME/.claude/skills ;;
+    opencode) own=$HOME/.claude/skills more=${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills ;;
     codex) own=${CODEX_HOME:-$HOME/.codex}/skills ;;
     copilot) own=${COPILOT_HOME:-$HOME/.copilot}/skills ;;
     cursor) own=$HOME/.cursor/skills ;;
@@ -695,10 +730,10 @@ nothing_twice() {
   esac
   # hep and hep-qa bring the same skills: beside hep, which has a data directory of its own, hep-qa leaves them to it.
   if [ "$env" = qa ] && [ -d "${data%/*}/$(printf '%s' "${data##*/}" | sed "s/$plugin/$other_plugin/")" ]; then
-    shared='' own='' in_repo=''
+    shared='' own='' more='' in_repo=''
   fi
-  twice='' places=''
-  for folder in ${shared:+"$shared"} ${own:+"$own"} ${in_repo:+${repo:+"$repo/$in_repo"}}; do
+  twice='' places='' seen='|'
+  for folder in ${shared:+"$shared"} ${own:+"$own"} ${more:+"$more"} ${in_repo:+${repo:+"$repo/$in_repo"}}; do
     names=''
     for file in "$folder"/hepos-*/SKILL.md; do
       [ -f "$file" ] || continue
@@ -708,14 +743,14 @@ nothing_twice() {
       fi
     done
     [ -n "$names" ] || continue
+    # One folder can come by two ways: a link, or a repository that is the home folder itself.
+    real=$(CDPATH='' cd -P -- "$folder" 2>/dev/null && pwd)
+    case $seen in *"|$real|"*) continue ;; esac
+    seen="$seen$real|"
     twice="$twice${twice:+; }$names in $folder" places="$places${places:+ and }$folder"
   done
-  # hep's own server runs `hep mcp serve … --server hepm`. One that a person added has hepm's address.
-  if [ -r "$servers" ]; then
-    case $harness in
-      claude-code | omp) grep -Eq "\"$server\"[[:space:]]*:[[:space:]]*\\{" "$servers" && grep -Fq '"--server"' "$servers" ;;
-      *) grep -Fq "\"$hepm_url" "$servers" ;;
-    esac && twice="$twice${twice:+; }hepm in $servers" places="$places${places:+ and }$servers"
+  if [ -n "$servers" ] && second_hepm "$servers"; then
+    twice="$twice${twice:+; }hepm in $servers" places="$places${places:+ and }$servers"
   fi
   if [ -z "$twice" ]; then settled twice; return; fi
   once twice "$twice" "Some of hepos is here twice, also from $places. Run \`hep install\` in a terminal: it removes what hep put there and names the rest." \
