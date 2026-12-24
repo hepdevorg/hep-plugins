@@ -214,8 +214,9 @@ not answered after 12 seconds counts as not checked.
 - **Left**, under the spending, says for each of your own subscriptions which limit has the least left, for example
   "ChatGPT 9%, back at 18:40". Enter on Spend shows every limit, your quota, the workspace's budget and hepos credits,
   as on *My usage* in the Gateway console, and in a large enough window your requests of the last year by UTC day.
-  A provider only says what is left when it answers a request, so a limit that nobody read, or that was reset since,
-  says so and is never shown as zero. When the subscription that pays for this session's model is used up, the
+  Most providers only say what is left when they answer a request, so a limit that nobody read, or that was reset since,
+  says so and is never shown as zero. Figures an hour old or more say when they were read, and one older than a day is
+  only under the spending when there is no other. When the subscription that pays for this session's model is used up, the
   headline says until when; other limits never do. The panel shows no account's email.
 - **Approvals, decisions and spending** come from `hep overview`, and the year from `hep usage`.
   A part that did not answer says so instead of showing a number.

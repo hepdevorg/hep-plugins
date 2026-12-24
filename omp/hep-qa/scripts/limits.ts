@@ -2,10 +2,10 @@
 // the Gateway console's "My usage". Unknown is never zero and never used up. No runtime import of its own: Claude Code
 // loads this file into a mod, which has no Node.js.
 import type { Ink, Line, Role } from "./ink.ts";
-import { fit, text, type Cells } from "./panel-state.ts";
+import { ago, fit, text, type Cells } from "./panel-state.ts";
 
-const readings = ["read", "never", "reset_passed", "not_reported", "available", "never_funded"] as const;
-const kinds = ["window", "key_limit", "account", "quota", "budget", "credits"] as const;
+const readings = ["read", "never", "reset_passed", "not_reported", "available", "never_funded", "unknown"] as const;
+const kinds = ["window", "key_limit", "account", "quota", "budget", "credits", "other"] as const;
 export interface Limit {
   kind: (typeof kinds)[number];
   reading: (typeof readings)[number];
@@ -18,11 +18,16 @@ export interface Limit {
   atMost: boolean;
   seconds?: number; models?: string; period?: string; name?: string;
   resets?: number;
+  // When the provider last said it.
+  read?: number;
+  // Used up, this quota moves requests to another model instead of refusing them.
+  moves: boolean;
 }
-export interface Source { hepos: boolean; provider: string; name: string; plan?: string; signedOut: boolean; failing: boolean; limits: Limit[] }
+export interface Source { hepos: boolean; provider: string; name: string; plan?: string; signedOut: boolean; failing: boolean; read?: number; limits: Limit[] }
 // Requests by UTC day, on those that had some. Before since nothing was recorded: that is not zero.
 export interface Year { from: string; to: string; since: string; days: Map<string, number> }
-export interface Usage { limits?: Source[]; year?: Year }
+// ahead is how far the clock of the Gateway is before this one, in milliseconds.
+export interface Usage { limits?: Source[]; ahead: number; year?: Year }
 
 type Wire = Record<string, unknown>;
 const list = (value: unknown): Wire[] => Array.isArray(value) ? value.filter(item => item && typeof item === "object") : [];
@@ -37,25 +42,23 @@ export function readSources(value: unknown): Source[] | undefined {
     const provider = words(s.provider), hepos = provider === "hepos", name = words(s.name), plan = words(s.plan);
     // An account's email is private. hep does not give it, and nothing that could be one is taken.
     if (!name || name.includes("@")) return [];
-    return [{ hepos, provider, name, plan: plan.includes("@") ? undefined : plan || undefined, signedOut: s.status === "reauthorization_required", failing: s.status === "failing",
-      limits: list(s.limits).flatMap((l): Limit[] => {
-        const kind = kinds.find(kind => kind === l.kind);
-        // A newer kind has no words here yet, and a reading nobody knows is none.
-        if (!kind) return [];
-        const reading = readings.find(reading => reading === l.reading) ?? "not_reported", left = number(l.left_percent);
-        return [{ kind, reading, left: reading === "read" && left !== undefined ? Math.min(100, Math.floor(left)) : undefined, rounded: l.rounded === true, reached: reading === "read" && l.reached === true, atMost: !!number(l.unknown_charges),
-          seconds: number(l.window_seconds), models: words(l.models) || undefined, period: words(l.period) || undefined, name: words(l.name) || undefined, resets: time(l.resets_at) }];
+    return [{ hepos, provider, name, plan: plan.includes("@") ? undefined : plan || undefined, signedOut: s.status === "reauthorization_required", failing: s.status === "failing", read: time(s.read_at),
+      limits: list(s.limits).map((l): Limit => {
+        // A kind or a reading of a newer Gateway has no words here yet. It is there, and not known.
+        const kind = kinds.find(kind => kind === l.kind) ?? "other", reading = (kind !== "other" && readings.find(reading => reading === l.reading)) || "unknown", left = number(l.left_percent);
+        return { kind, reading, left: reading === "read" && left !== undefined ? Math.min(100, Math.floor(left)) : undefined, rounded: l.rounded === true, reached: reading === "read" && l.reached === true, atMost: !!number(l.unknown_charges),
+          seconds: number(l.window_seconds), models: words(l.models) || undefined, period: words(l.period) || undefined, name: words(l.name) || undefined, resets: time(l.resets_at), read: time(l.read_at), moves: l.action === "fallback" };
       }) }];
   });
 }
 // hep usage v1.
-export function readUsage(stdout: string, env: string): Usage | undefined {
+export function readUsage(stdout: string, env: string, now: number): Usage | undefined {
   let data: Wire | null;
   try { data = JSON.parse(stdout); } catch { return; }
   if (data?.schema !== "hep.usage/v1" || data.env !== env) return;
   const a = (data.activity ?? {}) as Wire, from = date(a.from), to = date(a.to), since = date(a.recorded_from);
   const days = new Map(list(a.days).flatMap(d => { const day = date(d.day), n = number(d.requests); return day && n ? [[day, n] as const] : []; }));
-  return { limits: readSources(data.limits), year: from && to && since && from <= to ? { from, to, since, days } : undefined };
+  return { limits: readSources(data.limits), ahead: (time(data.as_of) ?? now) - now, year: from && to && since && from <= to ? { from, to, since, days } : undefined };
 }
 
 // A figure from before a reset, or from a sign-in that ended, says nothing about now.
@@ -89,16 +92,20 @@ function tightest(source: Source, at: number, counts = (_: Limit) => true): Limi
   const left = (limit: Limit) => limit.reached ? -1 : limit.left!;
   return known.sort((a, b) => left(a) - left(b) || (b.resets ?? Infinity) - (a.resets ?? Infinity))[0];
 }
+// More than a day old, a figure may be far off. Used up stays true until the reset.
+const stale = (source: Source, limit: Limit, at: number) => at - (limit.read ?? source.read ?? at) > day * 1000 && !(limit.reached && limit.resets !== undefined);
 // One entry for each subscription or key of the person's own that has a figure, the least left first. Each has a
-// shorter way to say it.
+// shorter way to say it. An old figure is only there when there is no other, and says how old it is.
 export interface Left { text: [string, string]; low: boolean }
 export function least(sources: readonly Source[] | undefined, at: number): Left[] {
-  const found = (sources ?? []).filter(source => !source.hepos).flatMap(source => { const limit = tightest(source, at); return limit ? [{ source, limit }] : []; });
+  const find = (old: boolean) => (sources ?? []).filter(source => !source.hepos).flatMap(source => { const limit = tightest(source, at, limit => stale(source, limit, at) === old); return limit ? [{ source, limit }] : []; });
+  const fresh = find(false), found = fresh.length ? fresh : find(true);
   const left = ({ limit }: (typeof found)[number]) => limit.reached ? -1 : limit.left!;
-  return found.sort((a, b) => left(a) - left(b)).map(({ source: { name }, limit }) => {
+  return found.sort((a, b) => left(a) - left(b)).slice(0, fresh.length || 1).map(({ source, limit }) => {
+    const { name } = source, age = fresh.length ? "" : `, read ${ago((limit.read ?? source.read)!, at)}`;
     const scarce = limit.reached || limit.left! < low, back = scarce && limit.resets !== undefined ? `, back ${/^\d/.test(moment(limit.resets, at)) ? "at " : ""}${moment(limit.resets, at)}` : "";
     const figure = limit.reached ? "used up" : `${limit.left}%`, of = span(limit);
-    return { text: [`${name} ${figure}${back || (of && !limit.reached ? ` of ${of}` : "")}`, `${name} ${figure}`], low: scarce };
+    return { text: [`${name} ${figure}${back || (of && !limit.reached ? ` of ${of}` : "")}${age}`, `${name} ${figure}${age}`], low: scarce };
   });
 }
 // The subscription that answers this model through hepos, when it is used up for it: its name, and when it is back.
@@ -106,9 +113,16 @@ export function exhausted(sources: readonly Source[] | undefined, model: string,
   const provider = /claude/i.test(model) ? "anthropic" : /\bgpt|codex|\bo\d/i.test(model) ? "openai" : undefined;
   const source = provider && sources?.find(source => !source.hepos && source.provider === provider);
   if (!source) return;
-  const limit = tightest(source, at, ({ models, reached }) => reached && (!models || models === "all" || (models !== "other" && model.toLowerCase().includes(models))));
+  const limit = tightest(source, at, limit => limit.reached && !stale(source, limit, at)
+    && (!limit.models || limit.models === "all" || (limit.models !== "other" && model.toLowerCase().includes(limit.models))));
   if (!limit) return;
   return `${source.name}${family(limit) ? ` ${family(limit)}` : ""} is used up${limit.resets === undefined ? "" : ` until ${moment(limit.resets, at)}`}`;
+}
+
+// The person's quotas that are used up move their requests to another model, all of them.
+export function moves(sources: readonly Source[] | undefined): boolean {
+  const used = (sources ?? []).filter(source => source.hepos).flatMap(({ limits }) => limits.filter(({ kind, reached }) => kind === "quota" && reached));
+  return used.length > 0 && used.every(limit => limit.moves);
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -127,24 +141,32 @@ function title(source: Source, limit: Limit): [string, string?] {
   }
   case "budget": return [`Workspace ${period}budget`, capital(`${period}budget`)];
   case "credits": return ["hepos credits", "Credits"];
+  case "other": return ["Another limit"];
   }
 }
+const signedOut = ["Signed out, so not known", "Signed out"];
 // What a limit says, the longest first, and in which color. Without a figure it says why.
 function state(source: Source, limit: Limit): { said: string[]; role?: Role } {
-  if (source.signedOut) return { said: ["Signed out, so not known", "Signed out"], role: "faint" };
+  if (source.signedOut) return { said: signedOut, role: "faint" };
   switch (limit.reading) {
   case "available": return { said: ["Available"] };
   case "never_funded": return { said: ["None added"], role: "quiet" };
-  case "never": return { said: ["No answer yet: it shows after your next request with it", "No answer yet: shows after your next request", "No answer yet"], role: "faint" };
+  // hepos asks OpenRouter itself what is left on a key. The others say it with an answer.
+  case "never": return { said: source.provider === "openrouter" ? ["Not read yet: it shows after hepos next checks the key", "Shows after hepos next checks the key", "Not read yet"] : ["No answer yet: it shows after your next request with it", "No answer yet: shows after your next request", "No answer yet"], role: "faint" };
   case "reset_passed": return { said: ["Reset, not read since"], role: "faint" };
   case "not_reported": return { said: [`${source.name} does not say`, "Not reported"], role: "faint" };
+  case "unknown": return { said: ["Not known"], role: "faint" };
   }
-  if (limit.reached) return { said: [limit.kind === "credits" ? "None left" : "Used up"], role: "bad" };
+  if (limit.reached) return { said: [limit.kind === "credits" ? "None left" : "Used up"], role: limit.moves ? "warn" : "bad" };
   if (limit.left === undefined) return { said: source.hepos ? ["Some charges are not known", "Not known"] : [`${source.name} did not say`, "Not known"], role: "faint" };
-  if (limit.kind === "credits" && !limit.left) return { said: ["None left"], role: "bad" };
   const said = limit.rounded && !limit.left ? ["Under 5% left", "Under 5%"] : [`${limit.atMost ? "At most " : ""}${limit.left}% left`, `${limit.atMost ? "Max " : ""}${limit.left}%`];
   return { said, role: limit.left < low ? "warn" : undefined };
 }
+
+// Under a figure: what being used up does, when it does not stop anything, and that it is older than the others.
+const notes = (source: Source, limit: Limit, at: number) => [
+  ...(limit.reached && limit.moves ? ["Another model answers if one fits"] : []),
+  ...(limit.read !== undefined && source.read !== undefined && source.read - limit.read >= hour * 1000 ? [`Read ${ago(limit.read, at)}`] : [])];
 
 const start = (s: string, width: number, cells: Cells) => s + " ".repeat(Math.max(0, width - cells(s)));
 export function limitLines(sources: readonly Source[], at: number, room: number, cells: Cells, ink: Pick<Ink, "sign">): Line[] {
@@ -152,8 +174,10 @@ export function limitLines(sources: readonly Source[], at: number, room: number,
   const plain = !ink.sign("▰"), full = plain ? "#" : "▰", empty = plain ? "-" : "▱";
   const rows = sources.map(source => ({ source, limits: source.limits.map(old => {
     const limit = now(source, old, at), { said, role } = state(source, limit), figure = limit.reading === "read" && (limit.reached || limit.left !== undefined);
-    const resets = figure && limit.resets !== undefined ? [`resets ${moment(limit.resets, at, source.hepos)}`, moment(limit.resets, at, source.hepos)] : [];
-    return { name: title(source, limit), said, role, resets, bar: figure ? limit.reached ? 0 : limit.left! : undefined };
+    const resets = !figure ? [] : limit.resets !== undefined ? [`resets ${moment(limit.resets, at, source.hepos)}`, moment(limit.resets, at, source.hepos)]
+      // Only a window always resets.
+      : limit.kind === "window" ? ["reset not known", "not known"] : [];
+    return { name: title(source, limit), said, role, resets, notes: figure ? notes(source, limit, at) : [], bar: figure ? limit.reached ? 0 : limit.left! : undefined };
   }) }));
   const all = rows.flatMap(({ limits }) => limits), widest = (list: string[]) => Math.max(0, ...list.map(cells)), figures = all.filter(row => row.bar !== undefined);
   // The longest words that still fit in one column, with a bar as long as it can be. The bar goes last.
@@ -165,16 +189,19 @@ export function limitLines(sources: readonly Source[], at: number, room: number,
     return { name: 1, names: Math.max(8, Math.min(room - 24, widest(all.map(row => row.name[1] ?? row.name[0])))), bar: 0, said: 1, resets: 1, words: widest(figures.map(row => row.said.at(-1)!)) };
   })();
   return rows.flatMap(({ source, limits }): Line[] => {
-    const note = source.signedOut ? "signed out" : source.failing ? "its last answers had no limits" : "", about = [source.plan && `${source.plan} plan`, note].filter(Boolean).join(" · ");
+    const read = source.read === undefined ? "" : `read ${ago(source.read, at)}`;
+    const note = source.signedOut ? "signed out" : source.failing ? `${read && `${read}, `}its last answers had no limits`
+      : at - (source.read ?? at) >= hour * 1000 && limits.some(row => row.bar !== undefined) ? read : "", about = [source.plan && `${source.plan} plan`, note].filter(Boolean).join(" · ");
     const head: Line = [[source.name, undefined, true], ...(about ? [[`  ${fit(about, Math.max(0, room - cells(source.name) - 2), cells)}`, "quiet"]] as Line : [])];
-    if (!limits.length) return [head, [["  No limit", "quiet"]]];
+    if (!limits.length) return [head, [[`  ${source.signedOut ? signedOut[0] : "No limit"}`, "quiet"]]];
     return [head, ...limits.flatMap((row): Line[] => {
       const name: Line = [["  "], [start(fit(row.name[plan.name] ?? row.name[0], plan.names, cells), plan.names + 2, cells), "quiet"]], rest = room - 4 - plan.names;
       // A reason has no figure to stand in line with, so it takes the row, or one of its own.
       if (row.bar === undefined) return [[...name, [row.said.find(s => cells(s) <= rest) ?? fit(row.said.at(-1)!, rest, cells), row.role]]];
       const filled = row.bar ? Math.max(1, Math.round(row.bar / 100 * plan.bar)) : 0, words = row.said[plan.said] ?? row.said.at(-1)!;
       return [[...name, ...(plan.bar ? [[full.repeat(filled), row.role ?? (source.hepos ? "hepos" : "byok")], [`${empty.repeat(plan.bar - filled)}  `, "faint"]] as Line : []),
-        [start(words, row.resets.length ? plan.words + 2 : 0, cells), row.role, row.role !== undefined], ...(row.resets.length ? [[row.resets[plan.resets]!, "quiet"]] as Line : [])]];
+        [start(words, row.resets.length ? plan.words + 2 : 0, cells), row.role, row.role !== undefined], ...(row.resets.length ? [[row.resets[plan.resets]!, "quiet"]] as Line : [])],
+        ...row.notes.map((note): Line => [[" ".repeat(4 + (cells(note) <= rest ? plan.names : 0))], [note, "faint"]])];
     })];
   });
 }

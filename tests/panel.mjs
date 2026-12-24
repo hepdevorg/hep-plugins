@@ -144,7 +144,7 @@ test("the page of the spending begins with what is left, follows what hep says w
   f.size(80, 60);
   await f.until(/Left +ChatGPT/); await f.focus("Spend"); f.press("enter");
   const first = await f.until(/What you have left/);
-  assert.match(first, /Claude {2}Pro plan *\n +5 hours +[#-]{10} {2}62% left +resets [^]*ChatGPT {2}Pro plan[^]*OpenRouter[^]*No answer yet[^]*Today +[^]*\$1\.23/);
+  assert.match(first, /Claude {2}Pro plan *\n +5 hours +[#-]{10} {2}62% left +resets [^]*ChatGPT {2}Pro plan[^]*OpenRouter[^]*shows after hepos next checks the key[^]*Today +[^]*\$1\.23/);
   assert.doesNotMatch(first, /Your last year|weekly quota/);
   rmSync(join(f.root, "../late"));
   await f.until(/Your weekly quota +[#-]{10} {2}45% left[^]*Your last year {2}7 requests on 1 day · since Dec 10/);

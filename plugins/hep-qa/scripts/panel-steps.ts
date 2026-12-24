@@ -160,7 +160,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
       // What is left on every limit in full, and the year. An older hep has no such command.
       const askUsage = async () => {
         const { code, stdout } = await startHep(["usage", "--env", env, "--json"], cwd, signal, 8000, undefined, { line: true }).result;
-        return code === 0 ? readUsage(stdout, env) : undefined;
+        return code === 0 ? readUsage(stdout, env, Date.now()) : undefined;
       };
       if (!draw) {
         [state.report, state.overview] = await Promise.all([diagnose(target, cwd, signal), askOverview()]);

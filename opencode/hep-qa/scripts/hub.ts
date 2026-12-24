@@ -1,7 +1,7 @@
 // What the panel says, in every harness. Facts come in, rows go out: nothing here runs or draws anything.
-import { brainOff, terminal, text, type Target, type Workspace } from "./panel-state.ts";
+import { ago, brainOff, terminal, text, type Target, type Workspace } from "./panel-state.ts";
 import type { Report } from "./report.ts";
-import { exhausted, least, readSources, type Source, type Usage as Left } from "./limits.ts";
+import { exhausted, least, moves, readSources, type Source, type Usage as Left } from "./limits.ts";
 import type { SessionUsage } from "./session-usage.ts";
 import type { Budget, Costs, Spending } from "./spend-view.ts";
 
@@ -216,10 +216,6 @@ export const unanswered = (at: number): Overview => {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 const money = (n: number) => n > 0 && n < .01 ? "under $0.01" : `$${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-export function ago(at: number, now: number) {
-  const minutes = Math.floor((now - at) / 60_000);
-  return minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.floor(minutes / 60)} h ago` : `${plural(Math.floor(minutes / 1440), "day")} ago`;
-}
 const hour = 3_600_000;
 const quiet = { unsupported: "Not available yet", unavailable: "No answer right now" };
 // A section says signed_out also when the sign-in is there but lacks this product.
@@ -712,7 +708,7 @@ function spendItem(state: State): Item {
   if (spending?.state !== "ok") return without("Spending did not load. Press r to try again", "Did not load. Press r");
   const own = spending.budgets.filter(b => b.own).sort((a, b) => (b.used ?? 0) - (a.used ?? 0))[0], sources = spending.limits, left = least(sources, state.now);
   const known = spent(spending, state.now) ?? (left.length ? { month: "", partial: false, models: [], budgets: [], notes: [] } : undefined);
-  const amounts: Spending | undefined = known && { ...known, left, limits: (state.usage?.limits ?? sources) && { sources: (state.usage?.limits ?? sources)!, at: state.now }, year: state.usage?.year };
+  const amounts: Spending | undefined = known && { ...known, left, limits: (state.usage?.limits ?? sources) && { sources: (state.usage?.limits ?? sources)!, at: state.now + (state.usage?.ahead ?? 0) }, year: state.usage?.year };
   // Requests without a price are an answer too.
   if (!amounts) return spending.unpriced || spending.openToday ? without("Your requests have no known price", "No known price", "fine") : without("Amount not known", "Amount not known");
   const pair = (name: string, c: Costs | undefined) => c && `${name}: ${[c.hepos && `${amounts.partial ? "charged by hepos" : "hepos"} ${c.hepos}`, c.byok && `BYOK ${c.byok === "not known" ? "cost not known" : c.byok}`].filter(Boolean).join(" · ")}`;
@@ -721,7 +717,10 @@ function spendItem(state: State): Item {
   // A subscription that is used up stops this session only where its model is paid with it. It comes back by itself.
   const { gateway } = state.live, id = gateway.id ?? gateway.model ?? "", payers = spending.usage?.models.filter(m => slug(id, [m.model])).map(m => m.payer) ?? [];
   const over = gateway.ours && (!payers.length || payers.includes("own_connection")) ? exhausted(sources, id, state.now) : undefined;
-  const [tone, limit]: [Tone, string?] = used >= 100 ? ["bad", `Y${name} is reached`] : shared ? ["warn", "A shared budget is used up"] : over ? ["warn", over] : used >= 80 ? ["warn", `Close to y${name}`] : ["ok"];
+  // Some quotas move requests to another model instead of refusing them.
+  const moved = used >= 100 && moves(sources);
+  const [tone, limit]: [Tone, string?] = used >= 100 && !moved ? ["bad", `Y${name} is reached`] : shared ? ["warn", "A shared budget is used up"] : over ? ["warn", over]
+    : moved ? ["warn", "Limit reached: another model may answer"] : used >= 80 ? ["warn", `Close to y${name}`] : ["ok"];
   return { ...base, health: "fine", limit, spending: { ...amounts, calm: limit !== undefined && limit === over }, tone,
     value: [pair("Today", amounts.today), pair("Month", amounts.total), left.length ? `Left: ${left.map(({ text }) => text[0]).join(" · ")}` : undefined, limit].filter(Boolean).join(". ") };
 }
