@@ -11,7 +11,7 @@ const topics = {
   gateway: "List models: openclaw models list --all --provider hep --refresh\nSelect: /model hep/<exact-id> (keep nested slashes).",
   hepm: "Use hepm only on a private host. Check for overrides with openclaw mcp list before enabling tools.",
   registry: "Review sources first: every agent of the default profile can load an installed skill, channels included. Install: hep install registry --harness openclaw --env prod\nInspect a skill: openclaw skills info <name> --agent <agent>.",
-  update: `Git install: openclaw plugins install git:github.com/hepdevorg/hep-plugin@${branch}\nReview the source and capabilities. For Git updates, stop the Gateway, review openclaw plugins update hep --dry-run, then run openclaw plugins update hep.\nCheck install.gitCommit against the reviewed branch head with openclaw plugins inspect hep --json before restarting the Gateway.`,
+  update: `Git install: openclaw plugins install git:github.com/hepdevorg/hep-plugins@${branch}\nReview the source and capabilities. For Git updates, stop the Gateway, review openclaw plugins update hep --dry-run, then run openclaw plugins update hep.\nCheck install.gitCommit against the reviewed branch head with openclaw plugins inspect hep --json before restarting the Gateway.`,
   brain: "In the intended checkout, review hep brain sync --check --env prod. For a new project use /skill hep-brain-init.",
 };
 // Fixed text for the system prompt. OpenClaw sends it to every surface, so it holds no

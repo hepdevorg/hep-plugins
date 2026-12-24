@@ -90,9 +90,6 @@ Check whether the native `hep` provider is loaded, which auth source it uses, wh
 which full model ID is selected and whether a turn succeeded. A CLI install receipt is not expected.
 After a CLI workspace switch, reconnect CLI-backed services and refresh the catalog. A scoped key
 has its own binding. Never inspect its value. For setup use `/skill hep-setup`.
-OpenClaw can report `provenance-invalid` for this plugin because its repository uses 64-character
-commit IDs. That is not proof of tampering, nor to be suppressed: the owner can compare the
-installed commit with the head of the branch it was installed from.
 
 For Registry skills, inspect `registry.packages` for this harness and scope. `pending` is
 incomplete, no selection is valid, and installed does not mean loaded. Check for shadowing or drift.
@@ -109,7 +106,7 @@ shadowed; don't claim they loaded. For opt-in use the `/skill hep-brain-init` sk
 
 Only for an update request, separately bound `hep version --json --check` (no `--env`); unknown
 `latest` is inconclusive even if `update_available` is false. For an upgrade use the Setup installer.
-Compare 0.11.0 with release tags from `git ls-remote --tags https://github.com/hepdevorg/hep-plugin 'refs/tags/hep--v*'`.
+Compare 0.11.1 with release tags from `git ls-remote --tags https://github.com/hepdevorg/hep-plugins 'refs/tags/hep--v*'`.
 If behind: stop the OpenClaw Gateway, run `openclaw plugins update hep`, review any capability it asks about, then start the Gateway.
 
 ## Report
