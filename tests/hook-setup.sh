@@ -130,12 +130,29 @@ panel_case() { # panel_case <name>: set up in prod only, with a hep that takes 0
 echo "$*" >> "$FAKE_HEP/calls"
 mkdir "$FAKE_HEP/running" || echo both >> "$FAKE_HEP/overlap"
 sleep 0.5
+while [ -e "$FAKE_HEP/held" ]; do sleep 0.1; done
 rmdir "$FAKE_HEP/running"
 [ -e "$FAKE_HEP/refused" ] && exit 4
 [ -e "$FAKE_HEP/timeout" ] && { echo 'Gateway timeout' >&2; exit 0; }
 echo 'Models are current.'
 EOF
   chmod +x "$case_dir/bin/hep"
+}
+two_at_once() { # two_at_once <n>: hep works on the nth refresh until a second one waits for it; sets first and status
+  : > "$case_dir/fake/held"
+  (models_now; exit "$status") &
+  first=$!
+  wait_for_calls "$1" 'models-only'
+  asked=$(calls '^status ')
+  (models_now; exit "$status") &
+  second=$!
+  wait_for_calls $((asked + 2)) '^status '
+  sleep 0.5
+  rm "$case_dir/fake/held"
+  wait "$second"
+  status=$?
+  wait "$first"
+  first=$?
 }
 
 panel_case panel-refresh
@@ -147,24 +164,16 @@ check 'panel: again at once, whatever the last 6 h had' eq "$(calls 'models-only
 run_hook
 sleep 0.3
 check 'panel: the next session start needs no refresh of its own' eq "$(calls 'models-only')" 2
-models_now &
-first=$!
-wait_for_calls 3 'models-only'
-models_now
-check 'panel: two at once are one refresh, and both end after it' eq "$status:$(calls 'models-only'):$(ls -d "$case_dir/fake/running" 2>/dev/null)" '0:3:'
-wait "$first"
+two_at_once 3
+check 'panel: two at once are one refresh, and both end after it' eq "$status:$first:$(calls 'models-only'):$(ls -d "$case_dir/fake/running" 2>/dev/null)" '0:0:3:'
 : > "$case_dir/fake/timeout"
 models_now
 check 'panel: without an answer of the Gateway it has failed, whatever exit code hep has' eq "$status:$(calls 'models-only')" 4:4
 rm "$case_dir/fake/timeout"
 : > "$case_dir/fake/refused"
-(models_now; exit "$status") &
-first=$!
-wait_for_calls 5 'models-only'
-models_now
+two_at_once 5
 check 'panel: one that waited for a refusal has failed too' eq "$status:$(calls 'models-only')" 4:5
-wait "$first"
-check 'panel: a refusal of hep has failed' eq "$?" 4
+check 'panel: a refusal of hep has failed' eq "$first" 4
 rm "$case_dir/fake/refused"
 models_now
 check 'panel: a refusal of hep does not keep the next one from running' eq "$status:$(calls 'models-only')" 0:6
