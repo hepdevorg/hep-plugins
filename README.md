@@ -29,6 +29,11 @@ connections and the selected model in the harness. A listed model does not prove
 The Setup and Doctor skills are instructions for the agent, so each use is a normal, paid model turn.
 The checks above, `hep` in a terminal and the `/hep` panel of Claude Code, omp, Pi and OpenCode are not.
 
+**Installed it before 24 December 2026?** Then your tool still uses the old address, `hepdevorg/hep-plugin`. It
+installs nothing newer than 0.11.0 and does not say so. The
+[notes of 0.11.1](https://github.com/hepdevorg/hep-plugins/releases/tag/hep--v0.11.1) have one line per tool that
+moves you and keeps your sign-ins and settings.
+
 ### Claude Code
 
 Pick either door; both end in the same Setup.
@@ -281,9 +286,9 @@ opencode plugin add 'github:hepdevorg/hep-plugins#main::path:opencode/hep'
 
 It installs `opencode/hep`, whose server part (`server.ts`) adds the skills `hep-setup` and so on
 (mention one as `@hep-setup`), hepm and the session start. Its terminal part (`tui.ts`) adds the panel. Because
-the target names the branch `main`, OpenCode updates both on its own: it checks at server start and every 24
-hours, installs the new commit and reloads the plugin, keeping the previous one if the new one fails to load.
-`opencode plugin update` does it now.
+the target names the branch `main`, OpenCode updates both on its own: it checks when it first loads the plugin
+after a start and every 24 hours, installs the new commit and reloads the plugin, keeping the previous one if the
+new one fails to load. While OpenCode is open, `opencode plugin update` does it now.
 It lists the plugin by commit in `/plugins`, not by version.
 
 In OpenCode's terminal app, `/hep` (`/hep-qa` on QA, also in the command palette) opens the same panel as in
@@ -595,7 +600,7 @@ repositories that mix several tools' files in one plugin.
 
 ### Hermes Agent
 
-[Hermes Agent](https://hermes-agent.nousresearch.com/docs/developer-guide/plugins/) (1.0.8) installs from
+[Hermes Agent](https://hermes-agent.nousresearch.com/docs/developer-guide/plugins/) (1.0.8 or later) installs from
 this repository in a terminal, in the profile you intend. It keeps commands and
 [model providers](https://hermes-agent.nousresearch.com/docs/developer-guide/model-provider-plugin/) in
 separate plugins, so there are two:
@@ -615,6 +620,7 @@ hermes plugins update hep && hermes plugins update hep-gateway
 
 These installs **follow `main`, not hep's releases**. To stay on one version, install both with
 `--force --ref <commit>` and the full 40-character ID of a commit; `hermes plugins update` then leaves them alone.
+To follow `main` again, remove both with `hermes plugins remove` and install them again.
 `hermes plugins check-updates` says "unknown: provenance drift" about both and advises a reinstall, because Hermes
 keeps no Git data for a plugin from a repository's subdirectory. Ignore that; the update command above works.
 
@@ -685,7 +691,7 @@ Skip what you never set up.
 
 ### OpenClaw
 
-[OpenClaw](https://docs.openclaw.ai/plugins/building-plugins) (2026.12.17) installs a Git repository's
+[OpenClaw](https://docs.openclaw.ai/plugins/building-plugins) (2026.12.17 or later) installs a Git repository's
 root, so the branch `openclaw` carries `openclaw/hep`. It moves only when hep is released. In a terminal:
 
 ```sh
@@ -811,7 +817,8 @@ pi install git:github.com/hepdevorg/hep-plugins@pi-qa
 Pi pins a ref, but `pi update --extensions` still moves a branch ref to its latest commit. `pi-qa` moves
 when hep is released, or when someone runs `scripts/package-branches` on an up-to-date `main` and pushes
 `pi-qa` ([package branches](#package-branches)). Pi knows a git package by its URL without the ref, so `hep` and
-`hep-qa` cannot be installed side by side in Pi: installing one replaces the other.
+`hep-qa` cannot be installed side by side in Pi: installing one replaces the other. It does not replace a copy
+from the old address `hepdevorg/hep-plugin`: remove that one.
 
 In OpenCode, install `opencode/hep-qa` (skills `@hep-qa-setup` and so on, panel `/hep-qa`, MCP server
 `hepm-qa`), which follows `main` like `hep`:
@@ -1189,7 +1196,7 @@ the `plugin.json` of `kiro/hep`, `kiro/hep-qa`,
 `antigravity/hep` and `antigravity/hep-qa`); with auto-update on, Claude
 Code installs it at the next start, omp upgrades it with `omp plugin upgrade hep@hepos` (or at start,
 with `marketplace.autoUpdate: auto`), Pi, which follows `main`, with `pi update --extensions`,
-OpenCode, which follows `main` too and updates itself at server start and every 24 hours (or now with
+OpenCode, which follows `main` too and updates itself after a start and every 24 hours (or now with
 `opencode plugin update`), Codex, which follows `main` as well, at
 a start after it refreshed the marketplace in the background, or with `codex plugin marketplace upgrade
 hepos`, Kiro, which follows `main`, with **Check for updates** in the Powers panel, and Antigravity,
