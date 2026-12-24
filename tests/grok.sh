@@ -222,5 +222,12 @@ check "Grok: a server under the plugin's own name for hepm is no second one" eq 
 printf '[mcp_servers.mine]\nurl = "https://gw.mcp.hep.dev/"\n' > "$case_dir/home/.grok/config.toml"
 start s4
 check 'Grok: hepm under another name is' contains "$shown" "also from $case_dir/home/.grok/config.toml."
+printf '[mcp_servers.hepm]\nurl = "https://gw.mcp.hep.dev/"\n\n[mcp_servers."mine"]\nurl = "https://gw.mcp.hep.dev/"\n' > "$case_dir/home/.grok/config.toml"
+rm -f "$case_dir/state/hep-plugin/grok-hep/told-twice"
+start s5
+check 'Grok: also beside one of the usual name' contains "$shown" 'Some of hepos is here twice'
+printf '[mcp_servers.mine]\nurl = "https://example.com/"\n\n[notes]\nurl = "https://gw.mcp.hep.dev/"\n' > "$case_dir/home/.grok/config.toml"
+start s6
+check 'Grok: the address elsewhere in the file is no server' eq "$shown" ''
 
 exit "$failed"

@@ -142,8 +142,10 @@ them; one that is not in your tool list is not missing.
 - "waits for folder trust": the plugin's hooks run only in folders the user trusts. They decide.
 - `hep-claude-code` or `hep-qa-claude-code` in the list is Claude Code's version of this plugin, which Grok also finds.
   It is empty here on purpose. Leave it.
-- Two servers or two sets of skills, for example `setup` next to `{{plugin}}-setup`: Claude Code has an older version of its
-  plugin. The user updates it: `claude plugin marketplace update hepos && claude plugin update {{plugin}}@hepos`.
+- Skills named `setup` instead of `{{plugin}}-setup`: Claude Code has an older version of its plugin, which hides this
+  one. The user updates it: `claude plugin marketplace update hepos && claude plugin update {{plugin}}@hepos`.
+- hepm works but the tools of one service are missing: with permission run `hep mcp list --env {{env}} --limit 5 -- '<its name>'`,
+  letters, digits and spaces only. It says whether that server needs the user's account or setup, and gives the page.
 - Never suggest `grok plugin marketplace remove hepos`: it also deletes the marketplace from Claude Code.
 {{/if}}
 {{#if kiro}}
@@ -242,6 +244,9 @@ Grok's own is a valid choice. "credential helper failed" or a 401 on a hepos mod
 `hep login --env {{env}}` privately. "Not signed in" although they chose a hepos model means that the model is gone:
 have them choose another with `/model`. After a workspace switch the list is stale until
 `hep gateway refresh --harness grok --env {{env}}` and a new session. Never run the token helper.
+A refusal over a limit is no sign-in problem: with permission `hep usage --env {{env}}` says what is left on each
+subscription, key and hepos limit, and when it resets. What was not read is not known, not used up. Until then
+another model can work.
 {{/if}}
 {{#if copilot}}
 Check `/model` for `{{provider}}` and `{{provider}}-messages`, and which model is selected; one GitHub

@@ -193,6 +193,13 @@ Codex can start a turn before hepm has connected: go on and look for its tools a
 {{/if}}
 
 {{#if grok}}
+### The workspace's MCP servers, only if requested
+
+hepm brings the tools of every MCP server that works for the user. To find one, or see what is left to connect, run
+`hep mcp list --env {{env}} -- '<a few words>'`, with letters, digits and spaces only, or without `--` and words for all. It
+changes nothing and uses hep's own sign-in, so confirm that hep and hepm use the same workspace. Give the user the
+server's page: there they connect their account, turn it on or ask an admin. Never do that for them. Then start a new session.
+
 ### Brain reads without a question for each
 
 Offer this once hepm is connected. In its default mode Grok Build has a model review each call, and asks when that
@@ -353,8 +360,9 @@ Then they start a new session and choose a model: `/model {{provider}}/<id>`, wi
 for the list, where hepos models say hepos after their name. Say first:
 
 - No Grok sign-in is needed for these models. Until they choose one, Grok uses its own.
-- Everything that Grok asks the chosen model goes through hepos and is charged there, also small requests of its
-  own, such as the session's title and the suggestion for the next message.
+- Everything that Grok asks the chosen model goes through hepos and is charged there or counts on their own
+  subscription, also small requests of its own, such as the session's title and the suggestion for the next message.
+  `hep usage --env {{env}}` shows what is left.
 - A signed-out hep shows as "credential helper failed": `hep login --env {{env}}` in a terminal, then send
   the message again.
 

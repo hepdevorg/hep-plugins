@@ -95,6 +95,10 @@ hep install --harness grok --env $env
         eq "$(contains "$setup" "hep skills add <name> --harness grok --env $env" && lacks "$setup$doctor" 'hep subagent' && echo ok)" ok
       check "$plugin_dir: Setup signs hepm in where Grok does it, and offers no other hep installer" \
         eq "$(contains "$setup" "select \`$server\` and press \`i\`" && printf '%s' "$setup" | grep -c 'hep install [a-z]')" 0
+      check "$plugin_dir: without a panel, Setup, Doctor and /$plugin name the two commands that say what is left and which MCP servers wait" \
+        eq "$(for text in "$setup" "$doctor" "$(cat "$dir/skills/$plugin/SKILL.md")"; do
+          contains "$text" "hep usage --env $env" && contains "$text" "hep mcp list --env $env " && printf 'ok '
+        done)" 'ok ok ok '
       ;;
     hermes | openclaw)
       check "$plugin_dir: Setup requests native OAuth for its own endpoint" \

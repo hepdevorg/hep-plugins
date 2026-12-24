@@ -477,7 +477,8 @@ chose is charged in hepos**, also small requests of its own, such as the title o
 next message. `prompt_suggestions = false` under `[ui]` in that file turns the suggestions off. The session start
 refreshes the models at most every 6 h; new ones are there in the next session.
 
-- **`/hep`** has the agent show your hepos at a glance: spending, approvals, Brain and what needs you. Grok lets no
+- **`/hep`** has the agent show your hepos at a glance: spending, what is left on your subscriptions, approvals, Brain, MCP
+  servers and what needs you. `/hep usage` shows every limit and your last year, `/hep mcp drive` searches the MCP servers. Grok lets no
   plugin draw a panel, so this is a normal, paid model turn. `!hep overview` in Grok runs without one, but Grok sends what
   it printed along with your next message. `hep overview` in another terminal stays there.
 - **Notices** come to you, above your first message: hepm needs its sign-in, hep's sign-in has ended, a new version is out.

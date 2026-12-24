@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { describe, gatewayStates, mcpStates, patience, readOverview, sectionStates } from "../src/scripts/hub.ts";
 import { readSources } from "../src/scripts/limits.ts";
+import { layout } from "../src/scripts/panel-layout.ts";
 import { facts, readReport } from "../src/scripts/report.ts";
 
 const acme = "99999999-1111-2222-3333-aaaaaaaaaaaa", beta = "99999999-1111-2222-3333-bbbbbbbbbbbb", hour = 3_600_000, now = 100 * hour;
@@ -348,4 +349,49 @@ test("a new row that does not say where it stands is named as not checked", () =
   const row = { id: "new", label: "New row", value: "All good", tone: "ok", group: "connections", detail: "" };
   assert.equal(describe({ ...healthy("omp"), extra: row }).headline, "Not checked: New row");
   assert.equal(describe({ ...healthy("omp"), extra: { ...row, health: "splendid" } }).headline, "Not checked: New row");
+});
+
+// What is left on a subscription and the MCP servers that wait came separately. Both are news, on rows of their own.
+const joint = (harness, server, waiting = 0) => {
+  const state = healthy(harness);
+  left("anthropic")(state);
+  state.overview.spending.limits.push(...readSources([{ provider: "openai", name: "ChatGPT", status: "active", limits: [{ kind: "window", window_seconds: 18000, models: "all", reading: "read", left_percent: 9, reached: false, resets_at: soon }] }]));
+  section("mcp", { state: "ok", open: 2, more: true })(state);
+  section("approvals", { state: "ok", waiting, more: false, items: [] })(state);
+  if (harness === "claude-code") state.live.gateway.state = "ready";
+  mcp(server)(state);
+  return describe(state);
+};
+for (const harness of Object.keys(targets)) {
+  test(`a used-up subscription and MCP servers that wait do not hide each other in ${harness}`, () => {
+    const used = `Claude is used up until ${clock}`;
+    for (const [server, headline, value, tone] of [
+      [{ state: "connected", tools: 14 }, used, /^14 tools.* · 2\+ to connect$/, "wait"], [{ state: "connecting" }, used, /^Connecting/, "busy"], [{ state: "unknown" }, used, /./, "off"],
+      [{ state: "signed_out" }, "1 thing needs you", /^Signed out/, undefined],
+    ]) {
+      const { headline: said, items } = joint(harness, server), [spend] = items, row = items.find(({ id }) => id === "hepm");
+      assert.equal(said, headline, server.state);
+      assert.match(row.value, value);
+      if (tone) assert.equal(row.tone, tone);
+      assert.deepEqual([spend.id, spend.spending.left.map(({ text }) => text[1])], ["spend", ["Claude used up", "ChatGPT 9%"]], server.state);
+    }
+    assert.equal(joint(harness, { state: "connected", tools: 14 }, 2).headline, "1 thing needs you", "servers that can wait are not counted");
+  });
+}
+
+test("the first screen holds together at every size, with what is left and servers that wait", () => {
+  const cells = s => [...s].length, { hub, pane } = layout(cells, { sign: s => `${s} ` });
+  for (const harness of ["omp", "claude-code"]) for (const waiting of [0, 2]) {
+    const model = { hub: joint(harness, { state: "connected", tools: 14 }, waiting) }, { items } = model.hub;
+    for (const { id, label } of items) for (let width = 40; width <= 104; width += 8) for (let height = harness === "omp" ? 6 : 3; height <= 28; height++) {
+      const rows = (harness === "omp" ? hub : pane)({ ...model, focus: id }, width, height), lines = rows.map(({ line }) => line.map(([s]) => s).join("").trimEnd()), where = `${harness} ${width}x${height}, ${id}`;
+      assert.ok(lines.length <= height && lines.every(line => cells(line) <= width), `${where}: fits`);
+      assert.ok(rows.some(row => row.on && row.id === id) && lines.some(line => line.startsWith("›") && line.includes(label)), `${where}: shows the row that the keys act on`);
+      if (height >= 6) assert.match(lines.at(-1), /⏎ \S.* Esc Close$/, `${where}: ends in its keys`);
+      const shows = lines.some(line => / Left +Claude used up/.test(line)), ids = rows.map(row => row.id).filter(Boolean), folded = lines.some(line => /: nothing to do|, .*…/.test(line));
+      if (shows) assert.ok(folded || items.every(item => ids.includes(item.id)), `${where}: not in the place of a row`);
+      if (height >= 24) assert.ok(shows && lines.some(line => /2\+ to connect/.test(line)), `${where}: both are there with room`);
+      if (id === "spend" && height >= 11) assert.ok(lines.some(line => /2\+ to connect/.test(line)), `${where}: servers that wait are never folded away`);
+    }
+  }
 });

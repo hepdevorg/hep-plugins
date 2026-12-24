@@ -66,8 +66,10 @@ them; one that is not in your tool list is not missing.
 - "waits for folder trust": the plugin's hooks run only in folders the user trusts. They decide.
 - `hep-claude-code` or `hep-qa-claude-code` in the list is Claude Code's version of this plugin, which Grok also finds.
   It is empty here on purpose. Leave it.
-- Two servers or two sets of skills, for example `setup` next to `hep-setup`: Claude Code has an older version of its
-  plugin. The user updates it: `claude plugin marketplace update hepos && claude plugin update hep@hepos`.
+- Skills named `setup` instead of `hep-setup`: Claude Code has an older version of its plugin, which hides this
+  one. The user updates it: `claude plugin marketplace update hepos && claude plugin update hep@hepos`.
+- hepm works but the tools of one service are missing: with permission run `hep mcp list --env prod --limit 5 -- '<its name>'`,
+  letters, digits and spaces only. It says whether that server needs the user's account or setup, and gives the page.
 - Never suggest `grok plugin marketplace remove hepos`: it also deletes the marketplace from Claude Code.
 
 ## 3. Prove the destination before suggesting a repair
@@ -104,6 +106,9 @@ Grok's own is a valid choice. "credential helper failed" or a 401 on a hepos mod
 `hep login --env prod` privately. "Not signed in" although they chose a hepos model means that the model is gone:
 have them choose another with `/model`. After a workspace switch the list is stale until
 `hep gateway refresh --harness grok --env prod` and a new session. Never run the token helper.
+A refusal over a limit is no sign-in problem: with permission `hep usage --env prod` says what is left on each
+subscription, key and hepos limit, and when it resets. What was not read is not known, not used up. Until then
+another model can work.
 
 Approved skills and agents are optional (`/hep-setup`), so none installed is normal.
 `registry.packages` lists the installed ones. `pending` is incomplete, and installed does not mean loaded. Check
