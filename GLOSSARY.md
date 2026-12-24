@@ -11,7 +11,7 @@ An agent the **Plugin** serves: Claude Code, omp, Pi, OpenCode, Codex, GitHub Co
 _Avoid_: client, IDE, host
 
 **Marketplace** (`hepos`):
-The catalogue in this repository that a harness adds with `plugin marketplace add hepdevorg/hep-plugin`:
+The catalogue in this repository that a harness adds with `plugin marketplace add hepdevorg/hep-plugins`:
 `.claude-plugin/marketplace.json` for Claude Code, `.omp-plugin/marketplace.json` for omp,
 `.agents/plugins/marketplace.json` for Codex, `.github/plugin/marketplace.json` for Copilot CLI and
 `.cursor-plugin/marketplace.json` for Cursor CLI, which cannot add this repository yet.

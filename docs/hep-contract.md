@@ -233,9 +233,7 @@ with exit 0 when offline. The hook also runs it at most once a day.
 - **Codex's own Gateway sign-in**: Codex 0.166 and later keep their Gateway sign-in themselves, and
   `hep status` cannot see it or check `/v1/models` with it, so the doctor reports both checks as not
   run and asks the user.
-- **Cursor CLI**: it adds a marketplace only from a repository whose commit IDs have 40 characters, and this
-  one's have 64, so people copy `cursor/hep` to `~/.cursor/plugins/local/hep`. A mirror with 40-character IDs
-  would make the marketplace work. Its successor, Grok Build, is not supported.
+- **Cursor CLI**: its successor, Grok Build, is not supported.
   It has no setting for another model provider, so no hepos models. It reads user
   agents only in the editor, so no Registry agents. It runs a prompt hook only when the user's or
   project's own `hooks.json` declares one, so no automatic task recall.
@@ -246,11 +244,8 @@ with exit 0 when offline. The hook also runs it at most once a day.
   `hepm` is configured, both plugins add fixed text to the system prompt that tells the agent to recall
   from Brain by default in a private session with the owner, and only when the owner asks where
   others can read. That is an instruction to the model, not an access control.
-- **Commit IDs in Claude Code, Hermes and OpenClaw**: this repository's have 64 characters. Claude Code
-  2.1.353 checks an update of its marketplace copy in a new repository with 40-character IDs, does not find
-  the old commit there, and refuses: "GitHub didn't say whether this is still the same repository". So the
-  plugin pulls that copy with git. Hermes pins only 40-character ones, so an install follows `main`;
-  OpenClaw installs and updates them but reports `provenance-invalid`.
+- **Update checks in Hermes**: Hermes 1.0.8 keeps no Git data for a plugin from a repository's subdirectory, so
+  `hermes plugins check-updates` reports "provenance drift" for both of ours. `hermes plugins update` works.
 - **Kiro and Antigravity**: hep installs neither the Gateway nor Registry artifacts for them, so
   `setup` offers no installer. Both CLIs read `~/.agents/skills` (Kiro CLI 3.7.1, Antigravity CLI
   1.5.16), where hep puts the Registry skills of other harnesses, but `hep install registry` takes

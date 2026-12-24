@@ -113,7 +113,7 @@ my %harnesses = (
     config => q{Antigravity's `~/.gemini/config` (its `mcp_config.json`, plugins and settings)},
   },
 );
-my $repository_tree = 'https://github.com/hepdevorg/hep-plugin/tree/main';
+my $repository_tree = 'https://github.com/hepdevorg/hep-plugins/tree/main';
 
 sub fail { print STDERR "generate: $_[0]\n"; exit 1 }
 
@@ -295,10 +295,9 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
   } elsif ($copilot || $cursor || $kiro || $antigravity) {
     $vars{registry_flag} = '--skill' if $cursor;
     $vars{install_command} = {
-      copilot => "`copilot plugin marketplace add hepdevorg/hep-plugin`, then `copilot plugin install $plugin\@hepos`",
-      # Cursor's marketplaces take only repositories with 40-character commit IDs.
-      cursor => "copy the plugin from a checkout: `git clone https://github.com/hepdevorg/hep-plugin && "
-        . "mkdir -p ~/.cursor/plugins/local && cp -R hep-plugin/cursor/$plugin ~/.cursor/plugins/local/$plugin`, then start a new session",
+      copilot => "`copilot plugin marketplace add hepdevorg/hep-plugins`, then `copilot plugin install $plugin\@hepos`",
+      cursor => "run `cursor-agent plugin marketplace add https://github.com/hepdevorg/hep-plugins`, "
+        . "then install `$plugin` from the Marketplace tab of `/plugin` and start a new session",
       kiro => "Import power from a repository URL with `$repository_tree/kiro/$plugin`",
       antigravity => "`agy plugin install $repository_tree/antigravity/$plugin`",
     }->{$harness};
@@ -312,7 +311,7 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
     $vars{registry_flag} = { omp => '--agent', pi => '--skill' }->{$harness} if $harness ne 'opencode';
   }
   $vars{plugin_update} = {
-    'claude-code' => "`git -C ~/.claude/plugins/marketplaces/hepos pull --ff-only && claude plugin update $plugin\@hepos` in a terminal (with `CLAUDE_CONFIG_DIR` set, that directory instead of `~/.claude`), then `/reload-plugins` in Claude Code",
+    'claude-code' => "`claude plugin marketplace update hepos && claude plugin update $plugin\@hepos` in a terminal (with the session's `CLAUDE_CONFIG_DIR`, if it has one), then `/reload-plugins` in Claude Code",
     omp => "`omp plugin marketplace update hepos && omp plugin upgrade $plugin\@hepos`, then restart omp",
     pi => '`pi update --extensions`, then restart Pi',
     opencode => '`opencode plugin update` in a terminal; OpenCode also does it by itself, at server start and every 24 hours',
@@ -320,8 +319,7 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
     openclaw => "stop the OpenClaw Gateway, run `openclaw plugins update $plugin`, review any capability it asks about, then start the Gateway",
     codex => '`codex plugin marketplace upgrade hepos`, then restart Codex',
     copilot => "`copilot plugin update $plugin\@hepos`, then restart Copilot CLI",
-    cursor => "`git pull --ff-only` in the hep-plugin checkout, then there `rm -rf ~/.cursor/plugins/local/$plugin && "
-      . "cp -R cursor/$plugin ~/.cursor/plugins/local/$plugin`, then restart Cursor CLI",
+    cursor => "`cursor-agent plugin marketplace update hepos` in a terminal, then restart Cursor CLI",
     kiro => "for a power installed from a clone (always so in Kiro CLI) `git pull` in the clone, then `kiro-cli powers install <clone>/kiro/$plugin` in a terminal, which replaces the installed copy, then start a new session; "
       . "for one that Kiro IDE imported, Check for updates on it in the Powers panel, then Install updates",
     antigravity => "`agy plugin install $repository_tree/antigravity/$plugin`, which replaces the installed copy, then start a new conversation",

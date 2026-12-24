@@ -96,6 +96,6 @@ run_plugin_hook antigravity
 check 'Antigravity: detached release check' wait_for_update "$case_dir/state/hep-plugin/antigravity-hep"
 run_plugin_hook antigravity
 check 'Antigravity Update notice: reads plugin.json and tells how agy reinstalls the plugin from main' \
-  contains "$context" 'Version 9.0.0 of the hepos plugin is out; this session runs 0.1.0. To update, run agy plugin install https://github.com/hepdevorg/hep-plugin/tree/main/antigravity/hep in a terminal, then start a new conversation.'
+  contains "$context" 'Version 9.0.0 of the hepos plugin is out; this session runs 0.1.0. To update, run agy plugin install https://github.com/hepdevorg/hep-plugins/tree/main/antigravity/hep in a terminal, then start a new conversation.'
 
 exit "$failed"

@@ -209,7 +209,7 @@ test("even authorized direct chat returns guidance without invoking local comman
     assert.match(reply.text, /openclaw hep-qa/);
     assert.doesNotMatch(reply.text, /workspace private|do-not-show|signed out|credential present/i);
     if (args === "update") {
-      assert.match(reply.text, /hep-plugin@openclaw-qa\b/);
+      assert.match(reply.text, /hep-plugins@openclaw-qa\b/);
       assert.match(reply.text, /plugins update hep-qa --dry-run/);
       assert.doesNotMatch(reply.text, /--force|--accept-capabilities/);
     }

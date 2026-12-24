@@ -55,7 +55,7 @@ connection explicitly needs authentication, the user's action is: run `/plugin` 
 
 Use Installed in the native plugin manager and its MCP view; hidden tools are not a missing plugin.
 Only in the CLI, `agy plugin list --json` can check `hep-qa`, `enabled` and `mcpServers` for `hepm`.
-If missing there: `agy plugin install https://github.com/hepdevorg/hep-plugin/tree/main/antigravity/hep-qa`. App and IDE users need not install `agy` for diagnosis.
+If missing there: `agy plugin install https://github.com/hepdevorg/hep-plugins/tree/main/antigravity/hep-qa`. App and IDE users need not install `agy` for diagnosis.
 Skills named `setup` and `doctor` without `hep-qa-`, or a source `claude-code` in that list, are Claude
 Code's version of this plugin: the same command replaces it.
 

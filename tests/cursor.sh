@@ -78,6 +78,6 @@ run_cursor "$case_dir/project"
 check 'Cursor CLI: detached release check uses host-local state' wait_for_update "$case_dir/state/hep-plugin/cursor-hep"
 run_cursor "$case_dir/project"
 check 'Cursor CLI: update notice compares the installed Cursor manifest with the latest release' \
-  contains "$context" 'Version 9.0.0 of the hepos plugin is out; this session runs 0.1.0.'
+  contains "$context" 'Version 9.0.0 of the hepos plugin is out; this session runs 0.1.0. To update, run cursor-agent plugin marketplace update hepos in a terminal, then restart Cursor CLI.'
 
 exit "$failed"

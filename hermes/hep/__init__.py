@@ -23,9 +23,9 @@ BOTH = (f"login, but {KEY} is set too, and Hermes sends the key first. "
 MCP_SETUP = f"hermes mcp add {MCP} https://gw.mcp.hep.dev/ --auth oauth"
 GUIDE = {
     "setup": f"""Use a trusted, private Hermes profile. Review both packages before installing:
-the provider activates immediately. These commands follow main, not a pinned release.
-  hermes plugins install hepdevorg/hep-plugin/hermes/{PLUGIN}
-  hermes plugins install hepdevorg/hep-plugin/hermes/{PLUGIN}/provider
+the provider activates immediately. These commands follow main; --ref and a full commit ID pin one.
+  hermes plugins install hepdevorg/hep-plugins/hermes/{PLUGIN}
+  hermes plugins install hepdevorg/hep-plugins/hermes/{PLUGIN}/provider
 Enable {PLUGIN} at the prompt or run hermes plugins enable {PLUGIN} after review.
 To update, review changes on main, update both packages and restart Hermes:
   hermes plugins update {PLUGIN}

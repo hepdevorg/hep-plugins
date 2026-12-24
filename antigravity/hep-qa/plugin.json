@@ -8,7 +8,7 @@
     "url": "https://github.com/hepdevorg"
   },
   "displayName": "hepos QA",
-  "homepage": "https://github.com/hepdevorg/hep-plugin#readme",
+  "homepage": "https://github.com/hepdevorg/hep-plugins#readme",
   "keywords": [
     "hepos",
     "gateway",
@@ -17,7 +17,7 @@
     "registry"
   ],
   "license": "MIT",
-  "repository": "https://github.com/hepdevorg/hep-plugin",
+  "repository": "https://github.com/hepdevorg/hep-plugins",
   "suggestedPrompts": [
     "Set hepos up in Antigravity with /hep-qa:hep-qa-setup",
     "Check my hepos setup with /hep-qa:hep-qa-doctor"

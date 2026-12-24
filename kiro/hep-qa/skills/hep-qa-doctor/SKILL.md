@@ -55,8 +55,8 @@ connection explicitly needs authentication, the user's action is: in Kiro CLI pr
 
 Check the Powers panel or `/powers` for `hep-qa`, activation, custom-agent inclusion and trust.
 An untrusted ACP workspace may skip a hook-bearing power; don't lower trust. Check `/mcp` in the CLI
-or MCP Servers in the IDE for hidden tools. If missing, use the IDE's Import power from a repository URL with `https://github.com/hepdevorg/hep-plugin/tree/main/kiro/hep-qa` or, in the
-CLI, `kiro-cli powers install <full path of a hep-plugin clone>/kiro/hep-qa`.
+or MCP Servers in the IDE for hidden tools. If missing, use the IDE's Import power from a repository URL with `https://github.com/hepdevorg/hep-plugins/tree/main/kiro/hep-qa` or, in the
+CLI, `kiro-cli powers install <full path of a hep-plugins clone>/kiro/hep-qa`.
 Kiro's own sandbox (`/sandbox`) can be the cause when only shell commands fail: in its strictest mode
 (`block`) they find neither `hep` nor the network. That is not a missing or signed-out hep; have the user
 run the check in their own terminal. Unattended runs need `kiro-cli chat --v3 --no-interactive`: without

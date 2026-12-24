@@ -114,8 +114,8 @@ shadowed; don't claim they loaded. For opt-in use the `/hep:brain-init` skill.
 
 Only for an update request, separately bound `hep version --json --check` (no `--env`); unknown
 `latest` is inconclusive even if `update_available` is false. For an upgrade use the Setup installer.
-Compare 0.11.0 with release tags from `git ls-remote --tags https://github.com/hepdevorg/hep-plugin 'refs/tags/hep--v*'`.
-If behind: `git -C ~/.claude/plugins/marketplaces/hepos pull --ff-only && claude plugin update hep@hepos` in a terminal (with `CLAUDE_CONFIG_DIR` set, that directory instead of `~/.claude`), then `/reload-plugins` in Claude Code.
+Compare 0.11.0 with release tags from `git ls-remote --tags https://github.com/hepdevorg/hep-plugins 'refs/tags/hep--v*'`.
+If behind: `claude plugin marketplace update hepos && claude plugin update hep@hepos` in a terminal (with the session's `CLAUDE_CONFIG_DIR`, if it has one), then `/reload-plugins` in Claude Code.
 
 ## Report
 

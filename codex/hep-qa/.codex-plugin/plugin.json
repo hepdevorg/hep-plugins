@@ -5,7 +5,7 @@
     "name": "hepdevorg",
     "url": "https://github.com/hepdevorg"
   },
-  "homepage": "https://github.com/hepdevorg/hep-plugin#readme",
+  "homepage": "https://github.com/hepdevorg/hep-plugins#readme",
   "hooks": "./hooks/hooks.json",
   "interface": {
     "category": "Developer Tools",
@@ -16,7 +16,7 @@
     "developerName": "hepdevorg",
     "displayName": "hep-qa",
     "shortDescription": "The hep plugin for the hepos team's QA environment, following main. Not for customers.",
-    "websiteURL": "https://github.com/hepdevorg/hep-plugin#readme"
+    "websiteURL": "https://github.com/hepdevorg/hep-plugins#readme"
   },
   "keywords": [
     "hepos",
@@ -28,6 +28,6 @@
   "license": "MIT",
   "mcpServers": "./.mcp.json",
   "onboardingSkill": "./skills/setup/SKILL.md",
-  "repository": "https://github.com/hepdevorg/hep-plugin",
+  "repository": "https://github.com/hepdevorg/hep-plugins",
   "skills": "./skills/"
 }
