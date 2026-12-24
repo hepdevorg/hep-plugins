@@ -1,6 +1,7 @@
 ---
 name: hepos-publish
 description: Sharing Markdown, HTML or a folder of files as a web document with hepos Publish through the hep command. Use when the person wants a report, page or site shared by link, an already published document updated, restored, unpublished or found, or who can open it changed.
+metadata: {"internal": "true"}
 ---
 
 # hepos Publish

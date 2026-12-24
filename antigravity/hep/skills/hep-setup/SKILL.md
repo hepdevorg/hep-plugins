@@ -1,6 +1,7 @@
 ---
 name: hep-setup
 description: Set up or resume hepos in Antigravity. Use for native hepm sign-in alone, hepos models in Antigravity CLI, hep CLI recovery, workspace changes or optional Brain setup.
+metadata: {"internal": "true"}
 ---
 
 # Set up hepos in Antigravity

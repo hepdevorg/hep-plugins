@@ -1,6 +1,7 @@
 ---
 name: hep-mcp
 description: The workspace's MCP tools through hepm, the hepos MCP Gateway. Use when calling a tool served by hepm, a hepm tool is missing, renamed or refused, a tool asks the person to connect or reconnect an account, or hepm is not connected in the harness.
+metadata: {"internal": "true"}
 ---
 
 In OpenClaw (prod), use `/skill hep-setup` for connections and `/skill hep-doctor` for checks. Use `hep` from the plugin, `hepm` via native OAuth, and approved skills and agents through hepm. Do not use `hep install` for this harness. Never expose local state or perform owner actions from shared chat.

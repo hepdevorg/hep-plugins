@@ -1,6 +1,7 @@
 ---
 name: hep-qa-todo-grill-me
 description: Grill a person about a plan, decision or idea, round by round, until nothing is left silently assumed. Use when they want their thinking stress-tested, say "grill me", or bring work too vague to write a spec for on hepos Todo.
+metadata: {"internal": "true"}
 ---
 
 # Grill me

@@ -7,6 +7,11 @@ check: generated validate test lint
 
 generated:
 	scripts/generate --check
+	scripts/twice
+
+# The lists of the coding tools installed here, each in a home of its own. Not part of check.
+twice-tools:
+	scripts/twice --tools
 
 validate:
 	scripts/validate . plugins/hep plugins/hep-qa
@@ -23,4 +28,4 @@ lint:
 		echo 'shellcheck is not installed; skipping lint'; \
 	fi
 
-.PHONY: check generated validate test lint
+.PHONY: check generated twice-tools validate test lint

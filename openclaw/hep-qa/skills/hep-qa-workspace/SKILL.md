@@ -1,6 +1,7 @@
 ---
 name: hep-qa-workspace
 description: hepos sign-in, workspaces and product access through the hep command. Use when a hep command needs a sign-in, the person wants another workspace, a hepos product is denied or not enabled, a script or CI needs a scoped workspace key, or a hep exit code needs explaining.
+metadata: {"internal": "true"}
 ---
 
 In OpenClaw (qa), use `/skill hep-qa-setup` for connections and `/skill hep-qa-doctor` for checks. Use `hep-qa-infra` from the plugin, `hepm-qa` via native OAuth, and approved skills and agents through hepm. Do not use `hep install` for this harness. Never expose local state or perform owner actions from shared chat.

@@ -1,6 +1,7 @@
 ---
 name: hep-qa-doctor
 description: Diagnose hepos in Hermes Agent without making changes. Use for a broken connection, wrong workspace, missing tools or skills, or to check what Setup still needs.
+metadata: {"internal": "true"}
 ---
 
 # Check hepos in Hermes Agent
@@ -49,6 +50,11 @@ credential (`cli.session` / `credential_present`) is not proof it still works.
   needs its owner or admin at `https://app.accounts.qa.hep.dev/workspaces/<id>/products`, not another login.
 
 ## 2. Check the plugin's hepm connection
+
+Nothing of hepos may be there twice. A skill named `hepos-…` without this plugin's prefix, such as
+`hepos-brain`, is a second copy of one of this plugin's: from an earlier hep, `npx skills` or by hand. Name
+each one and its folder. The owner can delete it, or run `hep install` in a terminal, which removes what
+hep put there and names the rest.
 
 Look for the OAuth server `hepm-qa` (https://gw.mcp.qa.hep.dev/) in `hermes mcp list`. Preserve any
 overrides or disabled entries for review. Never add a duplicate. A CLI stdio bridge or a grant

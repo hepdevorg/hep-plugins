@@ -1,6 +1,7 @@
 ---
 name: hep-setup
 description: Set up or resume hepos in OpenClaw. Use for hepm, Gateway model selection, CLI sign-in, workspace changes, approved skills and agents or optional Brain setup.
+metadata: {"internal": "true"}
 ---
 
 # Set up hepos in OpenClaw

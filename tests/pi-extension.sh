@@ -20,6 +20,14 @@ for mode in no-ui rpc continue; do
   check "Pi extension: no setup notice on $mode" eq "$(field 'execs + sent + notices')" '[]'
 done
 
+start pi twin ui
+check 'Pi extension: a second copy adds no command, server, hook or setup notice, and says so once' \
+  eq "$(field '(servers, commands, execs, [e[0] for e in events], len(notices), "Only /first/pi/hep/hep.ts works" in notices[0]["text"])')" "([], [], [], ['session_start'], 1, True)"
+start pi twin rpc
+check 'Pi extension: a second copy says nothing without a person' eq "$(field 'notices')" '[]'
+start pi none ui
+check 'Pi extension: the first copy has the command once' eq "$(field 'commands')" "['hep']"
+
 new_case pi-extension-qa pi/hep-qa
 status_json qa "$pi_install" > "$case_dir/fake/status-qa.json"
 start pi none ui session_start new
