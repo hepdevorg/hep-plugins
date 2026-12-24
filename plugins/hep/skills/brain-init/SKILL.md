@@ -1,6 +1,7 @@
 ---
 name: brain-init
 description: Set up hepos Brain for this Git repository, choose shared and personal scopes, enable or disable automatic task recall, turn Brain off here, or respond to the session-start Brain offer.
+metadata: {"internal": "true"}
 ---
 
 # Initialize hepos Brain in this repository

@@ -25,8 +25,8 @@ own_hepm=${3:-} # OpenCode's plugin found another server under hepm's name
 profile=''
 env=$(head -n 1 "$plugin_root/env" 2>/dev/null)
 case $env in
-  prod) plugin=hep other_env=qa other_plugin=hep-qa product=hepos server=hepm provider=hep ;;
-  qa) plugin=hep-qa other_env=prod other_plugin=hep product='hepos QA' server=hepm-qa provider=hep-qa-infra ;;
+  prod) plugin=hep other_env=qa other_plugin=hep-qa product=hepos server=hepm hepm_url=https://gw.mcp.hep.dev provider=hep ;;
+  qa) plugin=hep-qa other_env=prod other_plugin=hep product='hepos QA' server=hepm-qa hepm_url=https://gw.mcp.qa.hep.dev provider=hep-qa-infra ;;
   *) exit 0 ;;
 esac
 case $harness in
@@ -645,6 +645,59 @@ connect_hepm() {
   once hepm never-connected '' "hepm, the server with the hepos tools, has not connected here yet. The person signs in to it once: in Antigravity CLI /plugin, expand $plugin under Installed, Sign in; in the Antigravity App, open $plugin under Plugins > Installed."
 }
 
+# nothing_twice: hepos's skills and hepm come from the plugin alone. An earlier hep, `npx skills` or the
+# person can have put some of them where this harness reads them too, and then the agent has each twice.
+# Only the user's folders this harness reads count, and the repository's. The servers file is one whose
+# hepm this harness lists beside the plugin's; elsewhere one of the two hides the other.
+nothing_twice() {
+  shared=$HOME/.agents/skills own='' in_repo=.agents/skills servers=''
+  case $harness in
+    claude-code)
+      shared=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills in_repo=.claude/skills
+      servers=${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json
+      ;;
+    omp)
+      own=$HOME/${PI_CONFIG_DIR:-.omp}
+      if [ "$profile" = default ]; then own=${PI_CODING_AGENT_DIR:-$own/agent}; else own=$own/profiles/$profile/agent; fi
+      servers=$own/mcp.json own=$own/skills
+      ;;
+    pi) own=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/skills ;;
+    opencode) own=$HOME/.claude/skills ;;
+    codex) own=${CODEX_HOME:-$HOME/.codex}/skills ;;
+    copilot) own=${COPILOT_HOME:-$HOME/.copilot}/skills ;;
+    cursor) own=$HOME/.cursor/skills ;;
+    kiro) own=$HOME/.kiro/skills servers=$HOME/.kiro/settings/mcp.json ;;
+    antigravity) own=$HOME/.gemini/config/skills servers=$HOME/.gemini/config/mcp_config.json ;;
+  esac
+  # hep and hep-qa bring the same skills: beside hep, which has a data directory of its own, hep-qa leaves them to it.
+  if [ "$env" = qa ] && [ -d "${data%/*}/$(printf '%s' "${data##*/}" | sed "s/$plugin/$other_plugin/")" ]; then
+    shared='' own='' in_repo=''
+  fi
+  twice='' places=''
+  for folder in ${shared:+"$shared"} ${own:+"$own"} ${in_repo:+${repo:+"$repo/$in_repo"}}; do
+    names=''
+    for file in "$folder"/hepos-*/SKILL.md; do
+      [ -f "$file" ] || continue
+      name=${file%/SKILL.md} name=${name##*/}
+      if [ -d "$plugin_root/skills/$name" ] || [ -d "$plugin_root/skills/$plugin-${name#hepos-}" ]; then
+        names="$names${names:+, }$name"
+      fi
+    done
+    [ -n "$names" ] || continue
+    twice="$twice${twice:+; }$names in $folder" places="$places${places:+ and }$folder"
+  done
+  # hep's own server runs `hep mcp serve … --server hepm`. One that a person added has hepm's address.
+  if [ -r "$servers" ]; then
+    case $harness in
+      claude-code | omp) grep -Eq "\"$server\"[[:space:]]*:[[:space:]]*\\{" "$servers" && grep -Fq '"--server"' "$servers" ;;
+      *) grep -Fq "\"$hepm_url" "$servers" ;;
+    esac && twice="$twice${twice:+; }hepm in $servers" places="$places${places:+ and }$servers"
+  fi
+  if [ -z "$twice" ]; then settled twice; return; fi
+  once twice "$twice" "Some of hepos is here twice, also from $places. Run \`hep install\` in a terminal: it removes what hep put there and names the rest." \
+    "$plugin brings hepos's skills and hepm, and this session has some of them a second time: $twice. The person can delete those copies, or run \`hep install\` in a terminal, which removes what an earlier hep put there and names the rest."
+}
+
 if [ "$harness:${2:-}" = claude-code:models ]; then
   wait_ticks=400 # no prompt waits for this
   find_hep
@@ -762,6 +815,7 @@ find_hep
 find_repo
 use_brain
 connect_hepm
+nothing_twice
 if [ -n "$install_entry" ]; then uses="$product models and Brain in repositories"; else uses='Brain in repositories'; fi
 if [ -z "$hep" ]; then
   once setup no-hep "hep is not installed. Open /$plugin to see what works without it." \

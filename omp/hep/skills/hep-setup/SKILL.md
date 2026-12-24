@@ -1,6 +1,7 @@
 ---
 name: hep-setup
 description: Set up or resume hepos in omp. Use for native hepm sign-in alone, CLI or Gateway recovery, workspace changes, Registry agents or optional Brain setup.
+metadata: {"internal": "true"}
 ---
 
 # Set up hepos in omp

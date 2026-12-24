@@ -1,6 +1,7 @@
 ---
 name: reload-models
 description: Runs a Model refresh - rewrites Claude Code's mapped models and workspace models from the hepos Gateway's current model list through hep. Use when the user asks to reload, refresh or update the hepos models, or a model the workspace enabled is missing from the model picker.
+metadata: {"internal": "true"}
 ---
 
 # Reload the hepos models

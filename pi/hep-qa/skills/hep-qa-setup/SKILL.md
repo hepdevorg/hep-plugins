@@ -1,6 +1,7 @@
 ---
 name: hep-qa-setup
 description: Set up or resume hepos in Pi. Use for native hepm sign-in alone, CLI or Gateway recovery, workspace changes, Registry skills or optional Brain setup.
+metadata: {"internal": "true"}
 ---
 
 # Set up hepos in Pi

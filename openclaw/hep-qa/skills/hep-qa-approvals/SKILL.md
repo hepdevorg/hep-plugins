@@ -1,6 +1,7 @@
 ---
 name: hep-qa-approvals
 description: Asking people to approve a visual change, or to choose between two to six designs, with hepos Approvals through the hep command. Use when a UI change needs reviewer approval before merging, when you would ask a person which design they prefer (option A or B, a layout tradeoff, a recommendation with alternatives), or an agent must know whether an approval still covers its code.
+metadata: {"internal": "true"}
 ---
 
 In OpenClaw (qa), use `/skill hep-qa-setup` for connections and `/skill hep-qa-doctor` for checks. Use `hep-qa-infra` from the plugin, `hepm-qa` via native OAuth, and Registry search through hepm. `hep install registry` can install skills here; do not run `hep install gateway` or `hep install hepm` for this harness. Never expose local state or perform owner actions from shared chat.

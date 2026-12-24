@@ -1,6 +1,7 @@
 ---
 name: hep-approvals
 description: Asking people to approve a visual change, or to choose between two to six designs, with hepos Approvals through the hep command. Use when a UI change needs reviewer approval before merging, when you would ask a person which design they prefer (option A or B, a layout tradeoff, a recommendation with alternatives), or an agent must know whether an approval still covers its code.
+metadata: {"internal": "true"}
 ---
 
 # hepos Approvals

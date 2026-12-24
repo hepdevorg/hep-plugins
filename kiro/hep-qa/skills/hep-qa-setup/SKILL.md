@@ -1,6 +1,7 @@
 ---
 name: hep-qa-setup
 description: Set up or resume hepos in Kiro. Use for native hepm sign-in alone, hep CLI recovery, workspace changes or optional Brain setup.
+metadata: {"internal": "true"}
 ---
 
 # Set up hepos in Kiro

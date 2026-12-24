@@ -74,6 +74,7 @@ interface HostAPI extends PanelHost<LiveContext>, LiveHost {
   on(event: "input", handler: (event: { source: string; text: string }) => { action: "handled" } | void): void;
   on(event: "tool_result", handler: (event: { toolName: string; isError: boolean }) => void): void;
   registerMcpServer?(name: string, config: { url: string; description: string }): void;
+  getMcpServers?(): readonly { name: string; config?: { url?: string }; extensionPath?: string }[];
 {{/if}}
 }
 
@@ -133,10 +134,21 @@ export default function hepSessionStart(host: HostAPI): void {
   // Pi reports an extension error if we register with MCP disabled. Registrations
   // from other extensions also collide when only "-" and "_" differ.
   const disabled = process.argv.includes("--no-mcp");
-  const conflict = !disabled && host.getMcpServers?.().some(({ name }) => name.replaceAll("_", "-") === "{{hepm}}");
+  const taken = disabled ? undefined : host.getMcpServers?.().find(({ name }) => name.replaceAll("_", "-") === "{{hepm}}");
+  // Pi loads this plugin once per place it is installed from, such as the package and a checkout. The
+  // first one works; a second would show its command, panel and notices again.
+  const first = taken?.extensionPath;
+  if (first && /[\\/]{{plugin}}\.ts$/.test(first) && taken.config?.url === "{{hepm_url}}") {
+    host.on("session_start", async ({ reason }, ctx) => {
+      if (!ctx.hasUI || ctx.mode !== "tui" || (reason && reason !== "startup" && reason !== "new")) return;
+      ctx.ui.notify(`hepos: {{plugin}} is installed twice in Pi. Only ${first} works. Find the other with \`pi list\` and take it out with \`pi remove\`.`, "warning");
+    });
+    return;
+  }
+  const conflict = !!taken;
   // The model sees this line until the server says more about itself, and only then looks for the tools.
   if (!disabled && !conflict) host.registerMcpServer?.("{{hepm}}", { url: "{{hepm_url}}", description: "hepos ({{env}}): recall and capture company decisions and verified fixes in Brain; Todo, Approvals, Registry and Chat" });
-  const actions = piActions(host, "{{provider}}", "{{hepm}}", "{{hepm_url}}", conflict ?? false, "{{env}}");
+  const actions = piActions(host, "{{provider}}", "{{hepm}}", "{{hepm_url}}", conflict, "{{env}}");
 {{/if}}
 
   // The task's references stay in model context until the next prompt, through tool calls,

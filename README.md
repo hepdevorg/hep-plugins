@@ -933,6 +933,36 @@ on the connected MCP server. If they differ, pause and reconnect only the affect
 If a workspace cannot be verified, use a single verified connection rather than moving picks
 between services.
 
+### Everything once
+
+A skill, command, hook, notice, panel or server of hepos may appear once in a tool, or once per environment with
+both `hep` and `hep-qa`. So each kind of thing has one place:
+
+- **hepos's own skills and hepm** come from this plugin and from nowhere else. A copy of a skill has another
+  name than the plugin's (`hepos-brain` beside `hep-brain` or `hep:hepos-brain`), so no tool can tell that they
+  are the same, and every tool lists both, also when the text is equal. `npx skills add hepdevorg/hep-plugins`
+  finds no skills here (`metadata: {"internal": "true"}`).
+- **The workspace's Registry skills** go to `~/.agents/skills`, one folder each. The tools with a folder of their
+  own (Claude Code, Hermes, OpenClaw) get theirs there as well. Never a third copy: Codex lists every copy, also an
+  equal one, and only a link counts as the same. omp lists copies that differ. The others take one by name.
+- **The plugin** is installed from one place per tool. In Pi a second one, such as a checkout beside the
+  package, stays silent but for a warning that names the one in use.
+
+| Tool | Reads these user folders for skills | A second hepm |
+|---|---|---|
+| Claude Code | `~/.claude/skills` | is listed beside the plugin's, but one with the same address replaces it |
+| omp, each profile | `~/.agents/skills`, the profile's `agent/skills` | the same |
+| Pi | `~/.agents/skills`, `~/.pi/agent/skills` | replaces it |
+| OpenCode | `~/.agents/skills`, `~/.claude/skills`, `~/.config/opencode/skills` | replaces it |
+| Codex | `~/.agents/skills`, `~/.codex/skills` | replaces it |
+| Copilot CLI | `~/.agents/skills`, `~/.copilot/skills` | the plugin's wins |
+| Kiro, Antigravity | `~/.agents/skills`, `~/.kiro/skills` or `~/.gemini/config/skills` | is listed beside the plugin's |
+| Hermes | `~/.hermes/skills` | the plugin has none |
+| OpenClaw | `~/.agents/skills`, `~/.openclaw/skills` | the plugin has none |
+
+The session start tells when a hepos skill or a second hepm is there twice, and where. `hep install` removes what an
+earlier hep put there and names the rest; the plugin itself deletes nothing.
+
 ### Automatic task recall
 
 Opt in once per trusted Git repository. Check the workspace in `hep` first. In this example
@@ -1225,7 +1255,12 @@ the tree, the package branches and the tags as they were. The first release keep
 
 ```sh
 make check   # the plugins are current, scripts/validate, tests/run, perl -c and shellcheck when installed
+make twice-tools   # before a release: each coding tool installed here lists everything once
 ```
+
+`scripts/twice` fails when a generated package has a skill, a hook or hepm twice; it is part of `make check`.
+`make twice-tools` (`scripts/twice --tools`) also installs `hep` and `hep-qa` in Claude Code, omp, Codex, Copilot CLI
+and Pi, as far as they are on your PATH, each in a temporary home without a network, and reads the tool's own list.
 
 `tests/run` runs the hook against fake `hep` executables and local git repositories, with no network,
 loads the omp and Pi extensions, both parts of the OpenCode plugin and the Claude Code panel into fake APIs, and

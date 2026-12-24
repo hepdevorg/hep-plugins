@@ -1,6 +1,7 @@
 ---
 name: doctor
 description: Diagnose hepos in {{harness_name}} without making changes. Use for a broken connection, wrong workspace, missing tools or skills, or to check what Setup still needs.
+metadata: {"internal": "true"}
 ---
 
 # Check hepos in {{harness_name}}
@@ -61,6 +62,17 @@ credential (`cli.session` / `credential_present`) is not proof it still works.
   needs its owner or admin at `{{accounts_console}}/workspaces/<id>/products`, not another login.
 
 ## 2. Check the plugin's hepm connection
+
+Nothing of hepos may be there twice. A skill named `hepos-…` without this plugin's prefix, such as
+{{#if plugin_provider}}
+`hepos-brain`, is a second copy of one of this plugin's: from an earlier hep, `npx skills` or by hand. Name
+each one and its folder. The owner can delete it, or run `hep install` in a terminal, which removes what
+hep put there and names the rest.
+{{else}}
+`hepos-brain`, or a server for {{hepm_url}} besides `{{hepm}}`, is a second copy of what this plugin brings:
+from an earlier hep, `npx skills` or by hand. Name each one and its folder or file. The user can delete it,
+or run `hep install` in a terminal, which removes what hep put there and names the rest.
+{{/if}}
 
 {{#if plugin_provider}}
 Look for the OAuth server `{{hepm}}` ({{hepm_url}}) in `{{harness}} mcp list`. Preserve any

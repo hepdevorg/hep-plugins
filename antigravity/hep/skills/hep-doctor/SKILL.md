@@ -1,6 +1,7 @@
 ---
 name: hep-doctor
 description: Diagnose hepos in Antigravity without making changes. Use for a broken connection, wrong workspace, missing tools or skills, or to check what Setup still needs.
+metadata: {"internal": "true"}
 ---
 
 # Check hepos in Antigravity
@@ -46,6 +47,11 @@ credential (`cli.session` / `credential_present`) is not proof it still works.
   needs its owner or admin at `https://app.accounts.hep.dev/workspaces/<id>/products`, not another login.
 
 ## 2. Check the plugin's hepm connection
+
+Nothing of hepos may be there twice. A skill named `hepos-…` without this plugin's prefix, such as
+`hepos-brain`, or a server for https://gw.mcp.hep.dev/ besides `hep_hepm`, is a second copy of what this plugin brings:
+from an earlier hep, `npx skills` or by hand. Name each one and its folder or file. The user can delete it,
+or run `hep install` in a terminal, which removes what hep put there and names the rest.
 
 Look for the remote server `hep_hepm` (https://gw.mcp.hep.dev/). Check registration, activation, connection,
 authentication, permission, tool visibility and a successful entitled read separately. Preserve any

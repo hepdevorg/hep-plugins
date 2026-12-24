@@ -1,6 +1,7 @@
 ---
 name: hep-brain-init
 description: Set up hepos Brain for a trusted local Git repository and choose shared and personal scopes, or turn Brain off here.
+metadata: {"internal": "true"}
 ---
 
 # Initialize hepos Brain in this repository

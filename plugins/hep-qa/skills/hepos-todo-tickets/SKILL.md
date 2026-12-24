@@ -1,6 +1,7 @@
 ---
 name: hepos-todo-tickets
 description: Break a spec, a plan or the current conversation into small end-to-end tasks with their blocking edges, publish them under the plan on hepos Todo and ask for its approval. Use when a person asks to split work into tickets or tasks and hepos Todo is the tracker.
+metadata: {"internal": "true"}
 ---
 
 # Break the plan into tasks

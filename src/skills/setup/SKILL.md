@@ -17,6 +17,7 @@ description: Set up or resume hepos in {{harness_name}}. Use for native hepm sig
 {{/if}}
 {{/if}}
 {{/if}}
+metadata: {"internal": "true"}
 ---
 
 # Set up hepos in {{harness_name}}

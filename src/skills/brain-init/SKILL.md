@@ -9,6 +9,7 @@ description: Set up hepos Brain for this Git repository, choose shared and perso
 description: Set up hepos Brain for this Git repository, choose shared and personal scopes, turn Brain off here, or respond to the session-start Brain offer.
 {{/if}}
 {{/if}}
+metadata: {"internal": "true"}
 ---
 
 # Initialize hepos Brain in this repository
