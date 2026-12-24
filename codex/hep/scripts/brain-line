@@ -48,6 +48,10 @@ brain_line() {
       # OpenCode keeps MCP tools out of the tool list: they are JavaScript calls inside its tool execute.
       how="Inside the tool \`execute\` they find brain_recall of the server $brain_server with \`search\` and call it there${brain_project:+, with project $brain_project}."
       ;;
+    grok)
+      # Grok keeps MCP tools out of the tool list, and hepm's come only after the sign-in.
+      how="They call brain_recall of the MCP server $brain_server with CallMcpTool${brain_project:+, with project $brain_project}. When $brain_server needs a sign-in, they say so once: in /mcps, select $brain_server and press i."
+      ;;
     antigravity)
       how="$how When it is missing, hepm may need the person's sign-in, and they say so once: /plugin in Antigravity CLI, expand $brain_plugin under Installed, Sign in."
       ;;

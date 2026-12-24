@@ -1,0 +1,70 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c '[ ! -r \"$1\" ] || sh \"$@\" || :' sh \"${GROK_PLUGIN_ROOT}/scripts/session-start\" grok",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c '[ ! -r \"$1\" ] || sh \"$@\" || :' sh \"${GROK_PLUGIN_ROOT}/scripts/session-start\" grok compact",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c '[ ! -r \"$1\" ] || sh \"$@\" || :' sh \"${GROK_PLUGIN_ROOT}/scripts/prompt\" grok",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c '[ ! -r \"$1\" ] || sh \"$@\" || :' sh \"${GROK_PLUGIN_ROOT}/scripts/subagent\" grok",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c '[ ! -r \"$1\" ] || sh \"$@\" || :' sh \"${GROK_PLUGIN_ROOT}/scripts/notes\" grok",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c '[ ! -r \"$1\" ] || sh \"$@\" || :' sh \"${GROK_PLUGIN_ROOT}/scripts/commit\" grok",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -122,6 +122,18 @@ worktree only, so `hepm` can need one here and work elsewhere. If the plugin is 
 user {{install_command}}. If every skill is there twice, an older copy in
 `~/.cursor/plugins/local/{{plugin}}` loads beside it: have the user delete that directory. Do not load a second copy with `--plugin-dir`.
 {{/if}}
+{{#if grok}}
+Have the user look at `/plugins` for `{{plugin}}` and at `/mcps` for `{{hepm}}`. In a terminal, `grok inspect` lists
+what Grok loads in this folder and where each part comes from, `grok plugin list` what is installed. If missing:
+{{install_command}}. You reach hepm's tools with `CallMcpTool`, and `GetMcpTools` for `{{hepm}}` shows
+them; one that is not in your tool list is not missing.
+- "waits for folder trust": the plugin's hooks run only in folders the user trusts. They decide.
+- `hep-claude-code` or `hep-qa-claude-code` in the list is Claude Code's version of this plugin, which Grok also finds.
+  It is empty here on purpose. Leave it.
+- Two servers or two sets of skills, for example `setup` next to `{{plugin}}-setup`: Claude Code has an older version of its
+  plugin. The user updates it: `claude plugin marketplace update hepos && claude plugin update {{plugin}}@hepos`.
+- Never suggest `grok plugin marketplace remove hepos`: it also deletes the marketplace from Claude Code.
+{{/if}}
 {{#if kiro}}
 Check the Powers panel or `/powers` for `{{plugin}}`, activation, custom-agent inclusion and trust.
 An untrusted ACP workspace may skip a hook-bearing power; don't lower trust. Check `/mcp` in the CLI
@@ -211,6 +223,12 @@ Selecting a different provider is valid. `sign_in.models.ok` can attest to a cat
 - Claude Code shares one Gateway configuration. With permission compare just Claude Code installs in
   `hep status --json --env {{other_env}}` for conflicts. If both environments claim it, identify the
   active one and ask which to keep before any repair. Preserve the other environment's sessions.
+{{/if}}
+{{#if grok}}
+Check `/model` for names that start with `{{provider}}/`, or `grok models` in a terminal, and which one is selected; one of
+Grok's own is a valid choice. "credential helper failed" or a 401 on a hepos model points to
+`hep login --env {{env}}` privately. After a workspace switch the list is stale until
+`hep gateway refresh --harness grok --env {{env}}` and a new session. Never run the token helper.
 {{/if}}
 {{#if copilot}}
 Check `/model` for `{{provider}}` and `{{provider}}-messages`, and which model is selected; one GitHub

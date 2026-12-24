@@ -10,7 +10,7 @@ on every environment-specific call. Version checks have no environment.
 ## Doctor v1
 
 `hep doctor --harness <id> --env <env> [--omp-profile <profile>] [--probe] [--json]` accepts
-`claude-code`, `omp`, `pi`, `opencode`, `codex`, `copilot`, `cursor`, `kiro`, `antigravity`, `hermes` and `openclaw`. Only omp takes a profile:
+`claude-code`, `omp`, `pi`, `opencode`, `codex`, `copilot`, `cursor`, `grok`, `kiro`, `antigravity`, `hermes` and `openclaw`. Only omp takes a profile:
 one name, never `all`. Resolve `OMP_PROFILE` when set, otherwise `PI_PROFILE`; trim and use
 `default` when empty. Use the same profile through install, sign-in and verification.
 
@@ -70,6 +70,17 @@ nothing else there. The entries run `hep gateway token --harness copilot` per re
 reads the file only at start and refuses to start on a duplicate entry or a model without its
 provider, so neither the plugin nor the agent edits it. `--models-only` works as in Claude Code.
 `hep install registry` takes skills and agents for `copilot` and only skills for `cursor`.
+
+### Grok Build
+
+**Not in hep yet.** The plugin needs these for `grok`, with the meaning they have for `copilot`: `hep install`,
+`hep uninstall`, `hep gateway token`, `hep gateway refresh`, `hep doctor`, and an entry with `"harness":"grok"` in
+`hep status --json`. Until then `/hep-setup` says that hep needs an upgrade; hepm and the skills work without it.
+
+hep owns these tables in `$GROK_HOME/config.toml` (default `~/.grok/config.toml`) and nothing else there: `[auth_provider.<provider>]`,
+`[model_providers.<provider>]` and one `[model."<provider>/<model id>"]` per model. Grok runs `hep gateway token --harness grok` from
+the first, holds no credential itself, and reads the file at start. Grok rewrites the whole file when a person installs or
+disables a plugin: it drops comments and turns inline tables into `[…]` and `[[…]]` blocks. So compare values, never text.
 
 ### Hermes Agent and OpenClaw
 
@@ -149,7 +160,7 @@ saved Hermes profile, or `OPENCLAW_STATE_DIR`, `OPENCLAW_CONFIG_PATH`, `OPENCLAW
 
 The plugin never runs `hep install hepm`. In Hermes and OpenClaw it ships no server: the person adds
 hepm ([above](#hermes-agent-and-openclaw)). Elsewhere it ships hepm itself as the HTTP MCP server `hepm`,
-in Claude Code, omp and Codex in the plugin's `.mcp.json`, in Copilot CLI and Cursor CLI in its `mcp.json`
+in Claude Code, omp and Codex in the plugin's `.mcp.json`, in Grok Build in its `.mcp.json`, in Copilot CLI and Cursor CLI in its `mcp.json`
 (`https://gw.mcp.hep.dev/` for prod, `https://gw.mcp.qa.hep.dev/` for QA),
 which the harness signs in to with OAuth (`/mcp` in Claude Code, `/mcp reauth <plugin>:hepm` in omp). Pi
 reads no plugin `.mcp.json`: the Pi extension registers `hepm` (`hepm-qa` for QA, the names
@@ -233,8 +244,10 @@ with exit 0 when offline. The hook also runs it at most once a day.
 - **Codex's own Gateway sign-in**: Codex 0.166 and later keep their Gateway sign-in themselves, and
   `hep status` cannot see it or check `/v1/models` with it, so the doctor reports both checks as not
   run and asks the user.
-- **Cursor CLI**: its successor, Grok Build, is not supported.
-  It has no setting for another model provider, so no hepos models. It reads user
+- **Grok Build**: it lets no plugin draw a panel, answer a slash command without the model, or ask how a server is
+  connected. What a hook says at SessionStart, UserPromptSubmit and SubagentStart does not reach the model in 2.0.25,
+  so the Brain line and task recall come with a tool result (`scripts/notes`) or in a subagent's task (`scripts/subagent`).
+- **Cursor CLI**: the older `cursor-agent`; its successor is Grok Build. It has no setting for another model provider, so no hepos models. It reads user
   agents only in the editor, so no Registry agents. It runs a prompt hook only when the user's or
   project's own `hooks.json` declares one, so no automatic task recall.
 - **Hermes Agent and OpenClaw**: no automatic task recall or session notices. Hermes 1.0.8 and OpenClaw

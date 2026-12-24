@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "{{hepm}}": { "type": "http", "url": "{{hepm_url}}" }
+  }
+}

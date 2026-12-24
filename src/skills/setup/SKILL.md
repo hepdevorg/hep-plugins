@@ -9,10 +9,14 @@ description: Set up or resume hepos in {{harness_name}}. Use for native hepm sig
 {{#if kiro}}
 description: Set up or resume hepos in {{harness_name}}. Use for native hepm sign-in alone, hep CLI recovery, workspace changes or optional Brain setup.
 {{else}}
+{{#if grok}}
+description: Set up or resume hepos in {{harness_name}}. Use for native hepm sign-in alone, hepos models, hep CLI recovery, workspace changes, approved skills or optional Brain setup.
+{{else}}
 {{#if cursor}}
 description: Set up or resume hepos in {{harness_name}}. Use for native hepm sign-in alone, hep CLI recovery, workspace changes, Registry {{registry_kinds}} or optional Brain setup.
 {{else}}
 description: Set up or resume hepos in {{harness_name}}. Use for native hepm sign-in alone, CLI or Gateway recovery, workspace changes, Registry {{registry_kinds}} or optional Brain setup.
+{{/if}}
 {{/if}}
 {{/if}}
 {{/if}}
@@ -53,6 +57,10 @@ first incomplete step; preserve working connections and previous choices. If the
 {{#if cursor}}
 - Keep {{harness_name}}'s own models: it has no setting for another model provider, so hep has no
   Gateway install for it. Registry {{registry_kinds}}, Brain and other hep commands are optional.
+{{/if}}
+{{#if grok}}
+- **Full setup:** confirm the CLI workspace, offer native hepm, and configure only requested products. A
+  working non-hepos model can stay selected.
 {{/if}}
 {{#if kiro}}
 - Keep Kiro's own models: hep has no Gateway install for it. CLI setup is optional for Brain or other
@@ -170,7 +178,7 @@ Check `{{hepm}}` ({{hepm_url}}) in {{harness_name}} using Doctor's native checks
 this remote server. Preserve disabled, conflicting, overridden or duplicate entries for review; never
 add a second server or widen permissions. If authentication is required, offer the native flow now:
 {{hepm_sign_in}}. Choose the intended workspace there. If declined, mark skipped.
-{{#if kiro,antigravity}}
+{{#if grok,kiro,antigravity}}
 To move hepm to another workspace: {{hepm_switch}}, and choose the workspace there.
 {{/if}}
 {{#if copilot}}
@@ -194,6 +202,22 @@ independent CLI-only action.
 Codex can start a turn before hepm has connected: go on and look for its tools again at the next step.
 {{/if}}
 
+{{#if grok}}
+### Brain reads without a question for each
+
+Offer this once hepm is connected. In its default mode Grok Build has a model review each call, and asks when that
+cannot be done, as without a Grok sign-in; in other modes it always asks. When it asks about a Brain read, the user can choose "Always allow: (Hepm) Brain Recall", which counts for this
+folder. `grok -p` cannot ask, so it refuses the read. To allow the four reads everywhere, `grok -p` included, the user
+adds this to `~/.grok/config.toml`:
+
+```toml
+[permission]
+allow = ["MCPTool({{hepm}}__brain_recall)", "MCPTool({{hepm}}__brain_search)", "MCPTool({{hepm}}__brain_related)", "MCPTool({{hepm}}__brain_get)"]
+```
+
+They edit the file and add to the rules that are there; never do it for them. A decline is final for this setup.
+
+{{/if}}
 {{#if claude-code}}
 ### Brain without a prompt for each read
 
@@ -324,6 +348,36 @@ Use `/model {{provider}}/<full-model-id>` for the current session.
 Preserve the full model ID including slashes. Listing does not prove inference. Test a turn only
 with permission to incur a charge. If a CLI lacks support, offer an upgrade or a scoped key; never
 substitute another harness or environment.
+
+{{/if}}
+{{#if grok}}
+## hepos models, only if requested
+
+Check `gateway` access. Then have the user run this **in their own terminal**. It asks before it changes anything,
+so never run it for them:
+
+```sh
+hep install --harness {{harness}} --env {{env}}
+```
+
+It adds the workspace's models to `~/.grok/config.toml`, next to their own, and a command that gets the
+sign-in from hep; the file holds no credential. With `--dry-run` it only shows the changes. Exit 4 means that they
+changed a value hep wrote: show hep's message and keep their change. An unknown harness error means hep needs an
+upgrade first.
+
+Then they start a new session and choose a model: `/model {{provider}}/<id>`, with the full ID, or `/model` alone
+for the list, where hepos models say hepos after their name. Say first:
+
+- No Grok sign-in is needed for these models. Until they choose one, Grok uses its own.
+- Everything that Grok asks the chosen model goes through hepos and is charged there, also small requests of its
+  own, such as the session's title and the suggestion for the next message.
+- A signed-out hep shows as "credential helper failed": `hep login --env {{env}}` in a terminal, then send
+  the message again.
+
+## Approved skills and agents
+
+Grok Build reads `~/.agents/skills`, where hep puts approved skills. The user picks them in their own terminal with
+`hep skills`. hepos's own skills come with this plugin.
 
 {{/if}}
 {{#if claude-code,omp,pi,opencode,codex,copilot}}

@@ -1,0 +1,30 @@
+#!/bin/sh
+# Usage: notes grok
+#
+# Grok Build gives its agent nothing that a hook says when a session starts or a prompt comes, only what
+# one says around a tool call. So after the first one this passes on what was waiting: the Brain line
+# from session-start, and the references of Task recall for the prompt that scripts/prompt marked. It
+# runs after every tool call, so it looks for the two files before anything else.
+read -r env < "${0%/*}/../env" || exit 0
+case $env in prod) plugin=hep ;; qa) plugin=hep-qa ;; *) exit 0 ;; esac
+case ${GROK_SESSION_ID:-} in '' | *[!A-Za-z0-9-]*) exit 0 ;; esac
+waiting=${XDG_STATE_HOME:-$HOME/.local/state}/hep-plugin/$1-$plugin/sessions/$GROK_SESSION_ID
+[ -e "$waiting.brain" ] || [ -e "$waiting.prompt" ] || exit 0
+
+input=$(cat)
+text=''
+# Of the tool calls that end at the same time, one takes each file.
+if mv "$waiting.brain" "$waiting.$$" 2> /dev/null; then
+  text=$(cat "$waiting.$$")
+  rm -f "$waiting.$$"
+fi
+if rm "$waiting.prompt" 2> /dev/null; then
+  # To Grok a subagent's task is a prompt too, and that has its references already (scripts/subagent).
+  case $input in
+    *'"transcript_path":"'*'/subagents/'*'"tool_name":'*) references='' ;;
+    *) references=$(printf '%s' "$input" | sh "${0%/*}/prompt" "$1" tool) ;;
+  esac
+  text="$text${text:+${references:+\\n\\n}}$references"
+fi
+# Both are text for a JSON string already.
+[ -z "$text" ] || printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"%s"}}\n' "$text"

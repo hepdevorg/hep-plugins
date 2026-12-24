@@ -1,12 +1,14 @@
 #!/bin/sh
-# Usage: commit [codex | copilot]
+# Usage: commit [codex | copilot | grok]
 #
 # After a `git commit` by the main agent in a repository that uses Brain, suggests once per
 # session to offer capturing a verified reusable fix. It captures nothing itself. Claude Code
-# runs it only for `git commit` commands; Codex and Copilot CLI run it after every shell command.
+# runs it only for `git commit` commands; Codex, Copilot CLI and Grok Build run it after every shell command.
 umask 077
 input=$(cat)
 case $input in *git*commit*) ;; *) exit 0 ;; esac
+read -r env < "${0%/*}/../env" || exit 0
+case $env in prod) plugin=hep ;; qa) plugin=hep-qa ;; *) exit 0 ;; esac
 
 # The output can be long and dash's ${input#*…} is quadratic, so find the fields in one pass. Text
 # inside the output has its quotes escaped and does not match.
@@ -24,6 +26,11 @@ session_key=session_id agent_key=agent_id
 case ${1:-} in
   codex) data=${PLUGIN_DATA:-} ;;
   copilot) data=${COPILOT_PLUGIN_DATA:-} session_key=sessionId agent_key=agentId ;;
+  grok)
+    data=${XDG_STATE_HOME:-$HOME/.local/state}/hep-plugin/grok-$plugin
+    # A subagent's calls name no agent, but its transcript is in the folder of the session's subagents.
+    case $input in *'"transcript_path":"'*'/subagents/'*'"tool_name":'*) exit 0 ;; esac
+    ;;
   *) data=${CLAUDE_PLUGIN_DATA:-} ;;
 esac
 field "$session_key"
@@ -44,11 +51,12 @@ brain_config "$dir"
 [ -z "$brain_off" ] || exit 0
 
 # Only a commit this command made counts, not an older one. Claude Code runs this after a
-# success and says how long it took. Codex and Copilot CLI run it after a failed command too,
+# success and says how long it took. The others run it after a failed command too,
 # so there the output has to name the new commit. A quiet commit names none, and a quiet
 # failure looks the same, so those two say nothing then.
 field duration_ms
 took=${value# }
+[ "${1:-}" != grok ] || took='' # it is there after a failure too
 last=$(git -C "$dir" log -g -1 --date=unix --format='%gd %h %gs' HEAD 2> /dev/null)
 case $last in 'HEAD@{'*'} '*' commit'*) ;; *) exit 0 ;; esac
 if [ -n "$took" ]; then
@@ -59,9 +67,7 @@ else
   case $input in *" ${sha%% *}] "*) ;; *) exit 0 ;; esac
 fi
 
-read -r env < "${0%/*}/../env" || exit 0
-case $env in prod) plugin=hep ;; qa) plugin=hep-qa ;; *) exit 0 ;; esac
-case ${1:-} in codex) skill="\$$plugin:hepos-brain" ;; copilot) skill="/$plugin:$plugin-brain" ;; *) skill="/$plugin:hepos-brain" ;; esac
+case ${1:-} in codex) skill="\$$plugin:hepos-brain" ;; copilot) skill="/$plugin:$plugin-brain" ;; grok) skill="/$plugin-brain" ;; *) skill="/$plugin:hepos-brain" ;; esac
 mkdir -p "$data/sessions" 2> /dev/null || exit 0
 (set -C && : > "$data/sessions/$session.commit") 2> /dev/null || exit 0
 
