@@ -318,7 +318,7 @@ export function gatewayProof(state: State): Pick<Gateway, "state" | "why" | "key
   case "models_listed": if (target.harness === "opencode" && (last === null || (last?.failed && state.now - last.at < hour))) return accepted(state);
     return unsure ? undefined : { state: "ready", key };
   case "empty": return { state: "failed", key, why: "your workspace lists no models" };
-  case "missing_key": case "invalid_key": return { state: "refused", key: true };
+  case "missing_key": case "invalid_key": case "key_file_changed": return { state: "refused", key: true };
   // Whether that is a key or hep's sign-in is what gateway.session says.
   case "credential_refused": return unread(report, "gateway.session") ? undefined : { state: keyed ? "refused" : "expired", key };
   case "no_cli_session": return { state: "expired" };
@@ -415,7 +415,9 @@ function gatewayRow(state: State, stuck: boolean): Item {
   const value = lost && !stuck ? "Not checked" : !g.model ? harness === "claude-code" ? "Model not known" : "No model chosen" : g.ours ? `${g.model} · hepos` : `${g.model} · ${g.provider}, not hepos`;
   const saved = g.count ? `${plural(g.count, "hepos model")} saved earlier.` : stuck ? "" : "No hepos models yet.";
   const changed = config?.reason === "configuration_changed" ? "The hepos settings changed since hep installed them." : "";
-  const repair = ["To put hep's own settings back, run in a terminal:", `${terminal.install(target)} --force`, "With a workspace key, add --auth key."];
+  // With one stored already, hep takes another only from a pipe. OpenCode cannot ask hep for a key. It reads one from a file, which hep only writes when told to.
+  const byKey = `--auth key${harness === "opencode" ? " --opencode-key-file" : ""}`;
+  const repair = ["To put hep's own settings back, run in a terminal:", `${terminal.install(target)} --force`, `With a workspace key, add ${byKey}.`];
   const facts = ["Requests to hepos models go through your workspace's Gateway. Other models do not.", ...(changed && g.blocked !== "changed" ? repair : []),
     ...(g.blocked ? [...unrefreshed(g.blocked, target).lines, ...(g.blocked === "changed" ? repair : [])] : [])];
   if (config?.state === "pending") return { ...base, health: "needs", value: g.ours ? value : "Setup did not finish", tone: "warn", action: "Set up", facts, detail: "hep did not finish setting up hepos models. Set them up again." };
@@ -447,8 +449,11 @@ function gatewayRow(state: State, stuck: boolean): Item {
   case "expired":
     if (harness === "claude-code") return { ...base, ...signIn, value, detail: "It uses hep's sign-in, which hepos did not accept. Sign in again." };
     return { ...base, ...signIn, value, detail: `${saved} Could not refresh: the sign-in expired.` };
-  case "refused": return { ...base, health: "needs", value, tone: g.ours ? "bad" : "warn", ...again,
-    facts: [...facts, "To store another key, run in a terminal:", `${terminal.install(target)} --auth key`], detail: `${saved} Could not refresh: its workspace key does not work.` };
+  case "refused":
+    if (report?.checks.get("gateway.catalog")?.reason === "key_file_changed") return { ...base, health: "needs", value, tone: "warn",
+      facts: [...facts, `To give ${app} that key, run in a terminal:`, `${terminal.install(target)} ${byKey} --force`], detail: `${app} does not have the workspace key that hep stores now. It has an older one, or none.` };
+    return { ...base, health: "needs", value, tone: g.ours ? "bad" : "warn", ...again,
+    facts: [...facts, "To store another key, save it in a file, run this in a terminal and delete the file:", `${terminal.install(target)} ${byKey} --key-stdin < key.txt`], detail: `${saved} Could not refresh: its workspace key does not work.` };
   case "stale": case "unreachable": return { ...base, health: "needs", value, tone: "warn", ...again, facts,
     detail: `${saved} Could not refresh: ${g.state === "stale" ? "it is out of date" : "hepos did not answer"}.` };
   case "failed": return { ...base, health: "needs", value, tone: g.ours ? "bad" : "warn", ...again, facts, detail: `${saved} Could not refresh: ${g.why}.` };

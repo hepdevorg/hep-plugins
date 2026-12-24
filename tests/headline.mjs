@@ -155,11 +155,11 @@ const decisions = {
   // With spending that answers. What a try found is in gateway.catalog.
   // OpenCode has a sign-in of its own, so neither hep's nor its spending proves that one.
   "gateway.session": { setup: gateway({ state: "unchecked" }), row: "gateway", fine: ["ok uses_cli_session"], opencode: { "ok uses_cli_session": "unchecked" },
-    unchecked: [...open, ...unread, ...wrong, "ok authenticated", "ok key_present", "unknown reported_signed_in", "stale reported_signed_in", "unknown reported_signed_out", "stale reported_signed_out"] },
-  "gateway.workspace": { row: "workspace", fine: [...open, ...unread, ...wrong, "ok authenticated", "unknown last_catalog_workspace", "stale last_catalog_workspace"] },
+    unchecked: [...open, ...unread, ...wrong, "stale key_file_changed", "ok authenticated", "ok key_present", "unknown reported_signed_in", "stale reported_signed_in", "unknown reported_signed_out", "stale reported_signed_out"] },
+  "gateway.workspace": { row: "workspace", fine: [...open, ...unread, ...wrong, "stale key_file_changed", "ok authenticated", "unknown last_catalog_workspace", "stale last_catalog_workspace"] },
   // The Gateway plugin in OpenCode is the only one that says there how the last listing went. After an hour a good one
   // still counts while nothing failed since, and a bad one does not.
-  "gateway.catalog": { setup: probe(undefined), row: "gateway", opencode: { "unknown reported_models_listed": "fine", "stale reported_models_listed": "fine", "unknown reported_empty_catalog": "needs", "unknown reported_catalog_failure": "needs" }, fine: ["ok models_listed"], needs: [...wrong, "ok empty", "failed catalog_refused"],
+  "gateway.catalog": { setup: probe(undefined), row: "gateway", opencode: { "unknown reported_models_listed": "fine", "stale reported_models_listed": "fine", "unknown reported_empty_catalog": "needs", "unknown reported_catalog_failure": "needs" }, fine: ["ok models_listed"], needs: [...wrong, "stale key_file_changed", "ok empty", "failed catalog_refused"],
     unchecked: [...open, ...unread, "skipped no_signed_in_report", "pending awaiting_catalog_report", ...["reported_catalog_failure", "reported_models_listed", "reported_empty_catalog"].flatMap(reason => [`unknown ${reason}`, `stale ${reason}`])] },
   "gateway.comparison": "gateway.workspace says which one",
   "hepm.stdio": native, "hepm.registration": native, "hepm.session": native, "hepm.workspace": native, "hepm.discovery": native, "hepm.read": native,

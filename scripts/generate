@@ -494,7 +494,7 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
       skills => [], hooks => $none, mcpServers => $none,
     }));
     spew("$out/.grok-plugin/none.json", "{}\n");
-    spew("$out/hooks/panel.ts", render(slurp("$src/hooks/panel.ts"), \%vars, \%conditions, \%skills, 'src/hooks/panel.ts'));
+    spew("$out/hooks/$_", render(slurp("$src/hooks/$_"), \%vars, \%conditions, \%skills, "src/hooks/$_")) for qw(panel.ts state.d.ts);
     # What the panel shares with omp and Pi, without the parts that need Node.js.
     spew("$out/scripts/$_.ts", slurp("$src/scripts/$_.ts")) for qw(brain-file brain-setup claude-host claude-live clipboard hep-tools hub ink limits mcp-search openers panel-layout panel-state panel-steps report session-usage spend-view);
   } else {

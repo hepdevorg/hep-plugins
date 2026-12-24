@@ -43,6 +43,7 @@ const gateway = [
   ["failed", "invalid_key", "credential_store"],
   ["unavailable", "credential_unreadable", "credential_store"],
   ["stale", "key_changed", "credential_store"],
+  ["stale", "key_file_changed", "settings"],
   ["unavailable", "invalid_report", "extension_report"],
   ["unknown", "no_report", "extension_report"],
   ["unknown", "invalid_report_time", "extension_report"],

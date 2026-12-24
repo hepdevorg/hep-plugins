@@ -9,7 +9,7 @@ import { choose, layout, matching, move, picksModel, retype, wording, type Addre
 import { graphemes, sections } from "../scripts/panel-state.ts";
 import { createPanel, type PanelContext } from "../scripts/panel-steps.ts";
 
-const PANE = "hep";
+const PANE = "hep", FIELD = "text";
 const pane = { id: PANE, title: "hepos", focus: true, closeOnEscape: true, rows: 28, columns: 72 } as const;
 const target = { harness: "claude-code" as const, environment: "prod" as const, provider: "hep", server: "plugin:hep:hepm", plugin: "hep" };
 const gateways = { prod: "https://gw.llm.hep.dev", qa: "https://gw.llm.qa.hep.dev" };
@@ -25,14 +25,18 @@ const cells = (s: string) => /^[ -~]*$/.test(s) ? s.length : graphemes(s).reduce
 const colors: Record<Exclude<Role, "hepos">, string> = { focus: "suggestion", quiet: "inactive", faint: "subtle", rule: "subtle", ok: "success", warn: "warning", bad: "error", byok: "ide" };
 const green: Record<string, string> = { dark: "#86d489", "dark-daltonized": "#86d489", light: "#008e32", "light-daltonized": "#008e32" };
 
-interface Shown { model: Model; screen: Layout; brand: string; page?: Page; scrolled: string; surface: RenderSurface; low: boolean; settled: boolean; below: number; columns: number; alone: boolean; close(): void }
+interface Shown { model: Model; screen: Layout; brand: string; page?: Page; scrolled: string; surface: RenderSurface; low: boolean; settled: boolean; below: number; columns: number; alone: boolean; field: boolean; typed: string; terminal: boolean; refused?: string; command?: string; close(): void }
 let shown: Shown | undefined;
+// What stood in the prompt when the panel took the keys. $.state has it too, for a reload while the panel is open.
+let draft = "", restoring = false;
 let drawn = deferred<void>();
 let interactive = false;
+// From the command until the panel is there: Claude Code already sends what comes with an Enter.
+let opening = false;
 
 // Draws in the open pane until the panel or the person closes it.
 async function show($: EngineInterface): Promise<(model: Model, signal: AbortSignal) => Promise<void>> {
-  const [themes, all, type, lang, none, term, { platform }] = await Promise.all([$.config.list(), $.env.get("LC_ALL"), $.env.get("LC_CTYPE"), $.env.get("LANG"), $.env.get("NO_COLOR"), $.env.get("TERM"), $.session.info()]);
+  const [themes, all, type, lang, none, term, { platform }, surfaces] = await Promise.all([$.config.list(), $.env.get("LC_ALL"), $.env.get("LC_CTYPE"), $.env.get("LANG"), $.env.get("NO_COLOR"), $.env.get("TERM"), $.session.info(), $.session.surfaces()]);
   const theme = themes.find(row => row.key === "theme")?.value;
   const plain = { fg: (_: string, s: string) => s, bold: (s: string) => s };
   const ink = inks(plain, { LC_ALL: all, LC_CTYPE: type, LANG: lang, NO_COLOR: none, TERM: term }, platform === "linux" || platform === "wsl" ? "linux" : platform);
@@ -42,6 +46,7 @@ async function show($: EngineInterface): Promise<(model: Model, signal: AbortSig
       model.render = () => {};
       resolve();
       void $.ui.close({ id: PANE }).catch(() => {});
+      void restore($);
     };
     model.render = () => {
       // An address below the panel needs the lines that the panel has.
@@ -49,16 +54,19 @@ async function show($: EngineInterface): Promise<(model: Model, signal: AbortSig
       if (shown?.model === model && shown.low !== low) {
         shown.low = low;
         shown.settled = false;
-        void $.ui.open({ ...pane, rows: low ? 3 : pane.rows }).catch(() => {});
+        void back($, shown);
       }
       $.ui.invalidate("ui.render");
     };
     model.close = close;
     signal.addEventListener("abort", close, { once: true });
     // A theme that follows the terminal tells neither light nor dark. Its own green is readable on both.
-    shown = { model, screen: layout(cells, ink), brand: green[String(theme)] ?? "success", scrolled: "", surface: "terminal", low: false, settled: false, below: 0, columns: 80, alone: false, close };
+    shown = { model, screen: layout(cells, ink), brand: green[String(theme)] ?? "success", scrolled: "", surface: "terminal", low: false, settled: false, below: 0, columns: 80, alone: false, field: false, typed: "", terminal: surfaces.includes("terminal"), close };
+    opening = false;
     drawn.resolve();
     model.render();
+    const now = shown;
+    void $.prompt.read().then(({ text }) => setAside($, now, text)).catch(() => {});
   });
 }
 
@@ -86,7 +94,7 @@ function draw($: EngineInterface, e: EventOf["ui.render"] & { component: "Pane" 
     // Back from there, and the keys are in the prompt.
     now.alone = false;
     if (address) address.shown = undefined;
-    void $.ui.open(pane).catch(() => {});
+    void back($, now);
     model.render();
   }
   // A pane keeps its scroll across pages and sizes: each has to open on its first line.
@@ -96,6 +104,21 @@ function draw($: EngineInterface, e: EventOf["ui.render"] & { component: "Pane" 
     now.scrolled = size;
     void $.ui.scroll({ in: PANE, to: "start" }).catch(() => {});
   }
+  // A paste, and keys that arrive together, are never a key of the pane. Without a field they go to Claude's prompt, and
+  // an Enter among them sends them. This one is not drawn, and what it gets goes into the panel's search, or nowhere.
+  // Over an address there is none: a has to stay a key.
+  const field = terminal && !address;
+  if (terminal) {
+    if (field && !now.field) void after($, 1).then(() => $.ui.focus({ requestId: PANE, key: FIELD })).catch(() => {});
+    now.field = field;
+  }
+  const onInput = (typed: string) => {
+    let at = 0;
+    while (at < now.typed.length && typed[at] === now.typed[at]) at++;
+    write(now, typed.slice(at, at + Math.max(0, typed.length - now.typed.length)));
+    now.typed = typed;
+    model.render();
+  };
   const spans = (line: Span[]) => line.flatMap(([text, role, strong]) => text.split(brandName).flatMap((s, i) => s ? [Text({
     ...(strong && { bold: true }), ...(i % 3 === 2 || role === "hepos" ? { color: brand } : role ? { color: colors[role] } : {}), children: [s],
   })] : []));
@@ -118,6 +141,7 @@ function draw($: EngineInterface, e: EventOf["ui.render"] & { component: "Pane" 
   return Box({ flexDirection: "column", children: [...screen.pane(model, width, height).map(line),
     // Only a press may ask for the whole window. A key that the panel takes itself is none, so a hidden button has it.
     ...(terminal && address ? [Box({ display: "none", children: [Button({ key: "show", label: "Show address", plain: true, hotkey: "a", onPress: () => reveal($, now, address) })] })] : []),
+    ...(field ? [Box({ display: "none", children: [Input({ key: FIELD, label: "Search", value: now.typed, autoFocus: true, onInput, onSubmit() {} })] })] : []),
     ...(extra.length ? [Box({ flexDirection: "row", columnGap: 2, children: extra })] : [])] });
 }
 
@@ -170,10 +194,58 @@ function key(now: Shown, name: string, shift = false): boolean {
   return true;
 }
 
+// While the panel is open in the terminal, the prompt under it takes nothing from the person. Another app has a prompt
+// of its own beside the panel, and Claude Code does not say in which of the two somebody types. So with one attached
+// the text goes where it was typed, and only sending it from the terminal is refused.
+const guarded = (origin: string) => shown?.terminal && origin === "composer" ? shown : undefined;
+const alone = async ($: EngineInterface) => (await $.session.surfaces()).every(surface => surface === "terminal");
+// Gives the panel the keys. One that Claude Code does not show goes away, and the prompt is the person's again.
+async function back($: EngineInterface, now: Shown): Promise<boolean> {
+  const { isPlaced } = await $.ui.open({ ...pane, rows: now.low ? 3 : pane.rows }).catch(() => ({ isPlaced: false }));
+  if (!isPlaced) now.close();
+  return isPlaced;
+}
+function write({ model }: Shown, typed: string) {
+  const { page } = model;
+  if (!typed || page?.filter === undefined || page.busy) return;
+  page.filter = (page.filter + typed.replace(/\p{Cc}+/gu, " ")).slice(0, 80);
+  page.index = 0;
+  model.render();
+}
+const keep = async ($: EngineInterface, text: string) => {
+  draft = text;
+  await $.state.set({ plugin: "hep", key: "draft" }, text).catch(() => {});
+};
+// Claude Code gives the panel the keys only over an empty prompt. What stands there comes back when the panel closes,
+// except for what the panel itself refused and what the history still has.
+async function setAside($: EngineInterface, now: Shown, text: string, old = false) {
+  if (!text || !now.terminal || !await alone($) || shown !== now) return;
+  const before = draft;
+  if (text === now.refused) now.refused = undefined;
+  else if (!old) await keep($, before ? `${before}\n${text}` : text);
+  const { isFilled } = await $.prompt.fill({ text: "" }).catch(() => ({ isFilled: false }));
+  if (!isFilled) await keep($, before);
+  else if (shown === now) await back($, now);
+}
+// A dialog can be in the way, so this goes on until the prompt takes it, after what was typed there meanwhile.
+async function restore($: EngineInterface) {
+  if (restoring) return;
+  restoring = true;
+  while (draft && !shown) {
+    const text = draft;
+    draft = "";
+    const { isFilled, refusal } = await $.prompt.read().then(box => $.prompt.fill({ text: box.text ? `\n${text}` : text, mode: "append" })).catch(() => ({ isFilled: false, refusal: undefined }));
+    await keep($, isFilled ? draft : draft ? `${text}\n${draft}` : text);
+    if (refusal === "no_composer") break;
+    if (!isFilled) await after($, 500);
+  }
+  restoring = false;
+}
+
 // Claude Code has a highlight of its own, and presses what it is on. In the terminal the panel's choice is the only
 // one, so that highlight stays off. In another app it is the only one, so the choice follows it.
 function follows(now: Shown, element: string | undefined): boolean {
-  if (now.surface === "terminal") return false;
+  if (now.surface === "terminal") return element === FIELD;
   const { model } = now, { page } = model, id = element?.replace(/^(?:row|choice)-/, "");
   if (id === undefined || id === element) return true;
   if (!page) model.focus = id;
@@ -194,6 +266,8 @@ export function register(on: On) {
     interactive = e.isInteractive;
     // A reload keeps the old module's panel open with nothing to draw it.
     await $.ui.close({ id: PANE });
+    draft ||= await $.state.get({ plugin: "hep", key: "draft" }).then(({ value }) => value ?? "", () => "");
+    if (interactive) void restore($);
     session.refocus = () => $.ui.open(pane);
     const run = (...args: Parameters<ReturnType<typeof hepTools>["startHep"]>) => startHep($, args);
     const hep = hepTools(run);
@@ -219,11 +293,14 @@ export function register(on: On) {
     // A transcript line of a mod is never sent to the model.
     const say = (text: string) => { told.push(text); if (interactive) for (const line of text.split("\n")) $.ui.log(line); };
     // Only what the person's own command opens is drawn at any width.
+    opening = interactive;
+    // Should the panel never come, the prompt is the person's again.
+    const late = $.clock.after(2000, () => { opening = false; }), free = () => { opening = false; late.cancel(); };
     const { version } = await $.session.version(), since = (other: string) => version.localeCompare(other, "en", { numeric: true }) >= 0;
     if (!since(readable)) say(`/hep needs Claude Code ${drawable} or later. This is ${version}. To update it, run in a terminal: claude update`);
     const placed = since(drawable) && (await $.ui.open(pane)).isPlaced;
-    if (!since(readable)) return told.length && !interactive ? { text: told.join("\n"), isTextDisplayOnly: true as const } : {};
-    if (!placed) await $.ui.close({ id: PANE });
+    if (!since(readable)) { free(); return told.length && !interactive ? { text: told.join("\n"), isTextDisplayOnly: true as const } : {}; }
+    if (!placed) { free(); await $.ui.close({ id: PANE }); }
     drawn = deferred<void>();
     const done = open!(e.args, {
       placed, cwd: await $.session.cwd(), mode: "tui", hasUI: true, isIdle: () => true,
@@ -240,6 +317,42 @@ export function register(on: On) {
   on("ui.key", { component: "Pane" }, ($, e, next) => {
     if (e.requestId !== PANE || !shown || e.ctrl || e.meta || (e.key === "escape" && !shown.model.page)) return next(e);
     return key(shown, e.key, e.shift) ? {} : next(e);
+  });
+
+  // Where the panel's own field has not got the keys: the text goes the same way.
+  on("prompt.edit", async ($, e, next) => {
+    const now = guarded(e.origin.kind);
+    if (!now) return next(e);
+    const line = e.text + e.inputText;
+    if (line.startsWith("/")) {
+      now.command = line;
+      void after($, 500).then(() => { now.command = undefined; });
+    }
+    if (!await alone($) || !await back($, now)) return next(e);
+    write(now, e.inputText);
+    return { text: e.text, cursor: e.cursor };
+  });
+  // With an Enter among them Claude Code sends them at once, and puts them back into its prompt when that is refused.
+  on("prompt.submit", async ($, e, next) => {
+    const now = guarded(e.origin.kind);
+    if (!now && (!opening || e.origin.kind !== "composer")) return next(e);
+    if (now && !await alone($)) {
+      now.close();
+      return { drop: "the hepos panel was open, so nothing was sent. It is closed now, and Enter sends it" };
+    }
+    if (now) now.refused = e.text;
+    return { drop: "the hepos panel is open, so nothing was sent" };
+  });
+  // The same for a command. One without its text just before was typed earlier and waited for Claude to finish: it runs.
+  on("command.run", ($, e, next) => {
+    const now = guarded(e.origin.kind), typed = now?.command;
+    if (!now || !typed || e.command === PANE) return next(e);
+    now.command = undefined;
+    return { text: `${typed} was not run, because the hepos panel is open.`, isTextDisplayOnly: true };
+  });
+  on("prompt.change", ($, e, next) => {
+    if (shown) void setAside($, shown, e.text, e.origin.kind === "history").catch(() => {});
+    return next(e);
   });
 
   on("ui.focus", { component: "Pane" }, ($, e, next) => e.requestId === PANE && shown && !follows(shown, e.element) ? {} : next(e));
