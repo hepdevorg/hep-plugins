@@ -471,7 +471,7 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
     spew("$out/hooks/hooks.json", slurp("$src/hooks/hooks.json"));
     copy_executable("$src/scripts/brain-decline", "$out/scripts/brain-decline");
     copy_executable("$src/scripts/apart", "$out/scripts/apart");
-    spew("$out/hooks/panel.ts", render(slurp("$src/hooks/panel.ts"), \%vars, \%conditions, \%skills, 'src/hooks/panel.ts'));
+    spew("$out/hooks/$_", render(slurp("$src/hooks/$_"), \%vars, \%conditions, \%skills, "src/hooks/$_")) for qw(panel.ts state.d.ts);
     # What the panel shares with omp and Pi, without the parts that need Node.js.
     spew("$out/scripts/$_.ts", slurp("$src/scripts/$_.ts")) for qw(brain-file brain-setup claude-host claude-live clipboard hep-tools hub ink openers panel-layout panel-state panel-steps report session-usage spend-view);
   } else {

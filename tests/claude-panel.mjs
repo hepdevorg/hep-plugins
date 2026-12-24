@@ -69,7 +69,7 @@ esac
   writeFileSync(join(bin, "xclip"), `#!/bin/sh\n[ ! -f '${dir}/noclip' ] || exit 1\necho "$*" >> '${dir}/clip'\ncat > '${dir}/copy'\nsleep 3 &\n`, { mode: 0o700 });
   const env = { HOME: join(dir, "home"), PATH: `${bin}:/usr/bin:/bin`, LANG: "C.UTF-8", TERM: "xterm", DISPLAY: ":77", ANTHROPIC_BASE_URL: "https://api.anthropic.com", ...more };
   let hooks = {};
-  const timers = new Set(), logs = [], debug = [], ran = [], signals = [], children = new Map(), runs = new Set(), asked = [], behave = {};
+  const timers = new Set(), logs = [], debug = [], ran = [], signals = [], kept = {}, children = new Map(), runs = new Set(), asked = [], behave = {};
   let box = "", held = "", drawn = "", field = false, open = false, focused = 0, listed = tools, scrolls = 0, ring, rows, placement = "inline";
   const start = (argv, cwd) => new Promise((resolve, reject) => {
     const child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: "pipe" });
@@ -77,7 +77,7 @@ esac
     child.on("spawn", () => resolve(child));
   });
   const api = {
-    session: { version: async () => ({ version }), model: async () => "claude-opus-5-5", cwd: async () => root, info: async () => ({ platform }), usage: async () => ({ cost: { usd: 1.129 } }) },
+    session: { version: async () => ({ version }), model: async () => "claude-opus-5-5", cwd: async () => root, info: async () => ({ platform }), surfaces: async () => behave.surfaces ?? [surface], usage: async () => ({ cost: { usd: 1.129 } }) },
     env: { get: async name => env[name] },
     settings: { read: async ({ source }) => { assert.equal(source, "user"); return behave.settings ?? settings; } },
     config: { list: async () => [{ key: "theme", value: "dark" }] },
@@ -121,12 +121,14 @@ esac
       async run({ command, args }) { ran.push(`/${command}${args ? ` ${args}` : ""}`); await behave.command; },
     },
     // The prompt under the panel. Claude Code tells of a change that nobody typed.
-    prompt: { read: async () => ({ text: box, cursor: box.length }), async fill({ text }) { box = text; await (hooks["prompt.change"] ?? passes)($, { text, cursor: text.length, origin: { kind: "plugin", name: plugin } }, async e => e); return { isFilled: true, text, cursor: text.length }; } },
+    prompt: { read: async () => ({ text: box, cursor: box.length }), async fill({ text, mode }) { if (behave.dialog) return { isFilled: false, refusal: "dialog", text: box, cursor: 0 }; box = mode === "append" ? box + text : text; await (hooks["prompt.change"] ?? passes)($, { text: box, cursor: box.length, origin: { kind: "plugin", name: plugin } }, async e => e); return { isFilled: true, text: box, cursor: box.length }; } },
+    // Claude Code keeps it over a reload.
+    state: { get: async ({ key }) => ({ value: kept[key], version: 0 }), async set({ plugin: owner, key }, value) { assert.equal(owner, plugin); kept[key] = value; return { isSet: true, version: 1 }; } },
     ui: {
       async focus({ requestId, key }) { assert.equal(requestId, plugin); if ([...nodes(draw())].some(n => n.key === key)) field = true; return {}; },
       log(line, { to } = {}) { (to === "debug" ? debug : logs).push(line); }, invalidate() {}, toast: text => logs.push(text),
       resolve: () => Object.fromEntries(["Box", "Button", "Input", "Link", "Text"].map(type => [type, props => ({ type, ...props })])),
-      async open(pane) { assert.equal(pane.focus, true); if (behave.unopened) throw new Error("no pane"); if (!interactive && surface === "terminal") return { isPlaced: false }; open = true; if (!box) focused++; rows = pane.rows; ring = undefined; if (pane.placement === "full" && !behave.noWindow) placement = "full"; return { isPlaced: true }; },
+      async open(pane) { assert.equal(pane.focus, true); if (behave.unopened) throw new Error("no pane"); if (behave.hidden) return { isPlaced: false }; if (!interactive && surface === "terminal") return { isPlaced: false }; open = true; if (!box) focused++; rows = pane.rows; ring = undefined; if (pane.placement === "full" && !behave.noWindow) placement = "full"; return { isPlaced: true }; },
       async close() { open = false; placement = "inline"; },
       async copy({ text, surface }) { asked.push([surface, text]); return behave.uncopied ? { isCopied: false, reason: "no-clipboard" } : { isCopied: true }; },
       async scroll({ in: id, to }) { assert.deepEqual([id, to], [plugin, "start"]); scrolls++; return {}; },
@@ -174,13 +176,18 @@ esac
     if (!enter) return sleep(5);
     const text = before + typed;
     box = "";
-    if (text.startsWith("/")) { await (hooks["any command"] ?? passes)($, { command: text.slice(1), args: "", origin }, async () => { sent.push(text); return {}; }); return sleep(5); }
+    if (text.startsWith("/")) { const told = await (hooks["any command"] ?? passes)($, { command: text.slice(1), args: "", origin }, async () => { sent.push(text); return {}; }); if (told.text) logs.push(told.text); return sleep(5); }
     const answer = await (hooks["prompt.submit"] ?? passes)($, { text, wait: false, origin }, async e => { sent.push(e.text); return { text: e.text }; });
     if (answer.drop) { box = text; await (hooks["prompt.change"] ?? passes)($, { text, cursor: text.length, origin: { kind: "engine" } }, async e => e); }
     await sleep(5);
   }
   const f = {
-    type, sent, prompt: () => box, draft(text) { box = text; }, unfocus() { field = false; }, hasField: () => Boolean(input()),
+    type, sent, prompt: () => box, draft(text) { box = text; },
+    // A command that waited until Claude had finished, and a prompt that the history puts back.
+    async waited(command) { await hooks["any command"]($, { command, args: "", origin: composer }, async () => { sent.push(`/${command}`); return {}; }); },
+    async recall(text, kind = "history") { box = text; await hooks["prompt.change"]($, { text, cursor: 0, origin: { kind } }, async e => e); await sleep(5); },
+    // Another surface of the same session draws the panel too.
+    async drawnOn(other) { behave.surfaces = [surface, other]; await hooks["ui.render"]($, { component: "Pane", surface: other, requestId: plugin, props: { placement, bodyColumns: 90, scroll: { offset: 0, bodyRows: 30 } } }, () => undefined); }, unfocus() { field = false; }, hasField: () => Boolean(input()),
     // Claude Code's own handling of Tab and Enter, for a key the panel does not take, and for keys that arrive at
     // once, which it never shows the panel.
     async tab(shift, together = false) { if (together || await hooks["ui.key"]($, { component: "Pane", requestId: plugin, key: "tab", ...(shift && { shift }) }, () => "claude") === "claude") await move(shift ? -1 : 1); await sleep(5); },
@@ -287,7 +294,11 @@ test("where the panel's field has not got the keys, the prompt still takes and s
   assert.equal(f.focused(), before + 1, "and the panel gets the keys back");
   await f.type("ta", { enter: true }); assert.match(f.shown(), /Search +Beta▏/);
   await f.type("/clear", { enter: true });
-  assert.deepEqual([f.prompt(), f.sent], ["", []]);
+  assert.deepEqual([f.prompt(), f.sent, f.logs.splice(0)], ["", [], ["/clear was not run, because the hepos panel is open."]]);
+  // One that was typed before the panel opened and waited for Claude to finish still runs.
+  await sleep(600);
+  await f.waited("compact");
+  assert.deepEqual([f.sent.splice(0), f.logs], [["/compact"], []]);
   // What does not come from this keyboard is not the panel's.
   await f.type("from a phone", { enter: true, origin: { kind: "bridge" } });
   assert.deepEqual(f.sent, ["from a phone"]);
@@ -303,6 +314,50 @@ test("a draft of the person's own waits while the panel is open, and comes back"
   await f.escape();
   await sleep(10);
   assert.deepEqual([f.isOpen(), f.prompt(), f.sent], [false, "my own draft", []]);
+});
+
+test("a draft is never lost: not by a reload, a dialog, an older prompt or what is typed meanwhile", async t => {
+  const f = await fixture(t);
+  f.draft("my own draft");
+  await f.ready();
+  assert.equal(f.prompt(), "");
+  // An older prompt from the history does not take its place, and another text joins it.
+  await f.recall("an old prompt"); assert.equal(f.prompt(), "");
+  await f.recall("dictated", "engine"); assert.equal(f.prompt(), "");
+  await f.reload(); await sleep(20);
+  assert.equal(f.prompt(), "my own draft\ndictated", "after a reload");
+  await f.ready(); await sleep(20); assert.equal(f.prompt(), "");
+  f.behave.dialog = true;
+  await f.close(); await sleep(20);
+  assert.equal(f.prompt(), "", "Claude Code asks something and takes no text");
+  f.draft("typed meanwhile"); f.behave.dialog = false;
+  await sleep(700);
+  assert.equal(f.prompt(), "typed meanwhile\nmy own draft\ndictated");
+  await f.reload(); await sleep(20);
+  assert.equal(f.prompt(), "typed meanwhile\nmy own draft\ndictated", "and only once");
+  assert.deepEqual(f.sent, []);
+});
+
+test("with a phone or an app on the same session, text goes where it was typed and the terminal still sends nothing by itself", async t => {
+  const f = await fixture(t);
+  await f.ready();
+  await f.drawnOn("desktop");
+  f.unfocus();
+  // Nobody can tell which of the two prompts this is.
+  await f.type("on the phone"); assert.equal(f.prompt(), "on the phone");
+  await f.type(" or here", { enter: true });
+  assert.deepEqual([f.sent, f.prompt(), f.isOpen()], [[], "on the phone or here", false], "refused, not lost, and free to send");
+  await f.type("", { enter: true }); assert.deepEqual(f.sent, ["on the phone or here"]);
+});
+
+test("a panel that Claude Code does not show gives the prompt back", async t => {
+  const f = await fixture(t);
+  await f.ready();
+  f.unfocus(); f.behave.hidden = true;
+  await f.type("for Claude");
+  assert.deepEqual([f.prompt(), f.isOpen()], ["for Claude", false]);
+  f.behave.hidden = false;
+  await f.type(" now", { enter: true }); assert.deepEqual(f.sent, ["for Claude now"]);
 });
 
 test("what is sent while the panel is still opening waits too, and never longer than two seconds", async t => {

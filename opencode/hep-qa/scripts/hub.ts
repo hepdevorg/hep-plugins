@@ -403,8 +403,8 @@ function gatewayRow(state: State, stuck: boolean): Item {
   const value = lost && !stuck ? "Not checked" : !g.model ? harness === "claude-code" ? "Model not known" : "No model chosen" : g.ours ? `${g.model} · hepos` : `${g.model} · ${g.provider}, not hepos`;
   const saved = g.count ? `${plural(g.count, "hepos model")} saved earlier.` : stuck ? "" : "No hepos models yet.";
   const changed = config?.reason === "configuration_changed" ? "The hepos settings changed since hep installed them." : "";
-  // OpenCode cannot ask hep for a key. It reads one from a file, which hep only writes when told to.
-  const byKey = `--auth key${harness === "opencode" ? " --opencode-key-file" : ""}`, renew = `${terminal.install(target)} ${byKey}${harness === "opencode" ? " --force" : ""}`;
+  // With one stored already, hep takes another only from a pipe. OpenCode cannot ask hep for a key. It reads one from a file, which hep only writes when told to.
+  const byKey = `--auth key${harness === "opencode" ? " --opencode-key-file" : ""}`;
   const repair = ["To put hep's own settings back, run in a terminal:", `${terminal.install(target)} --force`, `With a workspace key, add ${byKey}.`];
   const facts = ["Requests to hepos models go through your workspace's Gateway. Other models do not.", ...(changed && g.blocked !== "changed" ? repair : []),
     ...(g.blocked ? [...unrefreshed(g.blocked, target).lines, ...(g.blocked === "changed" ? repair : [])] : [])];
@@ -439,9 +439,9 @@ function gatewayRow(state: State, stuck: boolean): Item {
     return { ...base, ...signIn, value, detail: `${saved} Could not refresh: the sign-in expired.` };
   case "refused":
     if (report?.checks.get("gateway.catalog")?.reason === "key_file_changed") return { ...base, health: "needs", value, tone: "warn",
-      facts: [...facts, `To give ${app} that key, run in a terminal:`, renew], detail: `${app} does not have the workspace key that hep stores now. It has an older one, or none.` };
+      facts: [...facts, `To give ${app} that key, run in a terminal:`, `${terminal.install(target)} ${byKey} --force`], detail: `${app} does not have the workspace key that hep stores now. It has an older one, or none.` };
     return { ...base, health: "needs", value, tone: g.ours ? "bad" : "warn", ...again,
-    facts: [...facts, "To store another key, run in a terminal:", renew], detail: `${saved} Could not refresh: its workspace key does not work.` };
+    facts: [...facts, "To store another key, save it in a file, run this in a terminal and delete the file:", `${terminal.install(target)} ${byKey} --key-stdin < key.txt`], detail: `${saved} Could not refresh: its workspace key does not work.` };
   case "stale": case "unreachable": return { ...base, health: "needs", value, tone: "warn", ...again, facts,
     detail: `${saved} Could not refresh: ${g.state === "stale" ? "it is out of date" : "hepos did not answer"}.` };
   case "failed": return { ...base, health: "needs", value, tone: g.ours ? "bad" : "warn", ...again, facts, detail: `${saved} Could not refresh: ${g.why}.` };

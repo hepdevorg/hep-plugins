@@ -1555,7 +1555,7 @@ test("a Gateway with a workspace key is healthy and never offers a sign-in", () 
   const refused = row({ state: "refused" });
   assert.deepEqual([refused.action, refused.group], ["Refresh", "needs"]);
   assert.match(refused.detail, /its workspace key does not work/);
-  assert.match(refused.facts.join(), /run in a terminal:,hep install --harness omp --env qa --omp-profile fallback --auth key/);
+  assert.match(refused.facts.join(), /run this in a terminal and delete the file:,hep install --harness omp --env qa --omp-profile fallback --auth key --key-stdin < key\.txt$/);
 });
 
 test("a question on a very short screen keeps its title, both answers and a way out", async t => {

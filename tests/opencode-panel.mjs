@@ -380,7 +380,7 @@ test("hep tries a workspace key whatever older answers say, and a refused one is
     await f.to("Gateway");
     assert.match(f.shown().replace(/\s+/g, " "), /its workspace key does not work/);
     await f.key("right");
-    assert.match((await f.until(/For support/)).replace(/\s+/g, " "), /To store another key, run in a terminal: hep install --harness opencode --env qa --auth key --opencode-key-file \\ --force/);
+    assert.match((await f.until(/For support/)).replace(/\s+/g, " "), /To store another key, save it in a file, run this in a terminal and delete the file: hep install --harness opencode --env qa --auth key --opencode-key-file \\ --key-stdin < key\.txt/);
     await f.key("escape");
     assert.equal(f.log().filter(line => line.includes("--probe")).length, 1);
     await f.key("escape");
