@@ -81,7 +81,6 @@ export const hepCommands = {
 export const terminal = {
   install: (target: Scope) => `hep install ${flags(target)}`,
   uninstall: (target: Scope) => `hep uninstall ${flags(target)}`,
-  refresh: (target: Scope) => `hep gateway refresh ${flags(target)}`,
   // The approved skills and agents, for each kind that this harness takes. hep asks there which ones and for which tools.
   registry: ({ harness, environment }: Scope) => ["skills", ...(harness === "pi" ? [] : ["subagent"])].map(kind => `hep ${kind} --env ${environment}`),
   askBrainReads: (env: string) => `hep brain reads ask --harness claude-code --env ${env}`,

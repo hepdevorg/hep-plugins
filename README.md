@@ -73,9 +73,10 @@ with auto-update and installs `hep@hepos` (through `claude plugin`), then offers
 run it in.
 
 The plugin never writes Claude Code settings: `hep` does every write, when you run it, and when it
-refreshes the models: every 6 h at a session start, and each time you open `/hep` or press `r` there. It refreshes them only while Claude Code uses hep's sign-in, has just
-this environment set up and nobody changed these settings by hand. `/model` shows new ones without a
-restart. Third-party marketplaces don't update on their own; turn on auto-update for `hepos` in
+refreshes the models: every 6 h at a session start, and each time you open `/hep` or press `r` there. With a
+workspace key, or a setup for one project, it does that only when you press `r`. It does not while hep is
+signed out, both environments are set up in Claude Code or somebody changed these settings by hand. The panel
+then says so. `/model` shows new ones without a restart. Third-party marketplaces don't update on their own; turn on auto-update for `hepos` in
 `/plugin`, or, when the plugin tells you a release is out, run this in a terminal and then
 `/reload-plugins` in Claude Code:
 

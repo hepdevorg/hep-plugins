@@ -67,7 +67,8 @@ export interface Actions<C> {
   laterMcp?(ctx: C, signal: AbortSignal): Promise<Mcp | undefined>;
   // False when nothing here can list them again. Words where that failed and the harness's rows do not show it by
   // themselves: only for a person who asked.
-  refreshModels?(ctx: C, signal: AbortSignal): Promise<void | false | string>;
+  // asked is false for what the panel does by itself when it opens.
+  refreshModels?(ctx: C, signal: AbortSignal, asked: boolean): Promise<void | false | string>;
   // instructions is what the provider tells the person, with the code to confirm if there is one.
   signInGateway?(ctx: C, signal: AbortSignal, opened: (url: string, instructions?: string) => void): Promise<void>;
   // facts says in a few words what a model costs and takes.
@@ -445,6 +446,8 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         });
         if (!done) return update({ notice: "Sign-in canceled" });
         update({ notice: done.code === 0 ? "hep is signed in" : "hep could not sign in" });
+        // That was all that kept the models from a refresh.
+        if (done.code === 0 && state.live.gateway.blocked) void refreshModels(true).catch(none);
         void readHep();
       };
 
@@ -529,7 +532,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
       let lists = target.harness !== "opencode";
       const refreshModels = async (quietly = false, opening = false) => {
         if (!actions.refreshModels) return;
-        const ask = async (step: AbortSignal) => await actions.refreshModels!(ctx, step) ?? "";
+        const ask = async (step: AbortSignal) => await actions.refreshModels!(ctx, step, !opening) ?? "";
         const done = quietly ? await ask(signal) : await control.run("Gateway", (step, say) => { say("Refreshing the hepos model list…"); return ask(step); });
         if (done !== undefined) lists = done !== false;
         // What an earlier list brought is no news any more.
@@ -632,7 +635,8 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         const options = [
           ...(item.action && item.id !== "spend" ? [{ id: "act", label: item.action }] : []),
           ...(item.also ? [{ id: "also", label: item.also }] : []),
-          ...(item.id === "gateway" && state.can.gatewayRefresh && lists && actions.refreshModels && item.action !== "Refresh" && state.live.gateway.state !== "missing" ? [{ id: "refresh", label: "Refresh the model list" }] : []),
+          ...(item.id === "gateway" && state.can.gatewayRefresh && lists && !state.live.gateway.blocked && actions.refreshModels && item.action !== "Refresh" && state.live.gateway.state !== "missing" ? [{ id: "refresh", label: "Refresh the model list" }] : []),
+          ...(item.id === "gateway" && state.live.gateway.blocked === "signed_out" && item.action !== "Sign in" ? [{ id: "signin", label: "Sign in" }] : []),
           ...(item.id === "gateway" && target.harness === "pi" && item.action !== "Reload Pi" ? [{ id: "reload", label: "Reload Pi" }] : []),
           ...(item.id === "workspace" && item.action !== "Check" && state.report?.checks.has("cli.session") ? [{ id: "check", label: "Check again" }] : []),
           ...(own ? [{ id: "own", label: own.label }] : []),
@@ -642,6 +646,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         if (choice === "act") await act(item.id);
         else if (choice === "also") await act(item.id, item.also);
         else if (choice === "refresh") await refreshModels();
+        else if (choice === "signin") await signInHep();
         else if (choice === "reload") await reloadPi();
         else if (choice === "check") await checkWorkspace();
         else if (choice === "own") { await own!.run(control, cwd); void readHep(); }
@@ -674,6 +679,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         case "hepm Test": return actions.reconnectMcp && state.can.mcp ? reconnectMcp() : stage(item.command!);
         case "gateway See spending": return act("spend");
         case "gateway Sign in": if (target.harness === "opencode" && item.command) return openList("Sign in to the Gateway?", "Type hep and choose hepos Gateway.", item);
+          if (target.harness === "claude-code") return signInHep();
           return item.command ? stage(item.command) : signInGateway();
         case "gateway Reload Pi": return reloadPi();
         case "gateway Try again": return readHep();

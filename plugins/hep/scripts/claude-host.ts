@@ -182,13 +182,15 @@ async function heposSettings($: EngineInterface, environment: string): Promise<{
 }
 // Runs the session start's refresh of the models: false where it cannot start here, or what in the setup does not allow it. Otherwise it tells what changed.
 // hep writes the settings, and /model follows them without a restart. Neither closing the panel nor a reload ends it.
-async function refreshModels($: EngineInterface, environment: string): Promise<{ added: number; gone: number } | "failed" | Blocked | false> {
+async function refreshModels($: EngineInterface, environment: string, asked: boolean): Promise<{ added: number; gone: number } | "failed" | Blocked | undefined | false> {
   const known = async () => (await heposSettings($, environment)).models;
   const [{ CLAUDE_PLUGIN_DATA, CLAUDE_PLUGIN_ROOT: root }, before, own, home] = await Promise.all([$.process.hookEnv(), known(), $.env.get("CLAUDE_CONFIG_DIR"), $.env.get("HOME")]);
   // With CLAUDECODE, as in a hook, hep knows that this environment can hold older settings.
-  const argv = ["env", "CLAUDECODE=1", `CLAUDE_PLUGIN_DATA=${CLAUDE_PLUGIN_DATA}`, "sh", `${root}/scripts/session-start`, "claude-code", "models"];
+  const argv = ["env", "CLAUDECODE=1", `CLAUDE_PLUGIN_DATA=${CLAUDE_PLUGIN_DATA}`, "sh", `${root}/scripts/session-start`, "claude-code", "models", ...(asked ? ["asked"] : [])];
   const code = await $.process.run(await apart($, ["--leave"], argv)).then(({ exitCode }) => exitCode, () => undefined);
-  if (code !== 0) return code === 4 ? "failed" : blocks[(code ?? 0) - 10] ?? false;
+  // Only for a person who asks: the key or the project is their choice, and hep then writes nothing by itself.
+  if (code === 10) return;
+  if (code !== 0) return code === 4 ? "failed" : blocks[(code ?? 0) - 11] ?? false;
   // Claude Code reads a changed file about a second later. Until then /model shows the old ones too.
   const now: string[] = await $.fs.read(`${own || `${home}/.claude`}/settings.json`).then(text => heposModels(JSON.parse(text))).catch(() => before);
   for (let i = 0; i < 20 && String(await known()) !== String(now); i++) await after($, 250);
@@ -240,10 +242,10 @@ export function claudeActions<C extends { placed: boolean }>($: EngineInterface,
       const [state, model, other, baseUrl, set] = await Promise.all([mcp($, target.plugin), $.session.model(), cloud($), $.env.get("ANTHROPIC_BASE_URL"), heposSettings($, target.environment)]);
       return { mcp: state.state === "signed_out" ? { ...state, own } : state.state === "unknown" && placed && !waited ? { state: "connecting" } : state, gateway: { ...readGateway({ model, cloud: other, baseUrl, ...set }, target.environment, gateways), news, blocked } };
     },
-    async refreshModels() {
-      const changed = await refreshModels($, target.environment);
+    async refreshModels(_, __, asked) {
+      const changed = await refreshModels($, target.environment, asked);
       news = blocked = undefined;
-      if (!changed) return false;
+      if (!changed) return changed;
       if (changed === "failed") return "Could not refresh the hepos models";
       if (typeof changed === "string") return unrefreshed(blocked = changed, target).brief;
       const { added, gone } = changed, are = (n: number) => n === 1 ? "is" : "are";

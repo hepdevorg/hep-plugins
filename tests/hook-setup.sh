@@ -114,9 +114,9 @@ check 'Model refresh: again once 6 h passed' wait_for_calls 3 'gateway refresh'
 
 # --- The panel's Model refresh -----------------------------------------------------
 
-models_now() { # models_now: as Claude Code's panel runs it; sets status
+models_now() { # models_now [asked]: as Claude Code's panel runs it; sets status
   env -i PATH="$case_dir/bin:$case_path" HOME="$case_dir/home" FAKE_HEP="$case_dir/fake" CLAUDE_PLUGIN_DATA="$case_dir/data" \
-    sh "$case_dir/plugin/scripts/session-start" claude-code models < /dev/null > "$case_dir/out" 2>&1
+    sh "$case_dir/plugin/scripts/session-start" claude-code models "$@" < /dev/null > "$case_dir/out" 2>&1
   status=$?
 }
 panel_case() { # panel_case <name>: set up in prod only, with a hep that takes 0.5 s for the models
@@ -183,23 +183,40 @@ not_refreshed() { # not_refreshed <exit code> <description>: hep may not write t
   models_now
   check "panel: no refresh $2" eq "$status:$(calls 'gateway refresh')" "$1:0"
 }
+panel_case panel-asked
+status_json prod "$(printf '%s' "$claude_code_install" | sed 's/"auth":"login"/"auth":"key"/')" > "$case_dir/fake/status-prod.json"
+models_now asked
+check 'panel: with a key hep refreshes the models when a person asks' eq "$status:$(calls 'gateway refresh')" 0:1
+sed 's/"signed_in":true},"env"/"signed_in":false},"env"/' "$case_dir/fake/status-prod.json" > "$case_dir/key-only" && mv "$case_dir/key-only" "$case_dir/fake/status-prod.json"
+models_now asked
+check 'panel: a key needs no sign-in of hep' eq "$status:$(calls 'gateway refresh')" 0:2
+status_json prod "$(printf '%s' "$claude_code_install" | sed 's/"auth":"login"/"auth":"login","scope":"project"/')" > "$case_dir/fake/status-prod.json"
+models_now asked
+check 'panel: and for a setup of one project' eq "$status:$(calls 'gateway refresh')" 0:3
+run_hook
+sleep 0.3
+check 'panel: a session start never does either by itself' eq "$(calls 'gateway refresh')" 3
+
 panel_case panel-refused
 set_up qa
-not_refreshed 13 'while the other environment is set up too'
+not_refreshed 12 'while the other environment is set up too'
 not_set_up qa
 status_json prod "$(printf '%s' "$claude_code_install" | sed 's/"drift":\[\]/"drift":["settings.json"]/')" > "$case_dir/fake/status-prod.json"
-not_refreshed 12 'over settings changed by hand'
+not_refreshed 11 'over settings changed by hand'
 status_json prod "$(printf '%s' "$claude_code_install" | sed 's/"auth":"login"/"auth":"key"/')" > "$case_dir/fake/status-prod.json"
-not_refreshed 10 'in key mode'
+not_refreshed 10 'in key mode while nobody asks'
 status_json prod "$(printf '%s' "$claude_code_install" | sed 's/"auth":"login"/"auth":"login","scope":"project"/')" > "$case_dir/fake/status-prod.json"
-not_refreshed 11 'of a setup for one project'
+not_refreshed 10 'of a setup for one project while nobody asks'
 sign_in_ended prod "$claude_code_install"
-not_refreshed 14 'after the sign-in ended'
+not_refreshed 13 'after the sign-in ended'
 not_set_up prod
 not_refreshed 3 'without an install'
 set_up qa
 not_refreshed 3 'with only the other environment set up, and not "both"'
 not_set_up qa
+status_json prod "$(printf '%s' "$claude_code_install" | sed 's/"drift":\[\]/"drift":["settings.json"],"scope":"project"/')" > "$case_dir/fake/status-prod.json"
+models_now asked
+check 'panel: settings changed by hand stay, also when a person asks' eq "$status:$(calls 'gateway refresh')" 11:0
 set_up prod
 rm "$case_dir/fake/status-qa.json"
 not_refreshed 3 'while the other environment is unknown'

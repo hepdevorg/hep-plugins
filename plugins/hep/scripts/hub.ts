@@ -369,19 +369,18 @@ function gatewayItem(state: State): Item {
 // How this harness gets models that hep has set up.
 export const loading = (harness: Target["harness"]) => harness === "pi" ? "Pi loads them when it reloads." : harness === "opencode" ? "OpenCode loads them by itself. If it does not, run in a terminal: opencode service restart" : `Restart ${apps[harness]} to load them.`;
 
-// In the order of the session start's exit codes, from 10.
-export const blocks = ["key", "project", "changed", "both", "signed_out"] as const;
+// In the order of the session start's exit codes, from 11.
+export const blocks = ["changed", "both", "signed_out"] as const;
 export type Blocked = (typeof blocks)[number];
 // What a setup that hep must not write to means for the person: in a few words, and with what to do.
 export function unrefreshed(blocked: Blocked, target: Target): { brief: string; lines: string[] } {
-  const app = apps[target.harness], other = target.environment === "prod" ? "qa" : "prod", by = ["To refresh it, run in a terminal:", terminal.refresh(target)];
+  const app = apps[target.harness], other = target.environment === "prod" ? "qa" : "prod";
   const [brief, why, ...step] = {
-    key: ["a key is in use", `${app} uses a workspace key, not hep's sign-in.`, ...by],
-    project: ["one project only", "hepos is set up for one project only.", ...by],
     // The command that puts them back follows.
     changed: ["changed by hand", "somebody changed hep's settings by hand."],
     both: ["PROD and QA set up", `${app} is set up for PROD and QA, and can use only one.`, `To take ${other.toUpperCase()} out, run in a terminal:`, terminal.uninstall({ ...target, environment: other })],
-    signed_out: ["hep is signed out", "hep is signed out.", "To sign in, run in a terminal:", `hep login --env ${target.environment}`],
+    // The panel signs hep in.
+    signed_out: ["hep is signed out", "hep is signed out."],
   }[blocked];
   return { brief: `Models not refreshed: ${brief}`, lines: [`This panel does not refresh the list of models: ${why}`, ...step] };
 }
@@ -434,7 +433,7 @@ function gatewayRow(state: State, stuck: boolean): Item {
   // Never signed in, and working with another provider: an offer, not a repair.
   case "signed_out": return { ...base, ...signIn, ...(g.ours ? {} : { tone: "note" as const, health: "fine" as const }), value, detail: `${saved} You are signed out of the Gateway.` };
   case "expired":
-    if (harness === "claude-code") return { ...base, ...signIn, action: undefined, command: undefined, value, detail: `It uses hep's sign-in, which hepos did not accept. Run hep login --env ${target.environment} in a terminal.` };
+    if (harness === "claude-code") return { ...base, ...signIn, value, detail: "It uses hep's sign-in, which hepos did not accept. Sign in again." };
     return { ...base, ...signIn, value, detail: `${saved} Could not refresh: the sign-in expired.` };
   case "refused": return { ...base, health: "needs", value, tone: g.ours ? "bad" : "warn", ...again,
     facts: [...facts, "To store another key, run in a terminal:", `${terminal.install(target)} --auth key`], detail: `${saved} Could not refresh: its workspace key does not work.` };

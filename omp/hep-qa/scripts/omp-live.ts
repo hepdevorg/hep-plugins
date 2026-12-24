@@ -194,7 +194,7 @@ export function ompActions(host: Host, provider: string, server: string, url: st
         signal, onAuth({ url, instructions }) { opened(url, instructions); if (!signal.aborted) void browse(url); },
         onPrompt: () => Promise.reject(new Error("The panel cannot answer this")),
       });
-      await (ctx.modelRegistry?.refreshProvider?.(provider, "online") ?? actions.refreshModels!(ctx, signal)).catch(() => {});
+      await (ctx.modelRegistry?.refreshProvider?.(provider, "online") ?? actions.refreshModels!(ctx, signal, true)).catch(() => {});
     },
     models: ctx => (ctx.modelRegistry?.getProviderModels?.(provider) ?? []).map(m => ({ id: m.id, name: m.name || m.id })),
     async useModel(ctx, id) {

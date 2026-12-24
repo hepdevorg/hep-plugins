@@ -1,5 +1,5 @@
 #!/bin/sh
-# Usage: session-start [claude-code [models] | codex | copilot | cursor | kiro | antigravity | omp <data directory> | pi <data directory> | opencode <data directory> [own-hepm]]
+# Usage: session-start [claude-code [models [asked]] | codex | copilot | cursor | kiro | antigravity | omp <data directory> | pi <data directory> | opencode <data directory> [own-hepm]]
 #
 # Session start of the hep plugin (README "Session start"), for the harness
 # named by the argument: claude-code (the default), codex, copilot, cursor, kiro
@@ -12,7 +12,7 @@
 # take JSON; the other harnesses get plain lines. Task recall is separate.
 # A subagent's Brain line comes from scripts/subagent. With "models", for Claude Code's panel, only the
 # Model refresh runs, now, and its end is the end of this. Exit code 4: it did not refresh
-# them. 10 to 14: the setup does not allow it (refused). 3: it cannot, and nobody knows more.
+# them. 10: only when a person asks ("asked"). 11 to 13: the setup does not allow it (refused). 3: it cannot, and nobody knows more.
 #
 # omp and Pi show the person every notice, at each start it holds. Claude Code and Codex show the
 # person an ended sign-in and a newer release, Copilot CLI only the first. Everything else only the
@@ -154,6 +154,7 @@ skill() { # skill <name>: how the user starts one of the plugin's skills
 }
 
 now=$(date +%s)
+asked=''    # not empty: a person asked for the Model refresh in the panel
 quiet=''    # all: an unattended run, whose output is not for a person to read. agent: probably one
 context=''  # what the harness gets: the person in omp and Pi, else the agent
 person=''   # what Claude Code, Codex and Copilot CLI show the person
@@ -326,7 +327,7 @@ await() { # await <command...>: until it succeeds, or the budget is spent
 
 # judge_status <env> <`hep status --json`>: what a start needs of it, in one line of words:
 # state signed_in sign_in refresh audience. It keeps no identity: the audience is a hash. refresh is ok where
-# hep may write the models, or what keeps it from that: key, project or changed.
+# hep may write the models by itself. With key or project it may when a person asks, and changed keeps it from that.
 judge_status() {
   state=unknown signed_in=- sign_in=- refresh=- audience=-
   gateway=$(printf '%s' "$2" | json_member gateway)
@@ -358,14 +359,17 @@ judge_status() {
         claude-code | copilot) sign_in=hep ;;
         codex) case $entry in *'"by":"hep"'*) sign_in=hep ;; esac ;;
       esac
-      case $entry in
-        *'"scope":"project"'*) refresh=project ;;
-        *'"supported":false'* | *'"enabled":false'*) ;;
+      refresh=ok
+    fi
+    if [ "$state" = configured ] && [ "$(printf '%s' "$entry" | json_member found)" = true ]; then
+      case $refresh:$entry in
+        *'"supported":false'* | *'"enabled":false'*) refresh=- ;;
         *'"drift":['[!]]*) refresh=changed ;;
-        *) [ "$(printf '%s' "$entry" | json_member found)" != true ] || refresh=ok ;;
+        -:*'"auth":"key"'*) refresh=key ;;
+        ok:*'"scope":"project"'*) refresh=project ;;
       esac
-    elif [ "$state" = configured ]; then
-      refresh=key
+    else
+      refresh=-
     fi
     case $signed_in:$harness:$(printf '%s' "$session" | json_member error) in
       *: | *:null | *:'""') ;;
@@ -570,16 +574,19 @@ open_scope() {
 # refreshable: hep may write the models. Claude Code has one Gateway configuration for both
 # environments. Only live answers may lead to a write, for both of them.
 refreshable() {
-  [ "$state" = configured ] && [ -n "$live" ] && [ "$refresh" = ok ] &&
+  case $refresh:$asked in ok:* | key:1 | project:1) ;; *) return 1 ;; esac
+  [ "$state" = configured ] && [ -n "$live" ] &&
     { [ "$harness" = copilot ] || { [ "$there" = missing ] && [ -n "$there_live" ]; }; }
 }
 
-# refused: what in the setup keeps hep from writing Claude Code's models, as an exit code for the panel.
+# refused: why hep did not write Claude Code's models, as an exit code for the panel.
 refused() {
   # Both: with only the other one there, the way out would take the person's only set-up away.
-  [ "$state:$there" != configured:configured ] || return 13
-  case $refresh in key) return 10 ;; project) return 11 ;; changed) return 12 ;; esac
-  [ "$state:$signed_in" != configured:no ] || return 14
+  [ "$state:$there" != configured:configured ] || return 12
+  [ "$refresh" != changed ] || return 11
+  # A key needs no sign-in.
+  case $state:$signed_in:$refresh in configured:no:key) ;; configured:no:*) return 13 ;; esac
+  case $refresh:$asked in key: | project:) return 10 ;; esac
   return 3
 }
 
@@ -720,7 +727,8 @@ if [ "$harness:${2:-}" = claude-code:models ]; then
   find_hep
   [ -n "$hep" ] || exit 3
   read_setup
-  { refreshable && open_scope; } || { refused; exit; }
+  [ "${3:-}" != asked ] || asked=1
+  { refreshable && { open_scope || { [ "$refresh" = key ] && mkdir -p "$scope"; }; }; } || { refused; exit; }
   # Somebody else's refresh is as good, once it has ended.
   write_models 2>/dev/null || await [ ! -e "$data/models.lock" ] || exit 4
   [ ! -e "$data/models.failed" ] || exit 4

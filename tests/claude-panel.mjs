@@ -52,7 +52,7 @@ case "$1 $2" in
 "workspaces use") if [ -f $d/stuck ]; then trap 'echo TERM >> $d/signals; sleep 1.2; echo '$3' > $d/current; echo stored >> $d/signals; exit 1' TERM; trap 'echo HUP >> $d/signals' HUP; : > $d/trapped; sleep 9 > /dev/null 2>&1 & wait; fi; echo $3 > $d/current;;
 "login "*) say() { printf 'To sign hep in, open\\n  https://id.qa.hep.dev/device\\nand confirm the code ABCD-EFGH.\\n' >&2; }
  [ -f $d/late ] && { trap 'echo TERM >> $d/signals; say; echo stored >> $d/signals; exit 1' TERM; sleep 9 > /dev/null 2>&1 & wait; }
- trap 'echo TERM >> $d/signals; sleep 0.4; echo stored >> $d/signals; exit 1' TERM; printf 'To sign hep in, open\\n  https://id.qa.hep.dev/device\\nand confirm the code ABCD-EFGH.\\n' >&2; sleep 9 > /dev/null 2>&1 & wait;;
+ trap 'echo TERM >> $d/signals; sleep 0.4; echo stored >> $d/signals; exit 1' TERM; printf 'To sign hep in, open\\n  https://id.qa.hep.dev/device\\nand confirm the code ABCD-EFGH.\\n' >&2; [ -f $d/late-in ] && { while [ ! -f $d/approve ]; do sleep 0.05; done; exit 0; }; sleep 9 > /dev/null 2>&1 & wait;;
 "brain scope") echo '{"scopes":[{"path":"/projects/accounts"},{"path":"/projects/repo"}]}';;
 "brain api") echo '{"id":"'$current'"}';;
 "brain init") echo "project: $4" > .brain.yaml;;
@@ -1087,17 +1087,14 @@ test("the note about new models goes when a later refresh brings none, is refuse
   }
 });
 
+const signedOut = f => f.put("status-qa", readFileSync(join(f.dir, "status-qa"), "utf8").replace('"signed_in":true', '"signed_in":false'));
+
 test("where the setup does not allow a refresh, the Gateway's details say why and what to do", async t => {
-  const run = "To refresh it, run in a terminal: hep gateway refresh --harness claude-code --env qa";
   for (const [setup, brief, detail] of [
-    [{ qa: { auth: "key" } }, "a key is in use", `Claude Code uses a workspace key, not hep's sign-in. ${run}`],
-    [{ qa: { scope: "project" } }, "one project only", `hepos is set up for one project only. ${run}`],
     [{ qa: { drift: ["settings.json"] } }, "changed by hand", "somebody changed hep's settings by hand. To put hep's own settings back, run in a terminal: hep install --harness claude-code --env qa --force"],
     [{ prod: {} }, "PROD and QA set up", "Claude Code is set up for PROD and QA, and can use only one. To take PROD out, run in a terminal: hep uninstall --harness claude-code --env prod"],
-    [{ signedOut: true }, "hep is signed out", "hep is signed out. To sign in, run in a terminal: hep login --env qa"],
   ]) {
     const f = await refreshable(t, setup);
-    if (setup.signedOut) f.put("status-qa", installed("qa", {}).replace('"signed_in":true', '"signed_in":false'));
     await f.ready("workspace");
     await f.to("Gateway");
     await sleep(600);
@@ -1108,10 +1105,69 @@ test("where the setup does not allow a refresh, the Gateway's details say why an
     await f.key("right");
     const page = text(await f.until(/does not refresh the list/));
     assert.ok(page.includes(`This panel does not refresh the list of models: ${detail}`), page);
-    assert.match(page, /Refresh the model list/);
+    assert.doesNotMatch(page, /Refresh the model list|Sign in/, "no button that cannot help");
     assert.deepEqual(f.refreshes(), [], brief);
     await f.key("escape"); await f.escape();
   }
+});
+
+test("with a workspace key or in one project, hep refreshes the models when a person asks, and never by itself", async t => {
+  for (const [setup, prepare] of [[{ qa: { auth: "key" } }, () => {}], [{ qa: { auth: "key" } }, signedOut], [{ qa: { scope: "project" } }, () => {}]]) {
+    const f = await refreshable(t, setup), what = JSON.stringify([setup, prepare === signedOut]);
+    prepare(f);
+    f.writes("gpt-5.6", "kimi-k3");
+    await f.ready("workspace");
+    await f.to("Gateway");
+    await sleep(600);
+    assert.deepEqual(f.refreshes(), [], what);
+    await f.key("r");
+    await f.until(/1 new hepos model is in \/model/);
+    await f.rested();
+    assert.equal(f.refreshes().length, 1, what);
+    await f.key("right");
+    await f.until(/Refresh the model list/);
+    assert.doesNotMatch(f.shown(), /does not refresh/);
+    for (let i = 0; i < 5 && !/› +(?:\[ )?Refresh the model list/.test(f.shown()); i++) await f.key("down");
+    await f.key("return");
+    for (let i = 0; i < 500 && f.refreshes().length < 2; i++) await sleep(10);
+    assert.equal(f.refreshes().length, 2, what);
+    await f.until(/At a glance/); await f.escape();
+  }
+});
+
+test("where hep is signed out, the Gateway's button signs it in, and the models follow", async t => {
+  const f = await refreshable(t);
+  signedOut(f);
+  f.put("late-in", ""); f.writes("gpt-5.6", "kimi-k3");
+  await f.ready("workspace");
+  await f.to("Gateway");
+  await f.key("r");
+  await f.until(/Models not refreshed: hep is signed out/);
+  await f.rested();
+  await f.key("right");
+  const page = text(await f.until(/does not refresh the list/));
+  assert.match(page, /does not refresh the list of models: hep is signed out\. /);
+  assert.doesNotMatch(page, /Refresh the model list|hep login/);
+  for (let i = 0; i < 5 && !/› +(?:\[ )?Sign in/.test(f.shown()); i++) await f.key("down");
+  await f.key("return");
+  await f.until(/Sign hep in to hepos\?/);
+  assert.deepEqual(f.refreshes(), []);
+  await f.key("up", "return");
+  await f.until(/Finish the sign-in|Confirm the code/);
+  f.put("status-qa", installed("qa", {})); f.put("approve", "");
+  await f.until(/1 new hepos model is in \/model/);
+  assert.equal(f.refreshes().length, 1);
+  await f.escape();
+  // hepos refused that sign-in: the row itself offers it.
+  const g = await refreshable(t);
+  g.put("overview", JSON.stringify(overview("qa", { spending: { state: "signed_out" } })));
+  g.put("probe", '{"id":"cli.session","state":"ok","reason":"credential_present","source":"credential_store"},{"id":"gateway.session","state":"ok","reason":"uses_cli_session","source":"credential_store"},{"id":"gateway.catalog","state":"failed","reason":"credential_refused","source":"gateway"}');
+  await g.run("workspace");
+  await g.to("Gateway");
+  assert.match(text(await g.until(/Gateway[^\n]*⏎ Sign in/)), /It uses hep's sign-in, which hepos did not accept\. Sign in again\./);
+  await g.key("m");
+  await g.until(/Sign hep in to hepos\?/);
+  await g.key("escape"); await g.escape();
 });
 
 test("a refresh that cannot start is not offered again", async t => {
