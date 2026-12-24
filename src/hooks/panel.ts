@@ -5,7 +5,7 @@ import type { EngineInterface, EventOf, On, RenderSurface } from "claude-code";
 import { after, brainProject, claudeActions, claudeCheckout, claudeExtra, copy, startHep, unfinished, type Session } from "../scripts/claude-host.ts";
 import { deferred, hepTools } from "../scripts/hep-tools.ts";
 import { brandName, inks, type Role, type Span } from "../scripts/ink.ts";
-import { layout, matching, wording, type Address, type Layout, type Model, type Page, type Row } from "../scripts/panel-layout.ts";
+import { layout, matching, picksModel, wording, type Address, type Layout, type Model, type Page, type Row } from "../scripts/panel-layout.ts";
 import { graphemes, sections } from "../scripts/panel-state.ts";
 import { createPanel, type PanelContext } from "../scripts/panel-steps.ts";
 
@@ -168,6 +168,7 @@ function key(now: Shown, name: string, shift = false): boolean {
   else if (name === "return") model.act(model.focus);
   else if (name === "right" || name === "d") model.more(model.focus);
   else if (name === "r") model.refresh();
+  else if (name === "m" && picksModel(hub)) model.act("gateway");
   else return false;
   model.render();
   return true;

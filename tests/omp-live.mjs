@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, symlinkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -122,6 +122,9 @@ test("without a working xdg-open the next program opens the address, once", { sk
   assert.deepEqual(await go({ WSL_INTEROP: "/run/WSL/1_interop" }, { "xdg-open": no, "rundll32.exe": yes }), [true, [`xdg-open ${address}`, `rundll32.exe url.dll,FileProtocolHandler ${address}`]]);
   assert.deepEqual(await go(wsl, { "xdg-open": yes, wslview: yes, "rundll32.exe": yes }), [true, [`xdg-open ${address}`]], "one tab");
   assert.deepEqual(await go(wsl, { "xdg-open": "PATH=/usr/bin:/bin; sleep 3", wslview: yes }), [true, [`xdg-open ${address}`]], "one that did not refuse in two seconds is open");
+  // A program that the system cannot even start: Node.js throws at once here, and Bun for every such failure.
+  rmSync(join(bin, "xdg-open")); symlinkSync("xdg-open", join(bin, "xdg-open")); rmSync(opened, { force: true });
+  assert.deepEqual([await actions.openPage(address), pages()], [true, [`wslview ${address}`]]);
   assert.deepEqual(await go({ ...wsl, SSH_CONNECTION: "10.0.0.1 1 10.0.0.2 22" }, { wslview: yes }), [false, []]);
   delete process.env.SSH_CONNECTION;
   assert.deepEqual(await go({ DISPLAY: ":0" }, { gio: yes, wslview: yes }), [true, [`gio open ${address}`]]);
@@ -183,8 +186,8 @@ for (const [why, options] of [
 
 test("failures become one plain sentence without the server's words", async t => {
   for (const [error, why] of [
-    ["HTTP 503: private body", "hepm is not answering"], ["HTTP 403: private", "This account has no access"],
-    ["Request timed out private", "hepm took too long to answer"], ["fetch failed private", "Could not reach hepm"],
+    ["HTTP 503: private body", "MCP is not answering"], ["HTTP 403: private", "This account has no access"],
+    ["Request timed out private", "MCP took too long to answer"], ["fetch failed private", "Could not reach MCP"],
   ]) {
     const { actions, ctx } = omp(t, { error });
     assert.deepEqual((await actions.live(ctx)).mcp, { state: "failed", why });

@@ -70,8 +70,8 @@ export interface Mcp {
 export function mcpFailure(error: string | undefined): Mcp {
   const status = /\b(?:HTTP|status) (\d{3})\b/.exec(error ?? "")?.[1];
   if (status === "401" || /log in again|needs a sign-in/.test(error ?? "")) return { state: "signed_out" };
-  return { state: "failed", why: error === undefined ? "Not connected" : status === "403" ? "This account has no access" : status?.startsWith("5") || status === "429" ? "hepm is not answering" :
-    /time(?:d )?out/i.test(error) ? "hepm took too long to answer" : "Could not reach hepm" };
+  return { state: "failed", why: error === undefined ? "Not connected" : status === "403" ? "This account has no access" : status?.startsWith("5") || status === "429" ? "MCP is not answering" :
+    /time(?:d )?out/i.test(error) ? "MCP took too long to answer" : "Could not reach MCP" };
 }
 export interface Gateway {
   id?: string;
@@ -262,8 +262,8 @@ function hepmItem({ target, live: { mcp, lost }, can, now }: State): Item {
   const manages = harness === "claude-code" || harness === "opencode";
   // Without its /mcp, Pi would send the command to the model as a prompt.
   const gone = pi && !can.mcp ? { action: undefined, command: undefined } : {};
-  const base = { id: "hepm", label: "hepm", group: "connections" as const, command: harness === "omp" ? `/mcp test ${server}` : servers };
-  const facts = [`${server} gives your agent hepos tools: Brain, Todo, Approvals, Registry and Chat.`, "hepm has its own sign-in. Its workspace is not checked here."];
+  const base = { id: "hepm", label: "MCP", group: "connections" as const, command: harness === "omp" ? `/mcp test ${server}` : servers };
+  const facts = [`${server} gives your agent hepos tools: Brain, Todo, Approvals, Registry and Chat.`, "MCP has its own sign-in. Its workspace is not checked here."];
   if (lost) return { ...base, command: undefined, health: "unchecked", value: "Not known", tone: "off", detail: lostServer(target), facts };
   const last = mcp.at ?? mcp.since, old = last !== undefined && now - last >= hour;
   switch (mcp.state) {
@@ -279,7 +279,7 @@ function hepmItem({ target, live: { mcp, lost }, can, now }: State): Item {
     detail: mcp.why ?? `${server} points to a different address in your settings, so sign-in is blocked.`, ...gone };
   default:
     if (mcp.told) return { ...base, health: "unchecked", value: `${plural(mcp.tools ?? 0, "tool")}, see Pi's chat`, tone: "off", facts, action: "Reconnect", ...gone,
-      detail: "Pi reports the result in its chat. This row changes when hepm has answered." };
+      detail: "Pi reports the result in its chat. This row changes when MCP has answered." };
     return { ...base, health: "unchecked", value: mcp.why ?? "Not tested", tone: "off", facts, action: "Test", ...gone,
     detail: pi && !can.mcp ? "The panel cannot test it: this session does not have Pi's own /mcp." : `${app} does not tell the panel more. ${pi ? "Connecting again tests it." : "Its own command tests the connection."}` };
   }
@@ -456,14 +456,14 @@ function gatewayRow(state: State, stuck: boolean): Item {
 function workspaceItem({ target, report, overview, workspaces, checkedAt, switching, now }: State): Item {
   const base = { id: "workspace", label: "Workspace", group: "connections" as const };
   const env = target.environment.toUpperCase();
-  const facts = [target.harness === "claude-code" ? `hep's sign-in serves every ${env} terminal, and Claude Code's Gateway unless that uses a workspace key. hepm has its own.`
-    : `hep's sign-in serves every ${env} terminal. ${apps[target.harness]}'s Gateway and hepm sign-ins are separate.`];
+  const facts = [target.harness === "claude-code" ? `hep's sign-in serves every ${env} terminal, and Claude Code's Gateway unless that uses a workspace key. MCP has its own.`
+    : `hep's sign-in serves every ${env} terminal. ${apps[target.harness]}'s Gateway and MCP sign-ins are separate.`];
   if (switching) return { ...base, health: "checking", value: "Finishing the switch…", tone: "busy", detail: "hep has not finished. The workspace is read again when it has.", facts };
   if (!report) return { ...base, health: "checking", value: "Checking…", tone: "busy", detail: "Reading hep's own state.", facts };
   const cli = report.checks.get("cli.session"), grant = report.checks.get("cli.workspace");
   const current = workspaces?.find(w => w.current) ?? overview?.workspace;
   if (report.status === "missing") return { ...base, health: "needs", value: "hep is not installed", tone: "warn", action: "Open the install page", facts,
-    detail: "Approvals, spending and Brain need the hep command. hepm works without it." };
+    detail: "Approvals, spending and Brain need the hep command. MCP works without it." };
   if (cli?.reason === "signed_out") return { ...base, health: "needs", value: "Signed out", tone: "warn", action: "Sign in", facts, detail: "Approvals, spending and Brain need hep's sign-in." };
   if (current) {
     const at = overview?.workspace?.id === current.id ? overview.at : checkedAt ?? now;

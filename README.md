@@ -104,11 +104,12 @@ which asks once for everything it sets up. The reads allowed in all your project
 narrower terminal: your spending first, then what needs you, then Brain and the connections. It makes no
 model request, and nothing it shows is sent to the model. Add `doctor`, `setup`, `workspace`, `registry` or
 `brain` to open it on that row. In a terminal, arrow keys and Tab move, Enter does what the row offers, →
-shows its details, `r` reads everything again, and Esc goes back or stops the step under way. In the Desktop
+shows its details, `r` reads everything again, `m` does what Enter does on the Gateway row, such as choosing a
+model, and Esc goes back or stops the step under way. In the Desktop
 and VS Code apps you click, and there are buttons for details, refresh and back. What omp's section says about
 spending, Brain setup, approvals and workspaces holds here too. In Claude Code:
 
-- **hepm:** *Sign in* asks, opens your browser and brings the tools into the running session. Newer versions
+- **MCP (hepm):** *Sign in* asks, opens your browser and brings the tools into the running session. Newer versions
   of Claude Code then ask whether that sign-in was you; choose Yes. If you press Esc and finish in the
   browser later, that question still comes and the row then changes by itself. After a No, only Claude
   Code's own `/mcp` can sign in for the rest of that session. A plugin cannot list MCP servers or reconnect
@@ -165,7 +166,8 @@ The panel shows your spending first, then what needs you, then Brain and the con
 works before you choose a model and makes no model request. Add `doctor`, `setup`, `workspace`,
 `registry` or `brain` to open it on that row. With a draft open, use Ctrl+Alt+H (QA: Ctrl+Alt+J) in a
 terminal that delivers the chord. Arrow keys move, Enter does what the row offers, → shows its details,
-`r` reads everything again and Esc goes back or stops the step under way. Opening it and `r` only read:
+`r` reads everything again, `m` does what Enter does on the Gateway row, such as choosing a model, and Esc goes
+back or stops the step under way. Opening it and `r` only read:
 they never reconnect an MCP server, and the other rows stay usable meanwhile.
 
 The headline says "Nothing needs you" only when nothing known is wrong and everything that matters has an answer. Otherwise
@@ -189,7 +191,7 @@ not answered after 12 seconds counts as not checked.
   over SSH. During a sign-in, `c` copies again and `a` shows the address alone on the screen, so that you can
   select it in one piece. `a` is there too when a page could be neither opened nor copied, and when
   you press Enter again after "sent". Opening or refreshing the panel never touches the clipboard.
-- **hepm:** signing in uses omp's own OAuth and brings the tools into the running session. The panel does
+- **MCP (hepm):** signing in uses omp's own OAuth and brings the tools into the running session. The panel does
   this only for the server name and address the plugin ships. *Reconnect* and *Try again* restart the
   connection for every omp session that shares it. omp may ask your model once for a one-line
   hint when more than a dozen tools arrive, as it does after `/mcp reauth`.
@@ -251,7 +253,7 @@ model request. It asks Pi to list your hepos models, which shows whether the Gat
 With a workspace key, hep tries the key instead. Whatever nobody could check, the panel names instead of saying
 that nothing needs you. From there you can:
 
-- **hepm:** sign in or connect again. After your yes the panel runs Pi's own `/mcp login hepm` or
+- **MCP (hepm):** sign in or connect again. After your yes the panel runs Pi's own `/mcp login hepm` or
   `/mcp reconnect hepm`, and only while Pi is idle. Pi does not tell extensions when a connection drops
   later, so the row says when hepm last answered, and an hour later it counts as not checked. If you
   reconnect while hepm has tools, Pi reports the result in its chat.
@@ -295,7 +297,7 @@ It lists the plugin by commit in `/plugins`, not by version.
 In OpenCode's terminal app, `/hep` (`/hep-qa` on QA, also in the command palette) opens the same panel as in
 [omp](#omp), without the Lesson row. It needs OpenCode 2.3 or later and makes no model request when it opens.
 
-- **hepm and the Gateway:** sign in to each through OpenCode's own sign-in. The Gateway row also sets hepos models up,
+- **MCP (hepm) and the Gateway:** sign in to each through OpenCode's own sign-in. The Gateway row also sets hepos models up,
   and OpenCode loads them without a restart. To choose a model or manage hepm, the panel opens OpenCode's `/models`
   or `/mcps`. Over SSH it leaves the sign-ins to `/mcps` and `/connect`, which take the address your browser ends on.
   The Gateway row follows the newest answer from hepos. If your last message was refused, it says why and what to do.

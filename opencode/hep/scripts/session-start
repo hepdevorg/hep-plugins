@@ -576,7 +576,8 @@ refreshable() {
 
 # refused: what in the setup keeps hep from writing Claude Code's models, as an exit code for the panel.
 refused() {
-  [ -z "$live" ] || [ "$there" != configured ] || return 13
+  # Both: with only the other one there, the way out would take the person's only set-up away.
+  [ "$state:$there" != configured:configured ] || return 13
   case $refresh in key) return 10 ;; project) return 11 ;; changed) return 12 ;; esac
   [ "$state:$signed_in" != configured:no ] || return 14
   return 3

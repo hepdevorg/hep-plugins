@@ -197,6 +197,9 @@ sign_in_ended prod "$claude_code_install"
 not_refreshed 14 'after the sign-in ended'
 not_set_up prod
 not_refreshed 3 'without an install'
+set_up qa
+not_refreshed 3 'with only the other environment set up, and not "both"'
+not_set_up qa
 set_up prod
 rm "$case_dir/fake/status-qa.json"
 not_refreshed 3 'while the other environment is unknown'

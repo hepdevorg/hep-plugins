@@ -155,8 +155,8 @@ test("a refused hepm sign-in from the session start asks once, starting on Cance
   const f = pi(t, { connection: needsSignIn });
   await sleep(5);
   let done = f.open();
-  await f.until(/1 thing needs you[^]*› ▲ hepm +Signed out +⏎ Sign in/);
-  f.press("enter"); await f.until(/Sign in to hepm\?[^]*› +Cancel/);
+  await f.until(/1 thing needs you[^]*› ▲ MCP +Signed out +⏎ Sign in/);
+  f.press("enter"); await f.until(/Sign in to MCP\?[^]*› +Cancel/);
   f.press("enter"); await f.until(/needs you/);
   assert.deepEqual(f.sent, []);
   // After Esc nothing starts either: not Pi's sign-in, which opens the browser itself, and no page of ours.
@@ -171,7 +171,7 @@ test("a refused hepm sign-in from the session start asks once, starting on Cance
   // Pi has tools from hepm only once it connected.
   f.state.tools = 14;
   done = f.open();
-  await f.until(/Nothing needs you[^]*● hepm +14 tools ready/);
+  await f.until(/Nothing needs you[^]*● MCP +14 tools ready/);
   f.press("esc"); await done;
 });
 
@@ -179,28 +179,28 @@ test("a hepm that failed connects again inside the panel, which says how it went
   const f = pi(t, { connection: "MCP HTTP request failed with status 503: secret-canary" });
   await sleep(5);
   const done = f.open();
-  await f.until(/› ▲ hepm +hepm is not answering +⏎ Try again/);
+  await f.until(/› ▲ MCP +MCP is not answering +⏎ Try again/);
   assert.doesNotMatch(f.shown(), /canary/);
-  const again = async () => { f.press("enter"); await f.until(/Connect to hepm again\?[^]*› +Cancel/); f.press("up", "enter"); };
+  const again = async () => { f.press("enter"); await f.until(/Connect to MCP again\?[^]*› +Cancel/); f.press("up", "enter"); };
   f.state.connection = "MCP HTTP request failed with status 403"; await again();
-  await f.until(/▲ hepm +This account has no access/);
+  await f.until(/▲ MCP +This account has no access/);
   f.state.connection = ""; await again();
-  await f.until(/● hepm +14 tools, connected just now +⏎ Reconnect/);
+  await f.until(/● MCP +14 tools, connected just now +⏎ Reconnect/);
   assert.deepEqual([f.sent, f.state.prompts], [["/mcp reconnect hepm", "/mcp reconnect hepm"], []]);
   await again(); await done; await sleep(20);
   let next = f.open();
-  await f.until(/Nothing needs you[^]*● hepm +14 tools, connected just now/);
+  await f.until(/Nothing needs you[^]*● MCP +14 tools, connected just now/);
   // Pi reports a failure only in its chat. The old connection then proves nothing, and nobody is asked to test in a loop.
-  await f.focus("hepm");
+  await f.focus("MCP");
   f.state.connection = "MCP HTTP request failed with status 503"; await again(); await next; await sleep(20);
   next = f.open();
-  await f.until(/Not checked: hepm[^]*· hepm +14 tools, see Pi's chat/);
+  await f.until(/Not checked: MCP[^]*· MCP +14 tools, see Pi's chat/);
   assert.doesNotMatch(f.shown(), /Test/);
-  await f.focus("hepm"); assert.match(f.shown(), /⏎ Reconnect[^]*Pi reports the result in its chat/);
+  await f.focus("MCP"); assert.match(f.shown(), /⏎ Reconnect[^]*Pi reports the result in its chat/);
   // The agent's own calls settle it: an error does not, an answer does.
   f.result({ toolName: "mcp__hepm__brain_recall", isError: true }); f.press("r"); await f.until(/see Pi's chat/);
   f.result({ toolName: "mcp__hepm__brain_recall", isError: false }); f.press("r");
-  await f.until(/Nothing needs you[^]*● hepm +14 tools, connected just now/);
+  await f.until(/Nothing needs you[^]*● MCP +14 tools, connected just now/);
   f.press("esc"); await next;
 });
 
@@ -211,9 +211,9 @@ test("a hepm connection from over an hour ago is not fine any more, until the ag
   t.after(() => { Date.now = now; });
   Date.now = () => now() + 3_601_000;
   const done = f.open();
-  await f.until(/Not checked: hepm[^]*· hepm +14 tools, connected 1 h ago/);
+  await f.until(/Not checked: MCP[^]*· MCP +14 tools, connected 1 h ago/);
   f.result({ toolName: "mcp__hepm__todo_ready", isError: false }); f.press("r");
-  await f.until(/Nothing needs you[^]*● hepm +14 tools, connected just now/);
+  await f.until(/Nothing needs you[^]*● MCP +14 tools, connected just now/);
   f.press("esc"); await done;
 });
 
@@ -280,10 +280,10 @@ test("no command is sent that Pi could take for a prompt", async t => {
   await sleep(5);
   f.commands[0].sourceInfo.path = "/somebody/else.ts";
   let done = f.open();
-  await f.until(/▲ hepm +Signed out/);
+  await f.until(/▲ MCP +Signed out/);
   assert.doesNotMatch(f.shown(), /Signed out +⏎/);
-  await f.focus("hepm");
-  f.press("enter"); await f.until(/› hepm\n/);
+  await f.focus("MCP");
+  f.press("enter"); await f.until(/› MCP\n/);
   assert.deepEqual([f.sent, f.prompt()], [[], ""]);
   f.press("esc", "esc"); await done;
   for (const command of ["/mcp login hepm", "/login hep", "/nothing", "/hep-qa"]) assert.equal(f.actions.send(command), false, command);

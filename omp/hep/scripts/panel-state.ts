@@ -130,9 +130,9 @@ export function installedPlugin(stdout: string, id: string, loaded: string): str
 export const switchTitle = (env: string) => `Switch CLI workspace · ${env.toUpperCase()}`;
 // The other harnesses have a sign-in of their own for the Gateway. Claude Code asks hep for a token every ten minutes.
 const kept = (harness: Scope["harness"], report?: Report) => {
-  if (harness !== "claude-code") return "Gateway and hepm keep their grants.";
+  if (harness !== "claude-code") return "Gateway and MCP keep their grants.";
   const reason = report?.checks.get("gateway.session")?.reason, follows = "Claude Code's Gateway follows within 10 minutes";
-  return `${reason === "uses_cli_session" ? `${follows}. ` : reason === "authenticated" ? `${follows}, unless it uses a workspace key. ` : reason === "key_present" ? "The Gateway keeps its key's workspace. " : ""}hepm keeps its own workspace.`;
+  return `${reason === "uses_cli_session" ? `${follows}. ` : reason === "authenticated" ? `${follows}, unless it uses a workspace key. ` : reason === "key_present" ? "The Gateway keeps its key's workspace. " : ""}MCP keeps its own workspace.`;
 };
 export const switchDetail = (env: string, from: Workspace, to: Workspace, harness: Scope["harness"], report?: Report) => [
   `From ${from.name} (${from.id})`, `To ${to.name} (${to.id})`,

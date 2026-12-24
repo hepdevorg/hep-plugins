@@ -124,7 +124,7 @@ export function openCodeActions({ client, data, keymap, ui }: OpenCode, { provid
       if (now.state !== "connecting" && !(just && now.state === "signed_out" && i < 25)) return now;
       await sleep(200);
     }
-    return { state: "failed", why: "hepm took too long to answer" };
+    return { state: "failed", why: "MCP took too long to answer" };
   }
 
   // The newest answer that came over hepos, in this session or in the one that ended last. A message that the person

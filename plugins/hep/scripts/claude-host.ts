@@ -208,7 +208,7 @@ export function claudeActions<C extends { placed: boolean }>($: EngineInterface,
   let started = false;
   // A server that has no tools yet still connects, until it was given its time.
   let waited = false;
-  // After a No it starts no other one for a plugin. This says so on the hepm row.
+  // After a No it starts no other one for a plugin. This says so on the MCP row.
   let answered = false, own: string | undefined;
   // What the last refresh changed on the list of hepos models.
   let news: string | undefined, blocked: Blocked | undefined;
@@ -257,7 +257,7 @@ export function claudeActions<C extends { placed: boolean }>($: EngineInterface,
       // Canceled meanwhile: nothing opens any more.
       if (signal.aborted) return { state: "signed_out" };
       if (typeof url !== "string" || !/^https?:$/.test(URL.canParse(url) ? new URL(url).protocol : "")) {
-        own = `${answered ? "You answered No, so " : ""}Claude Code now signs in to hepm only from /mcp.`;
+        own = `${answered ? "You answered No, so " : ""}Claude Code now signs in to MCP only from /mcp.`;
         return { state: "signed_out", own, why: "Sign in from /mcp" };
       }
       // It does not take the browser's word for it: somebody else's account could be on that page.

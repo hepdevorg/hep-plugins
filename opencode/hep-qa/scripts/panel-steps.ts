@@ -463,7 +463,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         void actions.laterMcp(ctx, signal).then(mcp => {
           if (!mcp) return;
           const news = mcp.state === "connected" && state.live.mcp.state === "signed_out";
-          update({ live: { ...state.live, mcp }, ...(news ? { notice: "hepm is connected" } : {}) });
+          update({ live: { ...state.live, mcp }, ...(news ? { notice: "MCP is connected" } : {}) });
         }).catch(none).finally(() => { awaiting = false; });
       };
       const readLive = async () => {
@@ -485,37 +485,37 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         // Only offered for a connection that failed, so nothing stops.
         if (target.harness === "opencode") return connectMcp();
         if (target.harness === "pi") {
-          if (!await control.ask("Connect to hepm again?", ["No model call.", ...(tools ? ["A hepm request that is running stops. Pi reports the result in its chat."] : [])], again)) return;
+          if (!await control.ask("Connect to MCP again?", ["No model call.", ...(tools ? ["An MCP request that is running stops. Pi reports the result in its chat."] : [])], again)) return;
           // Pi tells the panel how a connection went only while it has no tools from it.
           if (tools) return leave(`/mcp reconnect ${target.server}`);
           if (!ctx.isIdle()) return update({ notice: busy });
           return connectMcp();
         }
-        if (!await control.ask("Connect to hepm again?", ["omp restarts this connection, also for your other omp sessions. A hepm request that is running there or here stops.", ...hint], again)) return;
+        if (!await control.ask("Connect to MCP again?", ["omp restarts this connection, also for your other omp sessions. An MCP request that is running there or here stops.", ...hint], again)) return;
         await connectMcp();
       };
       const connectMcp = async () => {
-        const mcp = await control.run("hepm", async (step, say) => {
+        const mcp = await control.run("MCP", async (step, say) => {
           say("Connecting…");
           return actions.reconnectMcp!(ctx, step);
         });
-        if (mcp) update({ live: { ...state.live, mcp }, notice: mcp.state === "signed_out" ? "hepm still needs a sign-in" : undefined });
+        if (mcp) update({ live: { ...state.live, mcp }, notice: mcp.state === "signed_out" ? "MCP still needs a sign-in" : undefined });
         else await readLive();
       };
       const signInMcp = async () => {
         if (target.harness === "pi") {
-          if (await control.ask("Sign in to hepm?", ["Pi opens your browser and keeps the sign-in.", "Your agent gets hepos tools in this session. No model call."], "Sign in",
+          if (await control.ask("Sign in to MCP?", ["Pi opens your browser and keeps the sign-in.", "Your agent gets hepos tools in this session. No model call."], "Sign in",
             { effect: "Pi opens your browser and keeps the sign-in." })) await leave(`/mcp login ${target.server}`);
           return;
         }
         // Another omp session can have signed in already. Then connecting is enough.
-        const choice = await control.page({ title: "Sign in to hepm?", index: 2, lines: [`Opens your browser. ${app} keeps the sign-in.`, "Your agent gets hepos tools in this session, without a restart.", ...hint],
+        const choice = await control.page({ title: "Sign in to MCP?", index: 2, lines: [`Opens your browser. ${app} keeps the sign-in.`, "Your agent gets hepos tools in this session, without a restart.", ...hint],
           short: { effect: `Opens your browser. ${app} keeps the sign-in.` },
           options: [...(actions.reconnectMcp ? [{ id: "check", label: "Check again", note: `if you signed in in another ${app} session` }] : []), { id: "yes", label: "Sign in" }, { id: "no", label: "Cancel" }] });
         if (choice === "check") return connectMcp();
         if (choice !== "yes") return;
-        const mcp = await control.run("Sign in to hepm", async (step, say) => {
-          say("Asking hepm how to sign in…");
+        const mcp = await control.run("Sign in to MCP", async (step, say) => {
+          say("Asking MCP how to sign in…");
           const wait = waiting(step, say);
           return actions.signInMcp!(ctx, step, (url, note) => wait(url, undefined, note));
         });
@@ -523,7 +523,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
           later();
           return update({ notice: "Sign-in canceled" });
         }
-        update({ live: { ...state.live, mcp }, notice: mcp.state === "connected" ? "hepm is connected" : mcp.state === "signed_out" ? mcp.why : undefined });
+        update({ live: { ...state.live, mcp }, notice: mcp.state === "connected" ? "MCP is connected" : mcp.state === "signed_out" ? mcp.why : undefined });
       };
       // In OpenCode only a newer hep can list them again, and the first try tells. Until then nothing offers it.
       let lists = target.harness !== "opencode";
@@ -668,7 +668,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
           return update(notice ? { notice } : {});
         }
         switch (`${id} ${action}`) {
-        case "hepm Sign in": if (target.harness === "opencode" && !state.can.mcpSignIn) return openList("Sign in to hepm?", `Choose ${target.server}.`, item);
+        case "hepm Sign in": if (target.harness === "opencode" && !state.can.mcpSignIn) return openList("Sign in to MCP?", `Choose ${target.server}.`, item);
           return (actions.signInMcp || target.harness === "pi") && (state.can.mcpSignIn ?? state.can.mcp) ? signInMcp() : stage(item.command!);
         case "hepm Try again": case "hepm Reconnect": return reconnectMcp();
         case "hepm Test": return actions.reconnectMcp && state.can.mcp ? reconnectMcp() : stage(item.command!);

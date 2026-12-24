@@ -132,11 +132,13 @@ Never pick one for the user, and install none without their yes in this conversa
      hep subagent add <name> --harness copilot --env qa --yes   # an agent
      ```
 
-     Give an ambiguous name as `owner/repo:name`. A new session loads it.
+     **Without a terminal hep never asks:** leaving out both flags installs at once. A preview sends only an access
+     token that hep already has; if it finds none, run `hep skills list --env qa` once and preview again. Give
+     an ambiguous name as `owner/repo:name`. A new session loads it.
    - **This session only:** `registry_skill_load` or `registry_agent_load`. It installs nothing.
 
-`update` and `remove` work alike. In their own terminal `hep skills --env qa` and `hep subagent --env qa`
-show the whole list, to tick or untick.
+`update` and `remove` need the same preview and yes. In their own terminal `hep skills --env qa` and
+`hep subagent --env qa` show the whole list, to tick or untick.
 
 
 ## Optional Brain and finish

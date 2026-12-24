@@ -88,8 +88,9 @@ a sign-in Accounts has already rotated, and a killed hep loses the person's hepo
 holds for every plugin; a caller that cannot wait goes on without the answer.
 
 The plugin uses no `hep install` for Hermes, OpenClaw or Cursor CLI. `hep skills` installs skills
-there, as real directories in Hermes (`skills` under `HERMES_HOME`, default `~/.hermes`) and OpenClaw (`~/.openclaw/skills`),
-and `hep uninstall --harness <harness>` removes them.
+there: for OpenClaw and Cursor CLI the shared copy in `~/.agents/skills`, for Hermes a copy of its own in `skills` under
+`HERMES_HOME` (default `~/.hermes`), unless its `config.yaml` lists `~/.agents/skills` in `skills.external_dirs`.
+`hep uninstall --harness <harness>` removes them.
 
 ## Finding hep
 
@@ -188,8 +189,8 @@ From hep-cli `docs/commands.md`, "Exit codes" (exists):
 | 5 | missing or refused credentials: check the affected connection before suggesting sign-in |
 | 6 | blocked by a precondition: report what hep says to change |
 
-The model refresh, in either spelling, prints one line on stdout and exits 0 whether or not the models changed. When the Gateway does not answer within 3 s it changes
-nothing, prints one line on stderr and still exits 0.
+The model refresh prints its result on stdout and exits 0 whether or not the models changed. When the Gateway does
+not answer within 3 s it changes nothing and still exits 0. With `--json` the result then has `skipped`, the reason.
 
 ## `hep status --json --env <env>`
 
