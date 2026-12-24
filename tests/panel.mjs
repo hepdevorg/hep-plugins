@@ -113,9 +113,10 @@ test("in a Tern pane omp draws the panel as a full page, whose width is the one 
 
 test("the panel paints before hep answers, then fills in, and closing stops the reads", async t => {
   const f = fixture(t);
-  f.put("linger", "");
+  f.put("linger", ""); f.put("held", "");
   const done = f.open();
   await f.until(/Checking…/);
+  rmSync(join(f.root, "../held"));
   await f.until(/Spend +Budget[^]*Session|Spend +Month +charged by hepos \$45\.60/);
   assert.match(f.shown(), /◆ Approvals +2 waiting for you/);
   assert.match(f.shown(), /1 thing needs you/);
