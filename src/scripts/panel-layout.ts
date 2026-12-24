@@ -6,7 +6,24 @@ import { broken, fit, text, wrap, type Cells } from "./panel-state.ts";
 import { clip, length, summary, table, type Spending } from "./spend-view.ts";
 
 // keep leaves things as they are: a search never finds it.
-export interface Option { id: string; label: string; note?: string; keep?: boolean }
+// A result of a search also has a state, the longest words first, what it is about, and what Enter does with it.
+export interface Option { id: string; label: string; note?: string; keep?: boolean; tone?: Tone; says?: string[]; about?: string; does?: string }
+// A page whose options come from a service while the person types. Enter takes one and the page stays.
+export interface Search {
+  // Whose options these are.
+  from: string;
+  // The options answer an older text.
+  behind: boolean;
+  // Under the last option.
+  tail?: string;
+  // Why there is nothing to choose, and the one step that helps.
+  told?: { words: string; tone: Tone; does?: string };
+  enter(id: string | undefined): void;
+  typed(): void;
+  moved(): void;
+  // Any key: the person is here.
+  seen(): void;
+}
 // An address to open by hand. It is long, so it is in the clipboard, and shown only when asked for.
 export interface Address {
   url: string;
@@ -29,6 +46,7 @@ export interface Page {
   spending?: Spending;
   // Typing narrows the options.
   filter?: string;
+  search?: Search;
   busy?: boolean;
   index?: number;
   // A question in the few lines that a pane can have: what it asks, with the most cells a name may take, and what
@@ -64,8 +82,26 @@ export const support = "For support:";
 const headings = { glance: "At a glance", connections: "Connections" };
 
 export function matching(page: Page): Option[] {
+  if (page.search) return page.options ?? [];
   const needle = page.filter?.trim().toLowerCase();
   return (page.options ?? []).filter(o => !needle || (!o.keep && `${o.label} ${o.note ?? ""}`.toLowerCase().includes(needle)));
+}
+
+// What keys and presses do to the options of a page, in every harness.
+export function move(page: Page, by: number) {
+  const { length } = matching(page), to = (page.index ?? 0) + by;
+  // There can be more after the last one, and that is no way back to the first.
+  if (length > 1) page.index = page.search ? Math.max(0, Math.min(length - 1, to)) : (to + length) % length;
+  page.search?.moved();
+}
+export function retype(page: Page, words: string) {
+  page.filter = words.slice(0, 80);
+  page.index = 0;
+  page.search?.typed();
+}
+export function choose(page: Page, id = matching(page)[page.index ?? 0]?.id) {
+  if (page.search) page.search.enter(id);
+  else page.done(id);
 }
 
 // m does what Enter does on the Gateway's row, from every row. Without a step there it is no key.
@@ -148,20 +184,23 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const body = (connections: boolean, titles: boolean) => {
       const lines: Row[] = [], starts: number[] = [];
       let anchor = 0, group = "needs";
-      const folded = connections || active?.group === "connections" ? [] : items.filter(i => i.group === "connections");
+      const folded = connections || active?.group === "connections" ? [] : items.filter(i => i.group === "connections" && i.tone !== "wait");
       for (const item of items.slice(1)) {
         if (folded.includes(item)) continue;
         if (item.group !== group) {
           group = item.group;
           starts.push(lines.length);
-          if (titles && (item.group === "glance" || item.group === "connections")) lines.push(ruled([[`${ink.sign(signs[item.group]!)}${headings[item.group]}`, "quiet", true]], width));
+          if (titles && (item.group === "glance" || (item.group === "connections" && !folded.length))) lines.push(ruled([[`${ink.sign(signs[item.group]!)}${headings[item.group]}`, "quiet", true]], width));
         }
         if (item.id === focus) anchor = lines.length;
         lines.push(row(item, item.id === focus, width, name));
         if (item.id === focus) for (const s of clamp(wrap(text(item.detail), width - indent, cells), 3, width - indent)) lines.push(plain([[" ".repeat(indent)], muted(s)]));
       }
       // Without a rule: the one over the keys comes right after it.
-      if (folded.length) starts.push(lines.push(plain(fold(folded, width))) - 1);
+      if (folded.length) {
+        if (group !== "connections") starts.push(lines.length);
+        lines.push(plain(fold(folded, width)));
+      }
       return { lines, starts, anchor };
     };
     const room = height - fixed.length - state.length - 1;
@@ -193,11 +232,43 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
   // scroll is the first fact to show; the answer holds the one shown and the last there is.
   const crumb = (model: Model, page: Page, width: number): Row => {
     const from = `hepos · ${model.hub.env} › `;
-    const month = page.spending?.month ?? "", about = topics.find(([words]) => words.test(page.title))?.[1];
+    const month = page.spending?.month ?? fit(page.search?.from ?? "", Math.max(0, width - cells(from) - cells(page.title) - 2), cells), about = topics.find(([words]) => words.test(page.title))?.[1];
     const title = fit(`${about ? ink.sign(about) : ""}${page.title}`, width - cells(from) - (month ? cells(month) + 2 : 0), cells);
     return plain([muted(from), [title, undefined, true], ...(month ? [[" ".repeat(width - cells(from) - cells(title) - cells(month))], muted(month)] as Line : [])]);
   };
+  // Every part has its place, so that nothing jumps while the person types.
+  const found = (model: Model, page: Page, search: Search, width: number, height: number): Row[] => {
+    const { notice } = model.hub, { told, behind, from } = search, options = page.options ?? [];
+    const index = page.index = Math.max(0, Math.min(page.index ?? 0, options.length - 1)), active = options[index];
+    const gap = height >= 11 ? [plain([])] : [];
+    const said = notice ? plain([[`  ${fit(longest(wording(notice), width - 2), width - 2, cells)}`, noted(notice, "quiet")]]) : undefined;
+    const typed = page.filter ?? "", field: Row = { line: [["  "], muted("Search"), [" "], [fit(typed, width - 23, cells)], accent("▏"), ...(behind ? [muted("  Searching…")] : [])], search: true };
+    const top = [...(height < 4 ? [] : [!gap.length && said ? said : crumb(model, page, width)]), ...gap, height < 4 && said ? said : field, ...gap];
+    const does = told ? told.does : behind ? undefined : active?.does;
+    // What Enter does here is worth more than the arrows.
+    const hints: [string, string][] = [...(does ? [["⏎", does] as [string, string]] : []), ["Esc", "Back"]], all: typeof hints = [["↑↓", "Move"], ...hints];
+    const foot = height < 3 ? [] : [plain(footer(options.length > 1 && !told && cells(all.map(h => h.join(" ")).join("   ")) <= width ? all : hints, width))];
+    const end = gap.length ? [said ?? gap[0]!, ruled([], width), ...foot] : foot;
+    const room = Math.max(1, Math.min(gap.length ? 14 : height, height - top.length - end.length)), body: Row[] = [];
+    if (told) {
+      const words = wrap(told.words, width - 2, cells), step = told.does && words.length < room ? [choice({ id: "", label: told.does }, true, width)] : [];
+      body.push(...clamp(words, room, width - 2).map((s, i) => plain([i ? ["  "] : mark(told.tone), ...(i ? [] : [[" "] as Span]), [s, undefined, true]])), ...step);
+    } else if (!options.length) body.push(plain([mark("busy"), [" "], muted(fit(`Reading the servers${from ? ` of ${from}` : ""}…`, width - 2, cells))]));
+    const last = !told && search.tail && room > 2 ? [plain([["    "], muted(fit(search.tail, width - 4, cells))])] : [];
+    const left = room - body.length - last.length, about = !told && active?.about && left > 1 ? [plain([["    "], muted(cells(active.about) <= width - 4 ? active.about : `${wrap(active.about, width - 5, cells)[0]}…`)])] : [];
+    const count = Math.max(0, Math.min(options.length, left - (told || left < 2 ? 0 : 1))), first = Math.max(0, Math.min(index - Math.floor(count / 2), options.length - count));
+    const name = Math.max(10, Math.min(28, Math.floor((width - 4) * .42)));
+    for (const [i, option] of options.slice(first, first + count).entries()) {
+      const on = !told && first + i === index, old = behind || told !== undefined, tone = option.tone ?? "note";
+      const label = pad(fit(option.label, name - 2, cells), name), words = fit(longest(option.says ?? [], width - 4 - name), width - 4 - name, cells);
+      body.push({ id: option.id, on, line: [on ? accent("›") : [" "], [" "], old ? muted(marks[tone][0]) : mark(tone), [" "], old || tone === "off" ? [label, on ? undefined : "quiet", on] : on ? accent(label) : [label],
+        [words, old || tone !== "wait" && tone !== "warn" ? "quiet" : marks[tone][1]], ...(on ? [[" ".repeat(Math.max(0, width - 4 - name - cells(words)))] as Span] : [])] }, ...(on ? about : []));
+    }
+    body.push(...last);
+    return [...top, ...body, ...(gap.length ? Array.from({ length: room - body.length }, () => plain([])) : []), ...end];
+  };
   const step = (model: Model, page: Page, width: number, height: number, scroll = 0) => {
+    if (page.search) return { rows: found(model, page, page.search, width, height), scroll: 0, maxScroll: 0, whole: true };
     const air = height < 9 ? [] : [plain([])];
     const lines: Row[] = [crumb(model, page, width), ...air];
     const head = page.head ? wrap(text(page.head), width - 2, cells) : [];

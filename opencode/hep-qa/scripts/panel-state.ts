@@ -72,6 +72,9 @@ export const hepCommands = {
   list: (env: string) => ({ args: ["workspaces", "list", "--json", "--env", env], timeout: 5000 }),
   use: (env: string, id: string) => ({ args: ["workspaces", "use", id, "--env", env], timeout: 6000 }),
   version: { args: ["version", "--json", "--check"], timeout: 5000 },
+  // What the person typed goes last, after --: nothing in it is a flag.
+  servers: (env: string, search: string, limit: number, cursor?: string) => ({ timeout: 6000,
+    args: ["mcp", "list", "--env", env, "--json", "--limit", `${limit}`, ...(cursor ? ["--cursor", cursor] : []), ...(search ? ["--", search] : [])] }),
   // Only the models: the plugin is the one that runs here.
   install: (target: Scope) => ({ args: ["install", ...scoped(target), "--no-plugin", "--json"], timeout: 60_000 }),
   // Claude Code's rules for reading Brain without asking.

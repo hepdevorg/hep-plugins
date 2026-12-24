@@ -127,13 +127,15 @@ export interface Overview {
   // The skills and agents that the workspace approved.
   registry?: Section<{ skills?: number; subagents?: number; more: boolean; url?: string }>;
   todo?: Section<{ decisions?: number; more: boolean; all: boolean; oldest: string; url?: string }>;
+  // The MCP servers that this person can finish: their account, or their part of the setup.
+  mcp?: Section<{ open?: number; more: boolean }>;
 }
 
 const count = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 const usd = (value: unknown) => typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : undefined;
 const words = (value: unknown, size = 120) => typeof value === "string" ? text(value).slice(0, size) : "";
 // Titles and addresses come from other people: only a hepos page can be opened from here.
-const link = (value: unknown) => {
+export const link = (value: unknown) => {
   if (typeof value !== "string" || !URL.canParse(value)) return;
   const { protocol, hostname, username, href } = new URL(value);
   if (protocol === "https:" && !username && hostname.endsWith(".hep.dev")) return href;
@@ -149,6 +151,7 @@ interface Wire extends Maybe<"schema" | "env"> {
   brain?: Maybe<"state" | "entries" | "needs_attention" | "changed_7d" | "changed_7d_more" | "url"> & { project?: Maybe<"slug" | "exists"> };
   registry?: Maybe<"state" | "skills" | "subagents" | "more" | "url">;
   todo?: Maybe<"state" | "scope" | "decisions" | "more" | "url"> & { items?: WireItem[] };
+  mcp?: Maybe<"state" | "needs_you" | "more">;
 }
 const oldest = (items: WireItem[] | undefined) => Array.isArray(items) ? words(items[0]?.title) || words(items[0]?.id) : "";
 
@@ -204,6 +207,7 @@ export function readOverview(stdout: string, env: string, now: number): Overview
     }),
     registry: section(data.registry, r => ({ skills: count(r.skills), subagents: count(r.subagents), more: r.more === true, url: link(r.url) })),
     todo: section(data.todo, t => ({ decisions: count(t.decisions), more: t.more === true, all: t.scope === "workspace", oldest: oldest(t.items), url: link(t.url) })),
+    mcp: section(data.mcp, m => ({ open: count(m.needs_you), more: m.more === true })),
   };
 }
 
@@ -255,7 +259,16 @@ export interface State {
 
 const lostServer = ({ harness }: Target) => `${apps[harness]} lost its server and tries to reach it again.`;
 
-function hepmItem({ target, live: { mcp, lost }, can, now }: State): Item {
+// Enter on a connection that works searches the servers behind it. What the harness does with the connection stays with the facts.
+function hepmItem(state: State): Item {
+  const item = hepmRow(state), { overview, away, live } = state;
+  // hep here may not even know the workspace of the other computer.
+  if (away || live.lost || live.mcp.state !== "connected") return item;
+  const { open = 0, more } = overview?.mcp?.state === "ok" ? overview.mcp : {}, waits = open ? `${open}${more ? "+" : ""} to connect` : "";
+  // They can wait, so the headline does not count them.
+  return { ...item, action: "Search", also: item.action, ...(waits && { value: `${item.value} · ${waits}`, brief: [waits] }), ...(waits && item.health === "fine" ? { tone: "wait" as const } : {}) };
+}
+function hepmRow({ target, live: { mcp, lost }, can, now }: State): Item {
   const { server, environment, harness } = target;
   const app = apps[harness], pi = harness === "pi", servers = harness === "opencode" ? "/mcps" : "/mcp";
   // The harness's own list of servers does more with one that is connected.

@@ -8,6 +8,7 @@ import { registerHooks } from "node:module";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { afterEach } from "node:test";
+import { listing, mcpCase, server as mcpServer } from "./fake-mcp.mjs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 // The two modules OpenCode hands to its plugins. An effect runs again whenever the app changes something.
@@ -57,6 +58,7 @@ async function fixture(t, { plugin = "hep-qa", env = {}, server = { status: "nee
 case "$1 $2" in
 "overview "*) [ -f ${dir}/slow-$here ] && { trap 'echo TERM >> ${dir}/signals; exit 1' TERM; sleep 1 & wait; }; [ $here = second ] && { echo '${JSON.stringify(overview).replace("Acme", "Second")}'; exit; }; echo '${JSON.stringify(overview)}';;
 "doctor "*) echo '{"schema_version":1,"observed_at":"'$(date -u +%FT%TZ)'","harness":"opencode","environment":"qa","checks":[{"id":"cli.session","state":"ok","reason":"credential_present","source":"credential_store"},{"id":"brain.config","state":"ok","reason":"configured","source":"checkout"},{"id":"brain.render","state":"ok","reason":"managed_block_present","source":"checkout"},{"id":"registry.installs","state":"ok","reason":"${registry}","source":"manifest"}'"$(case " $* " in *" --probe "*) cat ${dir}/probe;; *) cat ${dir}/listed;; esac)"']}';;
+${mcpCase.replaceAll("$d", dir)}
 "install --harness") case "$*" in *--dry-run*) echo '{"files":["~/.config/opencode/plugins/x/index.ts"]}';; *) touch ${dir}/installed; echo '{}';; esac;;
 esac`);
 
@@ -207,11 +209,38 @@ test("hepm signs in through OpenCode: Cancel first, the address in the clipboard
   // OpenCode stores the sign-in first and connects after that.
   f.app.server.status = { status: "connected" };
   await f.until(/MCP is connected/);
-  assert.match(f.shown(), /› ● +MCP +Connected +⏎ Manage/);
+  assert.match(f.shown(), /› ● +MCP +Connected +⏎ Search/);
   assert.equal(f.read("opened"), `${signIn}\n${signIn}\n`);
-  await f.key("return");
+  await f.key("right");
+  await f.until(/› +Search *\n +Manage/);
+  await f.key("down", "return");
   await sleep(20);
   assert.deepEqual([f.app.dispatched, f.isOpen()], [["mcp.list"], false], "OpenCode's own dialog does the rest");
+});
+
+test("Enter on a connected MCP searches, a press takes a server, and a server on another computer has no search", async t => {
+  const f = await fixture(t, { server: { status: "connected" } });
+  f.put("list--", listing([mcpServer("alpha"), mcpServer("notion", "needs_connecting", "connect")])); f.put("list-no-", listing([mcpServer("notion", "needs_connecting", "connect")]));
+  await f.ready();
+  await f.to("MCP");
+  await f.key("return");
+  await f.until(/MCP servers +Acme\n[^]*› ● Alpha +Connected/);
+  await f.key("tab", "home", "right");
+  assert.match(f.shown(), /Search ▏/, "the name of a key is no text");
+  await f.key("n", "o");
+  await f.until(/Search no▏ *\n[^]*› ◆ Notion[^]*⏎ Connect/);
+  f.box().child.onMouseUp({ y: 3 + f.shown().split("\n").findIndex(line => line.includes("Notion")) });
+  await f.until(/MCP servers[^]*Opening Notion in your browser · address copied/);
+  for (let i = 0; i < 100 && !f.read("opened"); i++) await sleep(10);
+  assert.deepEqual([f.read("opened"), f.read("copy")], ["https://app.mcp.qa.hep.dev/catalog/notion\n", "https://app.mcp.qa.hep.dev/catalog/notion"]);
+  await f.key("escape");
+  await f.until(/At a glance/);
+  await f.key("escape");
+  const far = await fixture(t, { server: { status: "connected" }, far: "other files" });
+  await far.run();
+  await far.until(/MCP +Connected/);
+  await far.to("MCP");
+  assert.match(far.shown(), /⏎ Manage/);
 });
 
 test("the Gateway is set up and signed in to, and its row says what hepos answered", async t => {

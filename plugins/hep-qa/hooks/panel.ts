@@ -5,7 +5,7 @@ import type { EngineInterface, EventOf, On, RenderSurface } from "claude-code";
 import { after, brainProject, claudeActions, claudeCheckout, claudeExtra, copy, startHep, unfinished, type Session } from "../scripts/claude-host.ts";
 import { deferred, hepTools } from "../scripts/hep-tools.ts";
 import { brandName, inks, type Role, type Span } from "../scripts/ink.ts";
-import { layout, matching, picksModel, wording, type Address, type Layout, type Model, type Page, type Row } from "../scripts/panel-layout.ts";
+import { choose, layout, matching, move, picksModel, retype, wording, type Address, type Layout, type Model, type Page, type Row } from "../scripts/panel-layout.ts";
 import { graphemes, sections } from "../scripts/panel-state.ts";
 import { createPanel, type PanelContext } from "../scripts/panel-steps.ts";
 
@@ -101,13 +101,13 @@ function draw($: EngineInterface, e: EventOf["ui.render"] & { component: "Pane" 
   })] : []));
   const press = (id: string) => () => {
     if (!page) { model.focus = id; return model.act(id); }
-    page.done(id);
+    choose(page, id);
   };
   const button = (key: string, label: string, onPress: () => void, children = [Text({ children: [label] })]) => Button({ key, label, plain: true, onPress, children });
   const line = (row: Row, i: number) => {
     if (row.choices) return Box({ flexDirection: "row", columnGap: 2, children: row.choices.map(({ id, label, on }) =>
       button(`choice-${id}`, label, press(id), [Text({ ...(on && { bold: true, color: colors.focus }), children: [`${on ? "›" : " "} ${label}`] })])) });
-    if (row.search && !terminal && page) return Input({ key: "search", label: "Search", value: "", onInput: value => { page.filter = value; page.index = 0; model.render(); }, onSubmit: () => page.done(matching(page)[page.index ?? 0]?.id) });
+    if (row.search && !terminal && page) return Input({ key: "search", label: "Search", value: "", onInput: value => { retype(page, value); model.render(); }, onSubmit: () => choose(page) });
     const label = row.line.map(([s]) => s).join("").trim();
     return Box({ key: `line-${i}`, children: row.id !== undefined ? [button(`row-${row.id}`, label || "Choose", press(row.id), spans(row.line))] : row.line.length ? spans(row.line) : [Text({ children: [" "] })] });
   };
@@ -149,16 +149,16 @@ function key(now: Shown, name: string, shift = false): boolean {
     if (page.address && name === "a") return false;
     // Tab never leaves the choices: Claude Code would highlight one that Enter does not choose.
     if (page.busy) return name === "tab";
+    page.search?.seen();
     const options = matching(page), by = step || (page.filter === undefined && page.options?.some(o => o.id === "no") ? name === "right" ? 1 : name === "left" ? -1 : 0 : 0);
-    if (by && options.length > 1) page.index = ((page.index ?? 0) + by + options.length) % options.length;
-    else if (name === "return") page.done(options[page.index ?? 0]?.id);
+    if (by && (page.search || options.length > 1)) move(page, by);
+    else if (name === "return") choose(page);
     else if (page.filter === undefined || by) return name === "tab";
     else {
-      if (name === "backspace") page.filter = graphemes(page.filter).slice(0, -1).join("");
-      else if (name === "space") page.filter += " ";
-      else if (graphemes(name).length === 1) page.filter = (page.filter + name).slice(0, 80);
+      if (name === "backspace") retype(page, graphemes(page.filter).slice(0, -1).join(""));
+      else if (name === "space") retype(page, `${page.filter} `);
+      else if (graphemes(name).length === 1) retype(page, page.filter + name);
       else return false;
-      page.index = 0;
     }
   } else if (step) model.focus = hub.items[(hub.items.findIndex(item => item.id === model.focus) + step + hub.items.length) % hub.items.length]!.id;
   else if (name === "return") model.act(model.focus);
@@ -177,7 +177,10 @@ function follows(now: Shown, element: string | undefined): boolean {
   const { model } = now, { page } = model, id = element?.replace(/^(?:row|choice)-/, "");
   if (id === undefined || id === element) return true;
   if (!page) model.focus = id;
-  else page.index = Math.max(0, matching(page).findIndex(option => option.id === id));
+  else {
+    page.index = Math.max(0, matching(page).findIndex(option => option.id === id));
+    page.search?.moved();
+  }
   model.render();
   return true;
 }

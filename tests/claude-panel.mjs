@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import test, { afterEach } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { failure, listing, mcpCase, server } from "./fake-mcp.mjs";
 import { checkout } from "../src/scripts/checkout.ts";
 import { claudeCheckout } from "../src/scripts/claude-host.ts";
 import { readGateway, readMcp } from "../src/scripts/claude-live.ts";
@@ -53,6 +54,7 @@ case "$1 $2" in
 "login "*) say() { printf 'To sign hep in, open\\n  https://id.qa.hep.dev/device\\nand confirm the code ABCD-EFGH.\\n' >&2; }
  [ -f $d/late ] && { trap 'echo TERM >> $d/signals; say; echo stored >> $d/signals; exit 1' TERM; sleep 9 > /dev/null 2>&1 & wait; }
  trap 'echo TERM >> $d/signals; sleep 0.4; echo stored >> $d/signals; exit 1' TERM; printf 'To sign hep in, open\\n  https://id.qa.hep.dev/device\\nand confirm the code ABCD-EFGH.\\n' >&2; [ -f $d/late-in ] && { while [ ! -f $d/approve ]; do sleep 0.05; done; exit 0; }; sleep 9 > /dev/null 2>&1 & wait;;
+${mcpCase}
 "brain scope") echo '{"scopes":[{"path":"/projects/accounts"},{"path":"/projects/repo"}]}';;
 "brain api") echo '{"id":"'$current'"}';;
 "brain init") echo "project: $4" > .brain.yaml;;
@@ -268,9 +270,70 @@ test("hepm signs in from the panel, and its address is only in the clipboard", a
   assert.match(f.shown(), /MCP is connected/);
   assert.equal(f.focused(), before + 1, "its own question took the keys");
   assert.deepEqual([f.logs, f.debug, f.ran], [[], [], []]);
-  await f.key("return");
+  await f.key("right");
+  await f.until(/› +Search *\n +Manage/);
+  await f.key("down", "return");
   await sleep(20);
   assert.deepEqual([f.ran, f.isOpen()], [["/mcp"], false]);
+});
+
+test("Enter on a connected MCP searches as one types, and opens the page of the server that is chosen", async t => {
+  const f = await fixture(t, { tools: ["brain_recall", "todo_list"] });
+  f.put("overview", JSON.stringify(overview("qa", { mcp: { state: "ok", connected: 1, needs_you: 1, more: false } })));
+  f.put("list--", listing([server("alpha"), server("notion", "needs_connecting", "connect")], "c1")); f.put("list--c1", listing([server("zed", "can_request", "request")]));
+  f.put("list-no x-", listing([server("notion", "needs_connecting", "connect")]));
+  await f.ready();
+  await f.to("MCP");
+  await f.until(/MCP +2 tools ready · 1 to connect +⏎ Search/);
+  await f.key("return");
+  await f.until(/MCP servers +Acme\n[^]*Search ▏[^]*› ● Alpha +Connected/);
+  await f.key("right", "left");
+  assert.match(f.shown(), /Search ▏/, "an arrow is no text");
+  await f.key("down");
+  await f.until(/› ◆ Notion[^]*○ Zed[^]*⏎ Connect/);
+  await f.key("n", "o", "space", "x");
+  assert.match(f.shown(), /Search no x▏ +Searching…/);
+  await f.key("return");
+  await f.until(/Search no x▏\n[^]*› ◆ Notion[^]*About notion[^]*⏎ Connect/);
+  assert.deepEqual([f.opened, f.log().match(/^mcp .*/gm)], [[], ["mcp list --env qa --json --limit 50", "mcp list --env qa --json --limit 20 --cursor c1", "mcp list --env qa --json --limit 20 -- no x"]]);
+  await f.key("return");
+  await f.until(/MCP servers[^]*Opening Notion in your browser · address copied/);
+  for (let i = 0; i < 100 && !f.opened.length; i++) await sleep(10);
+  assert.deepEqual([f.opened, f.copied()], [["https://app.mcp.qa.hep.dev/catalog/notion"], "https://app.mcp.qa.hep.dev/catalog/notion"]);
+  // Three lines are the least that Claude Code gives a pane.
+  f.size.height = 3; assert.match(f.shown(), /^ {2}Opening Notion[^\n]*\n› ◆ Notion +Needs your account *\n↑?[^\n]*⏎ Connect +Esc Back$/); f.size.height = 30;
+  f.put("list-no xy-.fail", failure(5, "auth", "signed_out"));
+  await f.key("y");
+  await f.until(/hep is signed out, and the search needs its sign-in\.[^]*› +Sign in/);
+  await f.key("return");
+  await f.until(/Sign hep in to hepos\?/);
+  await f.key("return");
+  await f.until(/MCP servers/);
+  await f.key("escape");
+  await f.until(/At a glance/);
+  await f.escape();
+});
+
+test("in another app a press on a server opens its page, and a press helps where there is no list", async t => {
+  const f = await fixture(t, { interactive: false, surface: "vscode", tools: ["brain_recall"] });
+  f.put("list--", listing([server("alpha"), server("beta")])); f.put("list--.fail", failure(1, "failure", "timeout"));
+  assert.deepEqual(await f.run(), {});
+  await f.until(/Brain +128 entries/);
+  const press = async key => { const button = f.nodes().find(n => n.type === "Button" && n.key === key); assert.ok(button, key); button.onPress(); await sleep(20); };
+  await press("row-hepm");
+  await f.until(/hepos MCP did not answer\./);
+  rmSync(join(f.dir, "list--.fail"));
+  await press("row-");
+  await f.until(/Beta/);
+  await press("row-beta");
+  await f.until(/Opening Beta in your browser/);
+  for (let i = 0; i < 100 && !f.opened.length; i++) await sleep(10);
+  assert.deepEqual(f.opened, ["https://app.mcp.qa.hep.dev/catalog/beta"]);
+  f.nodes().find(n => n.type === "Input").onInput("none"); f.put("list-none-", listing([]));
+  await f.until(/No MCP server has all these words\./);
+  await press("back");
+  await f.until(/At a glance/);
+  await f.close();
 });
 
 test("a shows the address under the frame as one text, and only there", async t => {
