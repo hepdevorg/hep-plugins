@@ -352,8 +352,9 @@ address, and you paste back the one your browser ends on:
 codex mcp login hepm --no-browser
 ```
 
-hepm can still be connecting when you send the first message. Its tools then appear at the agent's next
-step, or with your next message.
+Codex waits one second for hepm before it answers your first message. On a slow connection hepm needs
+longer, and its tools then appear at the agent's next step. To have them from the start, name one of the
+plugin's skills in the first message, for example `$hep:hepos-brain`: Codex then waits for hepm.
 
 `$hep:setup` sets up the rest. Gateway setup preserves the default provider unless you choose to change it.
 After changing settings start `codex --profile hep` (or plain `codex` if already the default).
