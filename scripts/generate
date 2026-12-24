@@ -5,10 +5,11 @@
 # harness and Plugin environment, the plugin directory (plugins/<plugin> for Claude
 # Code, omp/<plugin> for omp, pi/<plugin> for Pi, opencode/<plugin> for OpenCode,
 # codex/<plugin> for Codex, kiro/<plugin> for Kiro, antigravity/<plugin> for
-# Antigravity, copilot/<plugin>, cursor/<plugin>, hermes/<plugin> and openclaw/<plugin>);
-# the omp, Copilot CLI, Cursor CLI and Codex catalogs from src/omp-marketplace.json;
+# Antigravity, copilot/<plugin>, cursor/<plugin>, grok/<plugin>, hermes/<plugin> and openclaw/<plugin>);
+# the omp, Copilot CLI, Cursor CLI, Grok Build and Codex catalogs from src/omp-marketplace.json;
 # package.json, the Pi package of the repository root, which loads pi/hep; and .antigravity-plugin,
-# mcp_config.json and hooks.json, the Antigravity plugin of the repository root (see generate_antigravity_root).
+# mcp_config.json and hooks.json, the Antigravity plugin of the repository root (see generate_antigravity_root),
+# with .grok-plugin/plugin.json, the same for Grok Build (see generate_grok_root).
 # Own skills in src/skills are templates (see render); the Built-in skills listed in
 # src/skills.lock are copied as they are, with a usage note added in Hermes and
 # OpenClaw. Codex, like Claude Code, namespaces a plugin's
@@ -28,7 +29,7 @@ use JSON::PP;
 
 my $root = abs_path(dirname(__FILE__) . '/..');
 my $src = "$root/src";
-my @managed = qw(plugins omp .omp-plugin pi opencode codex .agents/plugins copilot .github/plugin cursor .cursor-plugin kiro antigravity hermes openclaw package.json .antigravity-plugin mcp_config.json hooks.json);
+my @managed = qw(plugins omp .omp-plugin pi opencode codex .agents/plugins copilot .github/plugin cursor .cursor-plugin grok .grok-plugin kiro antigravity hermes openclaw package.json .antigravity-plugin mcp_config.json hooks.json);
 
 my %plugin_of = (prod => 'hep', qa => 'hep-qa');
 my %hepm_url = (prod => 'https://gw.mcp.hep.dev/', qa => 'https://gw.mcp.qa.hep.dev/');
@@ -83,6 +84,12 @@ my %harnesses = (
     name => 'GitHub Copilot CLI',
     dir => 'copilot',
     config => q{Copilot CLI's `~/.copilot` (its `providers.json`, `mcp-config.json`, plugins and settings)},
+    templates => 1,
+  },
+  grok => {
+    name => 'Grok Build',
+    dir => 'grok',
+    config => q{Grok's `~/.grok/config.toml`, its plugins or its MCP servers},
     templates => 1,
   },
   # hep has no Gateway install for Cursor, Kiro and Antigravity, and a Registry install (skills) only for Cursor:
@@ -222,6 +229,7 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
   my $antigravity = $harness eq 'antigravity';
   my $copilot = $harness eq 'copilot';
   my $cursor = $harness eq 'cursor';
+  my $grok = $harness eq 'grok';
   my $plugin_provider = $h->{plugin_provider};
   # Copilot also namespaces commands, but a personal skill shadows a plugin
   # skill of the same name before that happens. Keep its folder prefix.
@@ -253,7 +261,7 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
   $vars{hepm} = {
     'claude-code' => "plugin:$plugin:hepm", omp => "$plugin:hepm", pi => $hepm_name, opencode => $hepm_name, codex => $hepm_name,
     kiro => "power-$plugin-hepm", antigravity => "${plugin}_hepm",
-    copilot => $hepm_name, cursor => $hepm_name, hermes => $hepm_name, openclaw => $hepm_name,
+    copilot => $hepm_name, cursor => $hepm_name, grok => $hepm_name, hermes => $hepm_name, openclaw => $hepm_name,
   }->{$harness};
   # Pi names a tool mcp__<server>__<tool>.
   ($vars{hepm_tools} = $hepm_name) =~ tr{-}{_} if $harness eq 'pi';
@@ -268,12 +276,14 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
     cursor => "run `/mcp list` in Cursor CLI, select `$vars{hepm}` (its identifier is `plugin-$plugin-$vars{hepm}`) and choose Login, "
       . "once in each repository and worktree, as Cursor keeps this sign-in per repository; "
       . "`cursor-agent mcp` in a terminal does not see a plugin's servers",
+    grok => "run `/mcps` in Grok, press Enter on `Plugin: $plugin`, select `$vars{hepm}` and press `i`, then open the address that Grok shows (`c` copies it)",
     kiro => "in Kiro CLI press Ctrl+Y while it says that `$vars{hepm}` requires OAuth, or run `/mcp` and press Enter on it, then open the address that Kiro prints and copies (it opens no browser itself); "
       . "in Kiro IDE the MCP Servers view of the Kiro panel shows whether it is connected",
     antigravity => "run `/plugin` in Antigravity CLI, expand `$plugin` under Installed and choose Sign in (`/mcp` shows hepm under Plugins, `[Authed]` once it is); in the Antigravity App, open `$plugin` under Plugins > Installed, which says Sign in required, and sign in",
   }->{$harness};
   # Where signing in again is not how to choose another workspace.
   $vars{hepm_switch} = {
+    grok => "end the sign-in under Profile and sign-in in hepos Accounts ($accounts_console{$env}/profile#harness-sessions), as Grok has no command for it, start a new session and sign in again",
     kiro => "run `/mcp` in Kiro CLI, press Ctrl+A on `$vars{hepm}` and open the address it prints",
     antigravity => "run `/plugin` in Antigravity CLI, expand `$plugin` under Installed, choose Sign out, confirm with `y`, then choose Sign in",
   }->{$harness} // $vars{hepm_sign_in};
@@ -281,11 +291,12 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
   if ($plugin_provider) {
     $vars{gateway_key} = $env eq 'prod' ? 'HEPOS_GATEWAY_API_KEY' : 'HEPOS_QA_GATEWAY_API_KEY';
     $vars{realm} = $env eq 'prod' ? 'prod' : 'qa.hep.dev';
-  } elsif ($copilot || $cursor || $kiro || $antigravity) {
+  } elsif ($copilot || $cursor || $grok || $kiro || $antigravity) {
     $vars{install_command} = {
       copilot => "`copilot plugin marketplace add hepdevorg/hep-plugins`, then `copilot plugin install $plugin\@hepos`",
       cursor => "run `cursor-agent plugin marketplace add https://github.com/hepdevorg/hep-plugins`, "
         . "then install `$plugin` from the Marketplace tab of `/plugin` and start a new session",
+      grok => "`grok plugin install 'hepdevorg/hep-plugins#grok/$plugin' --trust`",
       kiro => "Import power from a repository URL with `$repository_tree/kiro/$plugin`",
       antigravity => "`agy plugin install $repository_tree/antigravity/$plugin`",
     }->{$harness};
@@ -307,6 +318,7 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
     codex => '`codex plugin marketplace upgrade hepos`, then restart Codex',
     copilot => "`copilot plugin update $plugin\@hepos`, then restart Copilot CLI",
     cursor => "`cursor-agent plugin marketplace update hepos` in a terminal, then restart Cursor CLI",
+    grok => "`grok plugin update $plugin` in a terminal, then start a new session",
     kiro => "for a power installed from a clone (always so in Kiro CLI) `git pull` in the clone, then `kiro-cli powers install <clone>/kiro/$plugin` in a terminal, which replaces the installed copy, then start a new session; "
       . "for one that Kiro IDE imported, Check for updates on it in the Powers panel, then Install updates",
     antigravity => "`agy plugin install $repository_tree/antigravity/$plugin`, which replaces the installed copy, then start a new conversation",
@@ -320,13 +332,14 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
     (frontmatter_field($text, 'name') // '') eq $skill or fail("src/skills/$skill/SKILL.md is not named $skill");
     my $only = $built_in{$skill} ? undef : frontmatter_field($text, 'harnesses');
     next if defined $only && !grep { $_ eq $harness } split ' ', $only;
-    my $name = $namespaced ? $skill : "$plugin-" . $skill =~ s/^hepos-//r;
+    # The skill panel is /<plugin> itself, where a harness has no place for the panel of the others.
+    my $name = $namespaced ? $skill : $skill eq 'panel' ? $plugin : "$plugin-" . $skill =~ s/^hepos-//r;
     $name =~ /^[a-z0-9]+(?:-[a-z0-9]+)*$/ && length $name <= 64 or fail("skill name $name is not lowercase-hyphen within 64 characters");
     grep { $_ eq $name } values %name_of and fail("two skills of $plugin in $h->{name} are named $name");
     $name_of{$skill} = $name;
     $skills{$skill} = $claude || $copilot || $antigravity ? "/$plugin:$name" : $codex ? "\$$plugin:$name" : $harness eq 'opencode' ? "\@$name"
       : $harness eq 'hermes' ? "$plugin:$name" : $harness eq 'openclaw' ? "/skill $name"
-      : $cursor || $kiro ? "/$name" : "/skill:$name";
+      : $cursor || $grok || $kiro ? "/$name" : "/skill:$name";
   }
 
   # Fixed text for the system prompt of harnesses that also serve chat channels: it can
@@ -369,10 +382,11 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
   }
 
   spew("$out/env", "$env\n");
-  if ($claude || $codex || $copilot) {
+  if ($claude || $codex || $copilot || $grok) {
     copy_executable("$src/scripts/$_", "$out/scripts/$_") for qw(commit subagent);
   }
-  if ($claude || $copilot) {
+  copy_executable("$src/scripts/notes", "$out/scripts/notes") if $grok;
+  if ($claude || $copilot || $grok) {
     spew("$out/scripts/prompt.mjs", slurp("$src/scripts/prompt.mjs"));
     copy_executable("$src/scripts/prompt", "$out/scripts/prompt");
   }
@@ -471,6 +485,15 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
     spew("$out/hooks/hooks.json", slurp("$src/hooks/hooks.json"));
     copy_executable("$src/scripts/brain-decline", "$out/scripts/brain-decline");
     copy_executable("$src/scripts/apart", "$out/scripts/apart");
+    # Grok Build also loads the plugins of Claude Code, and prefers them to its own of the same name. It reads this
+    # manifest before Claude Code's: there this plugin has another name and nothing in it, so only grok/<plugin> counts.
+    my $none = './.grok-plugin/none.json';
+    spew("$out/.grok-plugin/plugin.json", json_text({
+      name => "$plugin-claude-code",
+      description => "hepos for Claude Code. It does nothing in Grok Build, which has its own: grok plugin install 'hepdevorg/hep-plugins#grok/$plugin' --trust",
+      skills => [], hooks => $none, mcpServers => $none,
+    }));
+    spew("$out/.grok-plugin/none.json", "{}\n");
     spew("$out/hooks/panel.ts", render(slurp("$src/hooks/panel.ts"), \%vars, \%conditions, \%skills, 'src/hooks/panel.ts'));
     # What the panel shares with omp and Pi, without the parts that need Node.js.
     spew("$out/scripts/$_.ts", slurp("$src/scripts/$_.ts")) for qw(brain-file brain-setup claude-host claude-live clipboard hep-tools hub ink limits mcp-search openers panel-layout panel-state panel-steps report session-usage spend-view);
@@ -552,7 +575,7 @@ sub generate_codex_catalog {
   }));
 }
 
-sub generate_cli_catalog { # Both CLIs prefer their own catalog to .claude-plugin/marketplace.json.
+sub generate_cli_catalog { # These CLIs prefer their own catalog to .claude-plugin/marketplace.json.
   my ($out_root, $harness, $dir) = @_;
   my $name = $harnesses{$harness}{name};
   my $description = $harness eq 'cursor'
@@ -586,6 +609,18 @@ sub generate_antigravity_root {
   spew("$out_root/hooks.json", slurp("$plugin/hooks.json") =~ s{\./scripts/}{./antigravity/hep/scripts/}gr);
 }
 
+# `grok plugin install hepdevorg/hep-plugins`, without #grok/hep, takes the repository's root for one plugin.
+# This makes it grok/hep. The hooks are in the manifest because their scripts are elsewhere from here.
+sub generate_grok_root {
+  my ($out_root) = @_;
+  my $plugin = "$out_root/grok/hep";
+  my $root_manifest = decode_json(slurp("$plugin/plugin.json"));
+  $root_manifest->{skills} = './grok/hep/skills';
+  $root_manifest->{mcpServers} = './grok/hep/.mcp.json';
+  $root_manifest->{hooks} = decode_json(slurp("$plugin/hooks/hooks.json") =~ s{(\$\{GROK_PLUGIN_ROOT\})/scripts/}{$1/grok/hep/scripts/}gr);
+  spew("$out_root/.grok-plugin/plugin.json", json_text($root_manifest));
+}
+
 sub generate_omp_catalog {
   my ($out_root) = @_;
   for my $entry (@{ $omp_catalog->{plugins} }) {
@@ -604,8 +639,10 @@ sub generate {
   generate_codex_catalog($out_root);
   generate_cli_catalog($out_root, 'copilot', '.github/plugin');
   generate_cli_catalog($out_root, 'cursor', '.cursor-plugin');
+  generate_cli_catalog($out_root, 'grok', '.grok-plugin');
   generate_omp_catalog($out_root);
   generate_antigravity_root($out_root);
+  generate_grok_root($out_root);
   spew("$out_root/package.json", package_json(package_fields('pi', 'prod', './pi/hep')));
 }
 

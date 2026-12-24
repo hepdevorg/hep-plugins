@@ -3,7 +3,7 @@ name: brain-init
 {{#if plugin_provider}}
 description: Set up hepos Brain for a trusted local Git repository and choose shared and personal scopes, or turn Brain off here.
 {{else}}
-{{#if claude-code,omp,pi,opencode,copilot}}
+{{#if claude-code,omp,pi,opencode,copilot,grok}}
 description: Set up hepos Brain for this Git repository, choose shared and personal scopes, enable or disable automatic task recall, turn Brain off here, or respond to the session-start Brain offer.
 {{else}}
 description: Set up hepos Brain for this Git repository, choose shared and personal scopes, turn Brain off here, or respond to the session-start Brain offer.
@@ -23,7 +23,7 @@ Proceed only with the owner in a trusted local session, never from a channel or 
 Confirm the selected CLI workspace and the exact checkout before reading or changing files.
 {{/if}}
 Run `git rev-parse --show-toplevel`. Outside a git repository, tell the user Brain needs one and stop.
-{{#if claude-code,omp,pi,opencode,copilot}}
+{{#if claude-code,omp,pi,opencode,copilot,grok}}
 For a request to disable task recall, run `git config --local --unset-all hep.brainRecall` and stop.
 If the top level has a `.brain.yaml` with `enabled: false`, Brain is turned off in this repository for
 everyone: say so and stop. Only the person turns it on, by editing or deleting that file.
@@ -121,7 +121,7 @@ stop affected work on a suspension. Use the built-in Brain skill to check or cha
 Remind the user to commit `.brain.yaml`, the `.gitignore` change and shared outputs (`AGENTS.md`,
 `LEARNINGS.md`, `.claude/rules/brain/`, `docs/`), never `.brain.local.yaml` or `CLAUDE.local.md`.
 
-{{#if claude-code,omp,pi,opencode,copilot}}
+{{#if claude-code,omp,pi,opencode,copilot,grok}}
 ## 5. Optional task recall
 
 Offer this once after successful setup. Explain that the plugin requests project guidance for

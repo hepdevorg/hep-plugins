@@ -11,7 +11,7 @@ import argparse, collections, glob, json, os, re, shutil, subprocess, sys, tempf
 
 TOOLS = {  # package directory: where the package names its MCP servers
     "plugins": ".mcp.json", "omp": ".mcp.json", "codex": ".mcp.json", "copilot": "mcp.json", "cursor": "mcp.json",
-    "kiro": "mcp.json", "antigravity": "mcp_config.json", "pi": "*.ts", "opencode": "server.ts",
+    "grok": ".mcp.json",    "kiro": "mcp.json", "antigravity": "mcp_config.json", "pi": "*.ts", "opencode": "server.ts",
     "hermes": None, "openclaw": None,  # there the person adds hepm
 }
 SERVERS = re.compile(r"registerMcpServer\?\.\(|editor\.set\(")
@@ -102,7 +102,7 @@ def tool_lists(root, beside):
         path = f"{work}/bin"
         os.mkdir(path)
         # Not the folder a tool is in: hep can be there too, and no hook may find it.
-        for name in ("claude", "omp", "codex", "copilot", "pi", "node"):
+        for name in ("claude", "omp", "codex", "copilot", "grok", "pi", "node"):
             if shutil.which(name):
                 os.symlink(shutil.which(name), f"{path}/{name}")
         for tool, lists in LISTS.items():
@@ -124,7 +124,7 @@ def tool_lists(root, beside):
             env = {"HOME": home, "PATH": f"{path}:/usr/bin:/bin", "LANG": "C.UTF-8", "TERM": "dumb", "GIT_CONFIG_GLOBAL": "/dev/null",
                    "HTTPS_PROXY": dead, "HTTP_PROXY": dead, "https_proxy": dead, "http_proxy": dead, "NO_PROXY": "127.0.0.1",
                    "ANTHROPIC_BASE_URL": dead, "ANTHROPIC_API_KEY": "none", "CLAUDE_CODE_MAX_RETRIES": "0", "DISABLE_AUTOUPDATER": "1",
-                   "COPILOT_AUTO_UPDATE": "false"}
+                   "COPILOT_AUTO_UPDATE": "false", "GROK_DISABLE_AUTOUPDATER": "1"}
 
             def run(*command, send=""):
                 try:
@@ -135,7 +135,9 @@ def tool_lists(root, beside):
 
             names = lists(run, root)
             names = [re.sub(r"^skill:", "", name) for name in names if re.match(r"(skill:)?(hep\b|hep-|hepos-|hep:|hep-qa:|team-notes)", name)]
-            expected = 2 * len(glob.glob(f"{root}/{PACKAGES[tool]}/hep/skills/*")) + 1
+            # A skill named like the plugin itself, as in Grok, is not in skills below: neither are commands of that name.
+            folders = [os.path.basename(folder) for folder in glob.glob(f"{root}/{PACKAGES[tool]}/hep/skills/*")]
+            expected = 2 * len([folder for folder in folders if folder != "hep"]) + 1
             skills = [name for name in names if not re.fullmatch(r"hep(-qa)?", name)]
             if len(set(skills)) < expected:
                 problems.append(f"{tool}: lists {len(set(skills))} of the {expected} skills, so this proves nothing")
@@ -190,8 +192,20 @@ def pi(run, root):
     return []
 
 
-LISTS = {"claude": claude, "omp": omp, "codex": codex, "copilot": copilot, "pi": pi}
-PACKAGES = {"claude": "plugins", "omp": "omp", "codex": "codex", "copilot": "copilot", "pi": "pi"}
+def grok(run, root):
+    """Beside Claude Code's plugins, which Grok loads too: there they have to be empty."""
+    if shutil.which("claude"):
+        marketplace("claude")(run, root)
+    for plugin in ("hep", "hep-qa"):
+        run("grok", "plugin", "install", f"{root}/grok/{plugin}", "--trust")
+    report = json.loads(run("grok", "inspect", "--json") or '{"skills": [], "mcpServers": []}')
+    if len(report["mcpServers"]) != 2:
+        problems.append(f"grok's own list: {len(report['mcpServers'])} servers for hepm and hepm-qa")
+    return [skill["name"] for skill in report["skills"]]
+
+
+LISTS = {"claude": claude, "omp": omp, "codex": codex, "copilot": copilot, "grok": grok, "pi": pi}
+PACKAGES = {"claude": "plugins", "omp": "omp", "codex": "codex", "copilot": "copilot", "grok": "grok", "pi": "pi"}
 
 parser = argparse.ArgumentParser(usage=__doc__.splitlines()[0].removeprefix("Usage: "))
 parser.add_argument("--tools", action="store_true")

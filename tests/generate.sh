@@ -33,7 +33,7 @@ check 'plugins/hep: the panel compares plugin releases with its own' \
 built_in=$(sed -n 's/^skill hepos-\(.*\)$/hepos-\1 \1/p; s/^skill \(.*\)$/\1/p' "$tree/src/skills.lock" | tr '\n' ' ')
 
 for plugin_dir in plugins/hep plugins/hep-qa omp/hep omp/hep-qa pi/hep pi/hep-qa opencode/hep opencode/hep-qa codex/hep codex/hep-qa \
-  copilot/hep copilot/hep-qa cursor/hep cursor/hep-qa kiro/hep kiro/hep-qa antigravity/hep antigravity/hep-qa \
+  copilot/hep copilot/hep-qa cursor/hep cursor/hep-qa grok/hep grok/hep-qa kiro/hep kiro/hep-qa antigravity/hep antigravity/hep-qa \
   hermes/hep hermes/hep-qa openclaw/hep openclaw/hep-qa; do
   dir=$tree/$plugin_dir
   case $plugin_dir in
@@ -86,6 +86,16 @@ for plugin_dir in plugins/hep plugins/hep-qa omp/hep omp/hep-qa pi/hep pi/hep-qa
       check "$plugin_dir: it can install skills, and Cursor CLI takes no agents" \
         eq "$(contains "$setup" "hep skills add <name> --harness cursor --env $env" && lacks "$setup$doctor" 'hep subagent' && echo ok)" ok
       ;;
+    grok)
+      check "$plugin_dir: the user sets models up in their own terminal, for this harness and scope" \
+        contains "$setup" "
+hep install --harness grok --env $env
+"
+      check "$plugin_dir: it can install skills, and Grok takes no agents" \
+        eq "$(contains "$setup" "hep skills add <name> --harness grok --env $env" && lacks "$setup$doctor" 'hep subagent' && echo ok)" ok
+      check "$plugin_dir: Setup signs hepm in where Grok does it, and offers no other hep installer" \
+        eq "$(contains "$setup" "select \`$server\` and press \`i\`" && printf '%s' "$setup" | grep -c 'hep install [a-z]')" 0
+      ;;
     hermes | openclaw)
       check "$plugin_dir: Setup requests native OAuth for its own endpoint" \
         contains "$setup" "$mcp --auth oauth"
@@ -137,6 +147,17 @@ for plugin_dir in plugins/hep plugins/hep-qa omp/hep omp/hep-qa pi/hep pi/hep-qa
         eq "$(json_field "$dir/hooks/hooks.json" 'list(j["hooks"])'):$(find "$dir/scripts" \( -name 'prompt*' -o -name task-recall.mjs \) -print)" "['sessionStart']:"
       check "$plugin_dir: Doctor installs from the marketplace" \
         contains "$doctor" '`cursor-agent plugin marketplace add https://github.com/hepdevorg/hep-plugins`'
+      ;;
+    grok/*)
+      check "$plugin_dir: $server is the only server, at the $env URL" \
+        eq "$(json_field "$dir/.mcp.json" '[(k, v) for k, v in j["mcpServers"].items()]')" "[('$server', {'type': 'http', 'url': '$mcp'})]"
+      check "$plugin_dir: /$plugin is a skill the agent does not start by itself" \
+        eq "$(sed -n 's/^name: //p; s/^disable-model-invocation: //p' "$dir/skills/$plugin/SKILL.md" | tr '\n' ' ')" "$plugin true "
+      check "$plugin_dir: Doctor installs from the repository" \
+        contains "$doctor" "\`grok plugin install 'hepdevorg/hep-plugins#$plugin_dir' --trust\`"
+      check "$plugin_dir: the Claude Code plugin of the same name is empty in Grok, which would prefer it, and has another name" \
+        eq "$(json_field "$tree/plugins/$plugin/.grok-plugin/plugin.json" '(j["name"], j["skills"], j["hooks"], j["mcpServers"])'):$(cat "$tree/plugins/$plugin/.grok-plugin/none.json")" \
+        "('$plugin-claude-code', [], './.grok-plugin/none.json', './.grok-plugin/none.json'):{}"
       ;;
     pi/* | opencode/*) check "$plugin_dir: no .mcp.json (the harness reads none; the extension or plugin registers hepm)" [ ! -e "$dir/.mcp.json" ] ;;
     kiro/*) check "$plugin_dir: hepm is the only server of the 1.1 mcp.json, streamable HTTP at the $env URL, and no .mcp.json" \
@@ -227,6 +248,7 @@ check 'brain-init offers task recall only where a hook runs it' \
   sh -c 'grep -q hep.brainRecall "$1/plugins/hep/skills/brain-init/SKILL.md" &&
     grep -q hep.brainRecall "$1/omp/hep/skills/hep-brain-init/SKILL.md" &&
     grep -q hep.brainRecall "$1/copilot/hep/skills/hep-brain-init/SKILL.md" &&
+    grep -q hep.brainRecall "$1/grok/hep/skills/hep-brain-init/SKILL.md" &&
     ! grep -q hep.brainRecall "$1/cursor/hep/skills/hep-brain-init/SKILL.md" "$1/codex/hep/skills/brain-init/SKILL.md" "$1/kiro/hep/skills/hep-brain-init/SKILL.md" "$1/antigravity/hep/skills/hep-brain-init/SKILL.md" &&
     [ ! -e "$1/codex/hep/scripts/task-recall.mjs" ] && [ ! -e "$1/kiro/hep/scripts/task-recall.mjs" ] && [ ! -e "$1/antigravity/hep/scripts/task-recall.mjs" ]' sh "$tree"
 check 'codex/hep: the manifest has the release version and points at the skills, hepm and the hook' \
@@ -351,8 +373,8 @@ check 'generate --check: fails when the root package.json was edited' refuses_st
 scratch codex-catalog
 rm "$stale/.agents/plugins/marketplace.json"
 check 'generate --check: fails when the Codex catalog is missing' refuses_stale
-for target in copilot cursor; do
-  case $target in copilot) catalog=.github/plugin ;; cursor) catalog=.cursor-plugin ;; esac
+for target in copilot cursor grok; do
+  case $target in copilot) catalog=.github/plugin ;; cursor) catalog=.cursor-plugin ;; grok) catalog=.grok-plugin ;; esac
   check "$target catalog: lists both plugins, in $target/, with the release version" \
     eq "$(json_field "$tree/$catalog/marketplace.json" '(j["name"], [(p["name"], p["source"], p["version"]) for p in j["plugins"]], "omp" in json.dumps(j))')" \
     "('hepos', [('hep', './$target/hep', '$release'), ('hep-qa', './$target/hep-qa', '$release')], False)"
@@ -360,6 +382,17 @@ for target in copilot cursor; do
   rm "$stale/$catalog/marketplace.json"
   check "generate --check: fails when the $target catalog is missing" refuses_stale
 done
+check 'the repository as one Grok plugin is grok/hep, with every script and folder where its manifest says' "$python" - "$tree" <<'PY'
+import json, os, re, sys
+tree = sys.argv[1]
+root, hep = (json.load(open(f"{tree}/{path}")) for path in (".grok-plugin/plugin.json", "grok/hep/plugin.json"))
+assert {key: root[key] for key in hep} == hep, root
+assert os.path.isfile(f"{tree}/{root['skills']}/hep-setup/SKILL.md") and os.path.isfile(f"{tree}/{root['mcpServers']}")
+own = json.load(open(f"{tree}/grok/hep/hooks/hooks.json"))["hooks"]
+assert set(own) == set(root["hooks"]["hooks"])
+scripts = re.findall(r"\$\{GROK_PLUGIN_ROOT\}(/[\w./-]+)", json.dumps(root["hooks"]))
+assert len(scripts) == 6 and all(os.access(tree + script, os.X_OK) for script in scripts), scripts
+PY
 scratch kiro
 rm "$stale/kiro/hep/hooks.json"
 check 'generate --check: fails when a Kiro output is missing' refuses_stale

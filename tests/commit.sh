@@ -6,7 +6,7 @@
 committed() { # committed <harness argument, or ''> <JSON fields>: runs the hook; prints its text
   printf '{"cwd":"%s","tool_name":"Bash",%s}\n' "$case_dir/project" "$2" |
     env -i PATH="$case_dir/bin:$case_path" HOME="$case_dir/home" FAKE_HEP="$case_dir/fake" \
-      CLAUDE_PLUGIN_DATA="$case_dir/data" PLUGIN_DATA="$case_dir/data" COPILOT_PLUGIN_DATA="$case_dir/data" \
+      CLAUDE_PLUGIN_DATA="$case_dir/data" PLUGIN_DATA="$case_dir/data" COPILOT_PLUGIN_DATA="$case_dir/data" XDG_STATE_HOME="$case_dir/state" \
       sh "$case_dir/plugin/scripts/commit" ${1:+"$1"} > "$case_dir/out"
   "$python" -c '
 import json, sys
@@ -63,10 +63,12 @@ commit one
 long '' "\"session_id\":\"s1\",$command,\"tool_response\":{\"stdout\":\"$(cat "$work/long")\"},\"duration_ms\":20"
 check 'commit: 200 KB of output does not delay the note' contains "$text" 'capture it with /hep:hepos-brain'
 
-for harness in codex copilot; do
+for harness in codex copilot grok; do
   case $harness in
     codex) session='"session_id":"s1"' skill='$hep:hepos-brain' ;;
     copilot) session='"sessionId":"s1"' skill='/hep:hep-brain' ;;
+    # Grok says how long a failed command took too, and names a subagent only in the path of its transcript.
+    grok) session='"session_id":"s1","transcript_path":"/t/s1/s1.jsonl","tool_name":"run_terminal_command","duration_ms":60000' skill='/hep-brain' ;;
   esac
   new_case "commit-$harness" "$harness/hep"
   git init -q "$case_dir/project"
@@ -77,6 +79,8 @@ for harness in codex copilot; do
   check "commit ($harness): nothing after a quiet commit, which a quiet failure looks like" \
     eq "$(committed "$harness" "$session,\"tool_input\":{\"command\":\"git commit -qm one\"},\"tool_response\":\"\"")" ''
   sha=$(git -C "$case_dir/project" rev-parse --short HEAD)
+  [ "$harness" != grok ] || check "commit ($harness): nothing to a subagent, which cannot ask" \
+    eq "$(committed "$harness" "$(echo "$session" | sed 's#/t/s1/#/t/s1/subagents/a1/#'),$command,\"tool_response\":\"[main $sha] one\\\\n\"")" ''
   text=$(committed "$harness" "$session,$command,\"tool_response\":\"[main (root-commit) $sha] one\\\\n\"")
   check "commit ($harness): suggests its own skill" contains "$text" "capture it with $skill"
   long "$harness" "$(echo "$session" | sed 's/s1/s2/'),$command,\"tool_response\":\"[main $sha] one\\\\n$(cat "$work/long")\""

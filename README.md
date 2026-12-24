@@ -1,7 +1,7 @@
 # hep-plugins
 
-The `hepos` plugin marketplace for Claude Code, omp, Codex, [GitHub Copilot CLI](#github-copilot-cli)
-and [Cursor CLI](#cursor-cli), the `hep` package for Pi, the `hep`
+The `hepos` plugin marketplace for Claude Code, omp, Codex, [GitHub Copilot CLI](#github-copilot-cli),
+[Grok Build](#grok-build) and [Cursor CLI](#cursor-cli), the `hep` package for Pi, the `hep`
 plugin for OpenCode, the `hep` power for Kiro and native plugins for Antigravity,
 [Hermes Agent](#hermes-agent) and [OpenClaw](#openclaw). All include skills and support hepm's
 tools, including Brain. hepos Gateway models work in all of them except Cursor CLI, Kiro and the
@@ -20,13 +20,13 @@ would change and asks first. Sign in privately in the harness or your own termin
 
 **No working model?** [Install hep](https://github.com/hepdevorg/hep-cli#install) if needed,
 then run `hep doctor --harness omp --env prod` in a terminal. Substitute `claude-code`, `pi`,
-`opencode`, `codex`, `copilot`, `cursor`, `kiro`, `antigravity`, `hermes` or `openclaw` as appropriate, `qa` for `hep-qa`, and add
+`opencode`, `codex`, `copilot`, `grok`, `cursor`, `kiro`, `antigravity`, `hermes` or `openclaw` as appropriate, `qa` for `hep-qa`, and add
 `--omp-profile work` for a named omp profile. This is an offline check. Add `--probe` for
 bounded authenticated reads with existing CLI credentials, not a paid model turn. Check live
 connections and the selected model in the harness. A listed model does not prove inference.
 
 The Setup and Doctor skills are instructions for the agent, so each use is a normal, paid model turn.
-The checks above, `hep` in a terminal and the `/hep` panel of Claude Code, omp, Pi and OpenCode are not.
+The checks above, `hep` in a terminal and the `/hep` panel of Claude Code, omp, Pi and OpenCode are not. `/hep` in Grok Build is.
 
 **Installed it before 24 December 2026?** Then your tool still uses the old address, `hepdevorg/hep-plugin`. It
 installs nothing newer than 0.11.0 and does not say so. The
@@ -35,7 +35,7 @@ moves you and keeps your sign-ins and settings.
 
 ### The hep command
 
-`hep install --harness <tool>` in a terminal gives Claude Code, omp, Codex, OpenCode, Pi or Copilot CLI your hepos
+`hep install --harness <tool>` in a terminal gives Claude Code, omp, Codex, OpenCode, Pi, Copilot CLI or Grok Build your hepos
 models, and this plugin where it is missing. In Kiro and Antigravity it installs just the plugin. It asks before it
 changes anything and keeps your own settings; `--dry-run` only shows the changes. Without `--harness` you choose from
 the tools you have. `hep uninstall --harness <tool> --env prod` takes out everything that hep set up there, the
@@ -452,11 +452,81 @@ Skip what you never installed. This leaves hepm's sign-in, because Copilot CLI h
 Sign it out in [hepos Accounts](https://app.accounts.hep.dev/profile#harness-sessions), under **Profile and
 sign-in**. Its files are in `~/.copilot/mcp-oauth-config/`, together with those of your other MCP servers.
 
+### Grok Build
+
+Grok Build is xAI's coding tool in the terminal, and what Cursor's CLI became. Run `grok --version`: this section
+is for versions that start with `2.`; we tested 2.0.25. If you have no `grok` but `cursor-agent`, see [Cursor CLI](#cursor-cli).
+
+In a terminal, `hep install --harness grok` sets up your hepos models and this plugin. For the plugin alone:
+
+```sh
+grok plugin install 'hepdevorg/hep-plugins#grok/hep' --trust
+```
+
+`--trust` lets the plugin's hooks and its server run; without it Grok only shows what it would install. In a new
+session you then have the skills `/hep-setup` and so on, hepm and the session start. Grok runs hooks only in folders
+that you trust, and asks when you first open one.
+
+**Sign in to hepm.** Type `/mcps`, press Enter on **Plugin: hep**, select `hepm` and press `i`. Grok shows an address: press
+`c` to copy it and open it in your browser. One sign-in counts for all your folders. When it has ended, `/mcps` says
+"needs sign-in"; Grok says nothing by itself. `grok mcp` in a terminal neither lists hepm nor signs in to it.
+
+**hepos models:** run `hep install --harness grok` in a terminal. Start a new session and choose one with `/model hep/<id>`, or from the list that `/model` opens. These models need no Grok
+sign-in; the file `~/.grok/config.toml` holds no credential, as Grok asks hep for one. **Whatever Grok asks the model you
+chose is charged in hepos**, also small requests of its own, such as the title of a session and the suggestion for your
+next message. `prompt_suggestions = false` under `[ui]` in that file turns the suggestions off. The session start
+refreshes the models at most every 6 h; new ones are there in the next session.
+
+- **`/hep`** has the agent show your hepos at a glance: spending, approvals, Brain and what needs you. Grok lets no
+  plugin draw a panel, so this is a normal, paid model turn. `!hep overview` in Grok runs without one, but Grok sends what
+  it printed along with your next message. `hep overview` in another terminal stays there.
+- **Notices** come to you, above your first message: hepm needs its sign-in, hep's sign-in has ended, a new version is out.
+- **Brain:** Grok gives the agent nothing that a plugin says at the start of a session. So the
+  [Brain line](#session-start) comes with the result of the agent's first tool call.
+- **Brain reads:** in Grok's default mode a model reviews each call first. Without a Grok sign-in it could not, and Grok asked
+  us each time. When it asks, **Always allow: (Hepm) Brain Recall** counts for that folder. `grok -p` cannot ask
+  and refuses. To allow the reads everywhere, add this to `~/.grok/config.toml`:
+
+  ```toml
+  [permission]
+  allow = ["MCPTool(hepm__brain_recall)", "MCPTool(hepm__brain_search)", "MCPTool(hepm__brain_related)", "MCPTool(hepm__brain_get)"]
+  ```
+
+- **[Approved skills](#approved-skills-and-agents):** Grok reads the copy in `~/.agents/skills`, and also `~/.claude/skills`. It
+  shows a skill that is in both once. hep installs no agents for Grok.
+- **Your settings:** Grok writes `~/.grok/config.toml` anew when it installs a plugin or saves your choice of `/model`, and drops
+  the comments in it. `hep install` keeps a backup from before its first change.
+- **Claude Code on the same computer:** Grok also loads Claude Code's plugins. Ours for Claude Code is empty in Grok, so
+  nothing comes twice. `/plugins` can show it as `hep-claude-code`; leave it. A Claude Code plugin from before this version
+  is not empty yet, and hides the one for Grok: update it with
+  `claude plugin marketplace update hepos && claude plugin update hep@hepos`.
+
+To update, run `grok plugin update hep` in a terminal and start a new session. We saw no automatic update.
+
+To remove everything, run in a terminal:
+
+```sh
+hep uninstall --harness grok --env prod
+grok plugin uninstall hep --confirm
+rm -rf ~/.local/state/hep-plugin/grok-hep
+```
+
+The first line takes out the models, a hepos model that you chose as the default, and the plugin if hep installed it; the
+second then says "not found". This leaves hepm's sign-in, because Grok has no command that ends
+it. Sign it out in [hepos Accounts](https://app.accounts.hep.dev/profile#harness-sessions), under **Profile and sign-in**. To use
+another workspace, do the same, then sign in again.
+
+**Do not run `grok plugin marketplace remove hepos` if you also use Claude Code.** Grok lists Claude Code's marketplaces as its own,
+and that command deletes this one from Claude Code too.
+
 ### Cursor CLI
 
-This covers the `cursor-agent` command whose `--version` starts with a year, such as `2026.12.15`. Cursor now
-calls it the legacy CLI. **Grok Build, its successor, is not supported yet.** If `cursor-agent --version`
-starts with `2.`, that command runs Grok Build; `cursor-agent update --channel cursor` switches back.
+This is for the older `cursor-agent`, which Cursor now calls its legacy CLI. Run `cursor-agent --version` to see which one you
+have:
+
+- It starts with a year, such as `2026.12.15`: you have Cursor CLI. Go on here.
+- It starts with `2.`: that command runs Grok Build now. Go to [Grok Build](#grok-build). To get Cursor CLI back, run
+  `cursor-agent update --channel cursor`.
 
 Sign in to Cursor, then add the marketplace in a terminal:
 
@@ -846,6 +916,10 @@ In Copilot CLI, `copilot plugin install hep-qa@hepos` installs `copilot/hep-qa` 
 `hep-qa-infra-messages`); in Cursor CLI, install `hep-qa` from the same marketplace (skills
 `/hep-qa-setup` and so on, MCP server `hepm-qa`). Both carry hep's release version and can be installed next to `hep`.
 
+In Grok Build, `grok plugin install 'hepdevorg/hep-plugins#grok/hep-qa' --trust` installs `grok/hep-qa` (skills `/hep-qa-setup` and
+so on, `/hep-qa`, MCP server `hepm-qa`, models `hep-qa-infra/<id>`). It carries hep's release version, follows `main` with
+`grok plugin update hep-qa`, and can be installed next to `hep`.
+
 In Hermes, install `hepdevorg/hep-plugins/hermes/hep-qa` and `hepdevorg/hep-plugins/hermes/hep-qa/provider`, and
 update `hep-qa` and `hep-qa-infra-gateway`. In OpenClaw, install
 `git:github.com/hepdevorg/hep-plugins@openclaw-qa` and update `hep-qa`. For both, replace the command `hep` with `hep-qa` (not the
@@ -858,7 +932,7 @@ in Hermes and `/skill hep-qa-setup` (`$hep-qa-setup` in `openclaw tui --local`) 
 **In Claude Code, enable one of the two, not both.** Claude Code has one Gateway setup, and the last `hep install`
 decides whether it points at prod or QA. When `hep status` shows Claude Code set up for both, the session-start
 hook says so, and `/hep:doctor` (or `/hep-qa:doctor`) helps identify which configuration is active before you
-choose what to keep. omp, OpenCode, Codex and Copilot CLI keep the prod and QA Gateways apart (`hep` and `hep-qa-infra` are separate
+choose what to keep. omp, OpenCode, Codex, Copilot CLI and Grok Build keep the prod and QA Gateways apart (`hep` and `hep-qa-infra` are separate
 providers), so there `hep` and `hep-qa` can be installed side by side; in Codex only one of the two can
 be the default provider (`--make-default`).
 
@@ -866,14 +940,15 @@ be the default provider (`--make-default`).
 
 ### Skills
 
-The plugin's own skills, as Claude Code, omp or Pi, OpenCode, Codex, and Cursor or Kiro name
+The plugin's own skills, as Claude Code, omp or Pi, OpenCode, Codex, and Grok, Cursor or Kiro name
 them (`hep-qa` names them `/hep-qa:setup`, `/skill:hep-qa-setup`, `@hep-qa-setup`, `$hep-qa:setup` and
 `/hep-qa-setup`). Copilot CLI and Antigravity add the plugin's name to the last form: `/hep:hep-setup`.
 
-| Claude Code | omp, Pi | OpenCode | Codex | Cursor, Kiro | What it does |
+| Claude Code | omp, Pi | OpenCode | Codex | Grok, Cursor, Kiro | What it does |
 |---|---|---|---|---|---|
 | `/hep:setup` | `/skill:hep-setup` | `@hep-setup` | `$hep:setup` | `/hep-setup` | Resume requested connections, starting with hepm, and say what to run in a terminal. Cursor and Kiro keep their own models |
 | `/hep:doctor` | `/skill:hep-doctor` | `@hep-doctor` | `$hep:doctor` | `/hep-doctor` | Compare local diagnostics with this session's provider, workspace and tool discovery. Give one next step without changing anything |
+| | | | | `/hep` (Grok only) | Shows spending, approvals, Brain and what needs you, where a plugin can draw no panel |
 | `/hep:reload-models` | | | | | Runs a Model refresh now |
 | `/hep:brain-init` | `/skill:hep-brain-init` | `@hep-brain-init` | `$hep:brain-init` | `/hep-brain-init` | Choose shared and personal scopes, review changes before sync, or explicitly remember a decline |
 | `/hep:hepos-todo` | `/skill:hep-todo` | `@hep-todo` | `$hep:hepos-todo` | `/hep-todo` | Run tracked work on hepos Todo with `hep todo`: publish a spec and its tickets as a plan, ask for approval, claim, hand off, finish, verify and triage |
@@ -916,7 +991,7 @@ hep skills update                       # everything you installed, or name some
 hep skills remove <name> --harness codex
 ```
 
-- **Skills** go into Claude Code, omp, Codex, OpenCode, Pi, Copilot CLI, Cursor CLI, Hermes and OpenClaw, **agents** into
+- **Skills** go into Claude Code, omp, Codex, OpenCode, Pi, Copilot CLI, Grok Build, Cursor CLI, Hermes and OpenClaw, **agents** into
   the first four and Copilot CLI. Start a new session to use them.
 - Most tools share one copy in `~/.agents/skills`. Kiro CLI and Antigravity CLI read that too.
 - In Hermes and OpenClaw every channel can use an installed skill.
@@ -942,7 +1017,8 @@ on the plugin's page in the App. Antigravity's OAuth client is a client ID metad
 `https://antigravity.google/oauth-callback`): the CLI prints the sign-in address and asks for the
 authorization code the callback page shows. Copilot CLI and Cursor CLI name the server `hepm`
 (`hepm-qa`), signed in with `/mcp auth hepm` and from `/mcp list` (in Cursor CLI once in each repository and worktree); Copilot CLI's plugin server takes
-precedence over a same-name one of your own.
+precedence over a same-name one of your own. Grok Build names it `hepm` (`hepm-qa`) too, signed in from `/mcps`,
+and there the plugin's server comes before one of that name from Claude Code's `~/.claude.json`.
 An existing stdio server can shadow the plugin's server
 or appear alongside it. OpenCode preserves existing entries, including disabled servers, timeouts,
 headers and OAuth settings. Review conflicts before signing in.
@@ -966,7 +1042,8 @@ both `hep` and `hep-qa`. So each kind of thing has one place:
 - **The workspace's Registry skills** go to `~/.agents/skills`, one folder each. The tools with a folder of their
   own (Claude Code, Hermes, OpenClaw) get theirs there as well. Never a third copy: Codex lists every copy, also an
   equal one, and only a link counts as the same. omp lists copies that differ. The others take one by name.
-- **The plugin** is installed from one place per tool. In Pi a second one, such as a checkout beside the
+- **The plugin** is installed from one place per tool. Grok Build loads Claude Code's plugins as well, so ours for Claude Code
+  is empty there ([Grok Build](#grok-build)). In Pi a second one, such as a checkout beside the
   package, stays silent but for a warning that names the one in use.
 
 | Tool | Reads these user folders for skills | A second hepm |
@@ -977,6 +1054,7 @@ both `hep` and `hep-qa`. So each kind of thing has one place:
 | OpenCode | `~/.agents/skills`, `~/.claude/skills`, `~/.config/opencode/skills` | replaces it |
 | Codex | `~/.agents/skills`, `~/.codex/skills` | replaces it |
 | Copilot CLI | `~/.agents/skills`, `~/.copilot/skills` | the plugin's wins |
+| Grok Build | `~/.agents/skills`, `~/.grok/skills`, `~/.claude/skills`, `~/.cursor/skills` | is listed beside the plugin's under another name |
 | Kiro, Antigravity | `~/.agents/skills`, `~/.kiro/skills` or `~/.gemini/config/skills` | is listed beside the plugin's |
 | Hermes | `~/.hermes/skills` | the plugin has none |
 | OpenClaw | `~/.agents/skills`, `~/.openclaw/skills` | the plugin has none |
@@ -1006,7 +1084,7 @@ substituting another rule.
 
 Your harness may retain excerpts in session history. The hook never sends prompt text or
 keywords to Brain, stores a copy of the response on disk, or records a vote. It needs Git,
-`hep` (on `PATH` or in `~/.local/bin`) and, in Claude Code and Copilot CLI, Node.js on `PATH`; without
+`hep` (on `PATH` or in `~/.local/bin`) and, in Claude Code, Copilot CLI and Grok Build, Node.js on `PATH`; without
 Node the hook does nothing. `jq` is only used in the setup example.
 
 Task recall runs in these harnesses; in every other one the agent recalls guidance itself.
@@ -1018,6 +1096,7 @@ Task recall runs in these harnesses; in every other one the agent recalls guidan
 | Pi | each prompt you submit | messages from extensions. A separately launched Pi process is a session of its own |
 | OpenCode | each prompt you submit | subagents |
 | Copilot CLI | each prompt you submit | prompts that start a skill, subagents |
+| Grok Build | each prompt you submit, once the agent has used a tool for it, and each subagent's task | prompts that start a skill or a command, and those the agent answers without a tool |
 
 Every matching prompt gets its references again, so a rule that changed, stopped or applies again shows
 with it. In Claude Code a text such as `/name …` counts as a command only when its name has a colon, starts
@@ -1035,6 +1114,10 @@ hook, leave subagents out. This keeps recall for your own prompts, in Claude Cod
 ```sh
 git config --local hep.brainRecallSubagents false
 ```
+
+Grok Build gives its agent nothing that a hook says when a prompt comes. There the plugin notes only that one came, reads
+your prompt from Grok's own transcript after the first tool call, and adds the references to that call's result. It also
+rewrites the call that starts a subagent, as in Claude Code.
 
 In omp and Pi references live in model context only, from your prompt until the next one, through
 compaction and background results. In omp a burst of subagents shares one successful Brain read for up to 30 seconds;
@@ -1067,11 +1150,11 @@ within an hour uses the answer. What the plugin keeps of it are a few words such
 not who you are. omp and Pi use only a fresh answer. An offer is not a decision: only an explicit request to
 remember a decline suppresses future Brain offers across profiles for that repository.
 
-You read these notices yourself in omp and Pi. In Claude Code and Codex you read those about an ended
+You read these notices yourself in omp, Pi and Grok Build. In Claude Code and Codex you read those about an ended
 sign-in and a newer release, and in Copilot CLI the one about an ended sign-in, unless `model` in the repository's or your own
 settings there names a model that is not a hepos one. A plugin sees neither `--model` nor that `copilot -p` ignores the repository's
 `model`, so then the notice can come although your model works, or be missing although it does not. Everything else goes to the agent, which is asked to pass it on in a sentence.
-Unattended runs hear nothing in Claude Code (`claude -p`), Codex (`codex exec`) and Cursor's background
+Unattended runs hear nothing in Claude Code (`claude -p`), Codex (`codex exec`), Grok Build (`grok -p`) and Cursor's background
 agents, and the next session with you still does. Where Claude Code is not sure that nobody is there, as in a
 background session, you still read what it shows you itself, and only the agent hears nothing. The other tools do not tell a plugin that a run is
 unattended; there the agent is asked to leave the notices out. Such a run, `cursor-agent -p` for example, can
@@ -1085,19 +1168,20 @@ for a tool that is still connecting, and in Antigravity how you sign in to hepm 
 one, besides `enabled`. It adds no Brain content and needs neither `hep` nor a Gateway install. The session start adds it, and again after `/clear` or compaction where the harness
 reports them. Copilot CLI forgets it when you resume a session, so there the plugin adds it again. After
 `/compact` Copilot CLI tells the plugin nothing, so the line is gone until you resume or start a session. In omp and Pi, whose notices go to you, the extension adds it to the system prompt instead, with
-nothing to see. Subagents get it in Claude Code, omp, Codex and Copilot CLI.
+nothing to see. In Grok Build it comes with the result of the first tool call, and again after compaction. Subagents
+get it in Claude Code, omp, Codex, Copilot CLI and Grok Build, there at the end of their task.
 
-After the first successful `git commit` of a session in such a repository, Claude Code, Codex and Copilot CLI
+After the first successful `git commit` of a session in such a repository, Claude Code, Codex, Copilot CLI and Grok Build
 add one note beside the command's result: if the commit holds a verified reusable fix, the agent can offer to
-capture it. It makes no model request, and nothing is captured unless you agree. In Codex and Copilot CLI a
+capture it. It makes no model request, and nothing is captured unless you agree. In Codex, Copilot CLI and Grok Build a
 quiet commit (`git commit -q`) gets no note: its output does not show that it succeeded.
 
 A line `enabled: false` of its own in `.brain.yaml`, not indented and in a file of up to 16 KB, turns Brain off in that repository for everyone:
 no offer, no Brain line, no automatic task recall and no note after a commit. Hermes and OpenClaw are told to use Brain
 there only when you ask. `/hep:brain-init` writes that file on request; `hep install` offers it too. The panel then says "Off in this repository". It is not a block: an agent that is asked to can still use Brain's tools.
 
-Update checks run in the background; a later start can report a newer release. In Claude Code and
-Copilot CLI a configured login-mode Gateway can refresh models every six hours. Conflicting environments, manual
+Update checks run in the background; a later start can report a newer release. In Claude Code,
+Copilot CLI and Grok Build a configured login-mode Gateway can refresh models every six hours. Conflicting environments, manual
 changes and incomplete checks prevent that refresh. A timeout does not count as success.
 
 - **omp and Pi:** interactive startup and `/new` show the notices to you, which name the panel (`/hep`), not as hidden messages for
@@ -1113,6 +1197,9 @@ changes and incomplete checks prevent that refresh. A timeout does not count as 
 - **Copilot CLI:** the `sessionStart` hook answers `{"additionalContext": "…"}`, after a
   `{"type": "progress", "message": "…"}` line for you when hep's sign-in has ended, and keeps its state in
   the plugin's data directory, `~/.copilot/plugin-data/hepos/hep/`.
+- **Grok Build:** the SessionStart hook answers `{"systemMessage": "…"}` with the notices for you and writes the Brain line
+  to a file of the session, which `scripts/notes` adds to the first tool result and deletes. A new session after `/new` or `/clear`
+  counts as a fresh start. State uses the same layout as Pi.
 - **Cursor CLI:** the `sessionStart` hook answers `{"additional_context": "…"}` or `{}`, looks for a Git
   repository in the first workspace root, and uses the same state layout as Pi.
 
@@ -1138,6 +1225,7 @@ that connected, `~/.gemini/antigravity-cli/mcp/hep_hepm` (`~/.gemini/antigravity
 .agents/plugins/marketplace.json  the same marketplace for Codex (generated)
 .github/plugin/marketplace.json   the same marketplace for Copilot CLI (generated)
 .cursor-plugin/marketplace.json   the same marketplace for Cursor CLI (generated)
+.grok-plugin/                     the same marketplace for Grok Build, and grok/hep as the plugin of the repository root (generated)
 package.json                      the prod Pi package, loading pi/hep (generated)
 .antigravity-plugin/plugin.json, mcp_config.json, hooks.json  antigravity/hep as the plugin of the repository root (generated)
 src/                              the Plugin source; edit only here
@@ -1145,22 +1233,23 @@ src/                              the Plugin source; edit only here
   omp-marketplace.json              the omp catalog, without sources and versions
   hooks/hooks.json                  Claude Code's hooks
   hooks/panel.ts                    Claude Code's /hep panel (a template): draws it and takes its keys
-  scripts/                          session-start, the Brain line (brain-line, subagent), task recall, the commit note, brain-decline and apart, which runs hep and the browser for the panel out of Claude Code's reach (both Claude Code only)
+  scripts/                          session-start, the Brain line (brain-line, subagent, and notes, which brings it to Grok's agent), task recall, the commit note, brain-decline and apart, which runs hep and the browser for the panel out of Claude Code's reach (both Claude Code only)
   extension.ts                      the omp and Pi extension (a template). scripts/panel.ts and panel-view.ts run and draw their panel; hub.ts, panel-steps.ts and panel-layout.ts word it, take its steps and lay it out for Claude Code and OpenCode too; only omp gets lesson.ts
   opencode.ts                       the OpenCode plugin's server part (a template)
   opencode-tui.ts                   its terminal part (a template): draws the panel in OpenCode's own dialog and takes its keys
   kiro-instructions.md              the Kiro power's dev.kiro/INSTRUCTIONS.md (a template)
-  copilot/, cursor/                 native manifest, MCP server and hook templates
+  copilot/, cursor/, grok/          native manifest, MCP server and hook templates
   hermes/, openclaw/                native plugin and provider templates
   skills/                           own skills (templates) and Built-in skills
   skills.lock                       the pinned hepdevorg/skills commit and its skills
-plugins/hep/, plugins/hep-qa/     the Claude Code plugins (generated)
+plugins/hep/, plugins/hep-qa/     the Claude Code plugins (generated); their .grok-plugin/ makes them empty in Grok Build
 omp/hep/, omp/hep-qa/             the omp plugins (generated)
 pi/hep/, pi/hep-qa/               the Pi packages (generated); pi/hep-qa is the root of branch pi-qa
 opencode/hep/, opencode/hep-qa/   the OpenCode plugins (generated)
 codex/hep/, codex/hep-qa/         the Codex plugins (generated)
 copilot/hep/, copilot/hep-qa/     the Copilot CLI plugins (generated)
 cursor/hep/, cursor/hep-qa/       the Cursor CLI plugins (generated)
+grok/hep/, grok/hep-qa/           the Grok Build plugins (generated)
 kiro/hep/, kiro/hep-qa/           the Kiro powers (generated)
 antigravity/hep/, antigravity/hep-qa/  the Antigravity plugins (generated)
 hermes/hep/, hermes/hep-qa/       Hermes plugins with separate provider entry points (generated)
@@ -1192,33 +1281,36 @@ Claude Code follows `main` by commit SHA), `hooks/hooks.json`, `brain-decline` a
 (with the release version in both plugins), `mcp.json`, `hooks.json` and `dev.kiro/INSTRUCTIONS.md`
 from `src/kiro-instructions.md`; for Antigravity the native `plugin.json` (with the release version in
 both plugins), `mcp_config.json` and `hooks.json`.
-Copilot CLI and Cursor CLI get the rendered `src/<harness>/` tree (manifest, `mcp.json` and hooks),
-`env`, `session-start` and the skills, and in Copilot CLI the subagent, task recall and commit scripts.
+Copilot CLI, Cursor CLI and Grok Build get the rendered `src/<harness>/` tree (manifest, MCP server and hooks),
+`env`, `session-start` and the skills, and in Copilot CLI and Grok Build the subagent, task recall and commit scripts.
+Grok Build also loads Claude Code's plugins, and of two with one name it takes Claude Code's. So the Claude Code plugins
+have a `.grok-plugin/plugin.json`, which Grok reads before Claude Code's manifest: another name and nothing in it.
 Hermes and OpenClaw get the same without `session-start`, hooks or `mcp.json`. Both environments carry the release version. `plugin_provider`
 selects their template blocks; `gateway_url` (also in Antigravity), `gateway_key` and `realm` identify the compiled
 origin, environment variable name and CLI credential realm.
 It also writes `.omp-plugin/marketplace.json`, `.agents/plugins/marketplace.json`,
-`.github/plugin/marketplace.json` and `.cursor-plugin/marketplace.json` (the Codex, Copilot CLI and
-Cursor CLI catalogs, listing the plugins of the omp one) and the root `package.json`, the prod Pi package.
+`.github/plugin/marketplace.json`, `.cursor-plugin/marketplace.json` and `.grok-plugin/marketplace.json` (the Codex,
+Copilot CLI, Cursor CLI and Grok Build catalogs, listing the plugins of the omp one) and the root `package.json`, the prod Pi package.
 At the root it also writes `.antigravity-plugin/plugin.json`, `mcp_config.json` and `hooks.json`. They make the
 repository's own address install `antigravity/hep` in Antigravity, which without them takes the repository
-for Claude Code's marketplace and installs both of its plugins.
+for Claude Code's marketplace and installs both of its plugins. `.grok-plugin/plugin.json` does the same for Grok Build, which
+otherwise installs an empty plugin.
 In Codex, `setup` and `doctor` get an `agents/openai.yaml` with the name that Codex's skill list shows and sorts by.
 
 Own skills are templates. `{{name}}` is replaced by a value of the plugin being written: `plugin`,
 `other_plugin`, `env`, `other_env`, `harness` (hep's harness ID), `harness_name`, `version` (`hep`, and `hep-qa` in Copilot CLI,
-Cursor CLI, Hermes and OpenClaw), `brain_guidance` (the system prompt text of Hermes and OpenClaw),
+Cursor CLI, Grok Build, Hermes and OpenClaw), `brain_guidance` (the system prompt text of Hermes and OpenClaw),
 `hepm` (the server as the harness names it), `hepm_url`, `hepm_sign_in`, `hepm_switch` (how to move hepm to
 another workspace), `gateway_name` (the Gateway's name in a harness's list of providers), `accounts_console` (hepos
 Accounts' console origin), `provider` (the Gateway's
 model provider, `hep` or `hep-qa-infra`), `gateway_prod` and `gateway_qa` (the Gateways' origins), `data` (the session start's
 data directory), `harness_config` and `plugin_update`,
-in Pi and OpenCode `gateway_target` and `gateway_module`, and in Copilot CLI, Cursor CLI, Kiro and
+in Pi and OpenCode `gateway_target` and `gateway_module`, and in Copilot CLI, Cursor CLI, Grok Build, Kiro and
 Antigravity `install_command` (how the user installs the plugin from `main`). `{{skill:<name>}}` becomes
 how the user starts that skill in the harness (`/hep:setup`, `/skill:hep-setup`, `@hep-setup`,
 `$hep:setup`, `/hep-setup`), and fails when the harness does not get it. A line `{{#if <a>,<b>}}` keeps the lines up to `{{else}}` or `{{/if}}` when the plugin's harness,
 environment or `versioned` is one of the names; blocks nest, and each has at most one `{{else}}`. A skill whose frontmatter has
-`harnesses: <harness>…` is written only for those (`reload-models` is Claude Code only). Built-in skills
+`harnesses: <harness>…` is written only for those (`reload-models` is Claude Code only, `panel` Grok Build only, where it is named like the plugin). Built-in skills
 are copied as they are, with a harness-specific usage note in Hermes and OpenClaw.
 In Claude Code and Codex, which prefix a plugin's skills with its name
 themselves, skills keep their names (`/hep:setup`, `$hep:setup`); elsewhere they are
@@ -1240,7 +1332,7 @@ the previous `Source`, so a branch needs no force push and never goes back to ol
 
 `hep` users get a release when `version` in `src/plugin.json` changes on `main` (it reaches
 `plugins/hep`, `omp/hep/package.json`, the omp catalog, the Pi packages, `opencode/hep/package.json`,
-`codex/hep/.codex-plugin/plugin.json`, both Copilot CLI and Cursor CLI plugins and their catalogs, and
+`codex/hep/.codex-plugin/plugin.json`, the Copilot CLI, Cursor CLI and Grok Build plugins and their catalogs, and
 the `plugin.json` of `kiro/hep`, `kiro/hep-qa`,
 `antigravity/hep` and `antigravity/hep-qa`); with auto-update on, Claude
 Code installs it at the next start, omp upgrades it with `omp plugin upgrade hep@hepos` (or at start,
@@ -1278,8 +1370,8 @@ make twice-tools   # before a release: each coding tool installed here lists eve
 ```
 
 `scripts/twice` fails when a generated package has a skill, a hook or hepm twice; it is part of `make check`.
-`make twice-tools` (`scripts/twice --tools`) also installs `hep` and `hep-qa` in Claude Code, omp, Codex, Copilot CLI
-and Pi, as far as they are on your PATH, each in a temporary home without a network, and reads the tool's own list.
+`make twice-tools` (`scripts/twice --tools`) also installs `hep` and `hep-qa` in Claude Code, omp, Codex, Copilot CLI,
+Grok Build and Pi, as far as they are on your PATH, each in a temporary home without a network, and reads the tool's own list.
 
 `tests/run` runs the hook against fake `hep` executables and local git repositories, with no network,
 loads the omp and Pi extensions, both parts of the OpenCode plugin and the Claude Code panel into fake APIs, and
