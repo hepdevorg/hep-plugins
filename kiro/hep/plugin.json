@@ -8,7 +8,7 @@
     "url": "https://github.com/hepdevorg"
   },
   "displayName": "hepos",
-  "homepage": "https://github.com/hepdevorg/hep-plugin#readme",
+  "homepage": "https://github.com/hepdevorg/hep-plugins#readme",
   "keywords": [
     "hepos",
     "hep",
@@ -18,5 +18,5 @@
     "hepos registry"
   ],
   "license": "MIT",
-  "repository": "https://github.com/hepdevorg/hep-plugin"
+  "repository": "https://github.com/hepdevorg/hep-plugins"
 }

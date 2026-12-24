@@ -97,12 +97,7 @@ install_entry=''
 case $harness in
   claude-code)
     install_entry='"harness":"claude-code"'
-    # Not claude plugin marketplace update: it refuses a repository with 64-character commit IDs.
-    # shellcheck disable=SC2016,SC2088 # for the person's shell to expand
-    copy='~/.claude'
-    # shellcheck disable=SC2016
-    [ -z "$CLAUDE_CONFIG_DIR" ] || copy='${CLAUDE_CONFIG_DIR:-~/.claude}'
-    update_command="run git -C $copy/plugins/marketplaces/hepos pull --ff-only && claude plugin update $plugin@hepos in a terminal, then /reload-plugins"
+    update_command="run claude plugin marketplace update hepos && claude plugin update $plugin@hepos in a terminal, then /reload-plugins"
     ;;
   omp)
     # As hep's ActiveOMPProfile: a set OMP_PROFILE wins even when empty.
@@ -136,15 +131,14 @@ case $harness in
     update_command="run copilot plugin update $plugin@hepos, then restart Copilot CLI"
     ;;
   cursor)
-    # Cursor cannot add this repository as a marketplace, so the plugin is a copy from a checkout.
-    update_command="run git pull --ff-only in your hep-plugin checkout, then rm -rf ~/.cursor/plugins/local/$plugin && cp -R cursor/$plugin ~/.cursor/plugins/local/$plugin there, then restart Cursor CLI"
+    update_command="run cursor-agent plugin marketplace update hepos in a terminal, then restart Cursor CLI"
     ;;
   kiro)
     # Power hooks run only in Kiro CLI, where a power comes from a clone unless the IDE installed it.
-    update_command="run git pull in the hep-plugin clone it was installed from, then kiro-cli powers install <clone>/kiro/$plugin, and start a new session. If Kiro IDE installed it, use Check for updates in its Powers panel"
+    update_command="run git pull in the hep-plugins clone it was installed from, then kiro-cli powers install <clone>/kiro/$plugin, and start a new session. If Kiro IDE installed it, use Check for updates in its Powers panel"
     ;;
   antigravity)
-    update_command="run agy plugin install https://github.com/hepdevorg/hep-plugin/tree/main/antigravity/$plugin in a terminal, then start a new conversation"
+    update_command="run agy plugin install https://github.com/hepdevorg/hep-plugins/tree/main/antigravity/$plugin in a terminal, then start a new conversation"
     ;;
 esac
 

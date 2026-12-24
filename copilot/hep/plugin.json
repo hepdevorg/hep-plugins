@@ -7,8 +7,8 @@
     "name": "hepdevorg",
     "url": "https://github.com/hepdevorg"
   },
-  "homepage": "https://github.com/hepdevorg/hep-plugin#readme",
-  "repository": "https://github.com/hepdevorg/hep-plugin",
+  "homepage": "https://github.com/hepdevorg/hep-plugins#readme",
+  "repository": "https://github.com/hepdevorg/hep-plugins",
   "license": "MIT",
   "keywords": ["hepos", "gateway", "mcp", "brain", "registry"]
 }

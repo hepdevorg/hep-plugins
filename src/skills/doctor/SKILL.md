@@ -115,17 +115,18 @@ Copilot CLI gives you no way to read an MCP resource, so skip `hepm://workspace/
 workspace hepm uses stays unknown here. The user sees it on the page where they sign in.
 {{/if}}
 {{#if cursor}}
-Check `~/.cursor/plugins/local/{{plugin}}`, which must be a copy and not a link, and `/mcp list` in this session; `/mcp list-tools plugin-{{plugin}}-{{hepm}}`
+Check `/plugin` for `{{plugin}}` and `/mcp list` in this session; `/mcp list-tools plugin-{{plugin}}-{{hepm}}`
 shows hidden tools. `cursor-agent mcp` in a terminal reads only `mcp.json` files, so an empty list
 there is not a missing plugin. Never copy the server into one. A sign-in counts for one repository or
 worktree only, so `hepm` can need one here and work elsewhere. If the plugin is absent, suggest the
-user {{install_command}}. Do not load a second copy with `--plugin-dir`.
+user {{install_command}}. If every skill is there twice, an older copy in
+`~/.cursor/plugins/local/{{plugin}}` loads beside it: have the user delete that directory. Do not load a second copy with `--plugin-dir`.
 {{/if}}
 {{#if kiro}}
 Check the Powers panel or `/powers` for `{{plugin}}`, activation, custom-agent inclusion and trust.
 An untrusted ACP workspace may skip a hook-bearing power; don't lower trust. Check `/mcp` in the CLI
 or MCP Servers in the IDE for hidden tools. If missing, use the IDE's {{install_command}} or, in the
-CLI, `kiro-cli powers install <full path of a hep-plugin clone>/kiro/{{plugin}}`.
+CLI, `kiro-cli powers install <full path of a hep-plugins clone>/kiro/{{plugin}}`.
 Kiro's own sandbox (`/sandbox`) can be the cause when only shell commands fail: in its strictest mode
 (`block`) they find neither `hep` nor the network. That is not a missing or signed-out hep; have the user
 run the check in their own terminal. Unattended runs need `kiro-cli chat --v3 --no-interactive`: without
@@ -180,11 +181,6 @@ Check whether the native `{{provider}}` provider is loaded, which auth source it
 which full model ID is selected and whether a turn succeeded. A CLI install receipt is not expected.
 After a CLI workspace switch, reconnect CLI-backed services and refresh the catalog. A scoped key
 has its own binding. Never inspect its value. For setup use `{{skill:setup}}`.
-{{#if openclaw}}
-OpenClaw can report `provenance-invalid` for this plugin because its repository uses 64-character
-commit IDs. That is not proof of tampering, nor to be suppressed: the owner can compare the
-installed commit with the head of the branch it was installed from.
-{{/if}}
 {{else}}
 {{#if kiro}}
 Kiro keeps its own models: a missing hepos Gateway is unsupported, not broken.
@@ -284,7 +280,7 @@ shadowed; don't claim they loaded. For opt-in use the `{{skill:brain-init}}` ski
 Only for an update request, separately bound `hep version --json --check` (no `--env`); unknown
 `latest` is inconclusive even if `update_available` is false. For an upgrade use the Setup installer.
 {{#if versioned}}
-Compare {{version}} with release tags from `git ls-remote --tags https://github.com/hepdevorg/hep-plugin 'refs/tags/{{plugin}}--v*'`.
+Compare {{version}} with release tags from `git ls-remote --tags https://github.com/hepdevorg/hep-plugins 'refs/tags/{{plugin}}--v*'`.
 If behind: {{plugin_update}}.
 {{/if}}
 

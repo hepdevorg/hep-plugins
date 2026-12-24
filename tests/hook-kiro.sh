@@ -151,7 +151,7 @@ run_plugin_hook kiro
 check 'Kiro: detached release check' wait_for_update "$case_dir/state/hep-plugin/kiro-hep"
 run_plugin_hook kiro
 check 'Kiro Update notice: reads plugin.json and tells how Kiro updates the power' \
-  contains "$context" 'Version 9.0.0 of the hepos plugin is out; this session runs 0.1.0. To update, run git pull in the hep-plugin clone it was installed from, then kiro-cli powers install <clone>/kiro/hep, and start a new session.'
+  contains "$context" 'Version 9.0.0 of the hepos plugin is out; this session runs 0.1.0. To update, run git pull in the hep-plugins clone it was installed from, then kiro-cli powers install <clone>/kiro/hep, and start a new session.'
 check 'Kiro Update notice: hep'"'"'s own upgrade' contains "$context" 'hep v0.2.0 is out. How to update it: https://github.com/hepdevorg/hep-cli#install'
 
 new_case kiro-qa-unreleased kiro/hep-qa

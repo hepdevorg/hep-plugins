@@ -53,11 +53,12 @@ disabled, same-name, wrong-endpoint or stdio server; report a conflict for revie
 removing or enabling one. Discovery in progress or OAuth awaiting completion is pending. If **this**
 connection explicitly needs authentication, the user's action is: run `/mcp list` in Cursor CLI, select `hepm` (its identifier is `plugin-hep-hepm`) and choose Login, once in each repository and worktree, as Cursor keeps this sign-in per repository; `cursor-agent mcp` in a terminal does not see a plugin's servers.
 
-Check `~/.cursor/plugins/local/hep`, which must be a copy and not a link, and `/mcp list` in this session; `/mcp list-tools plugin-hep-hepm`
+Check `/plugin` for `hep` and `/mcp list` in this session; `/mcp list-tools plugin-hep-hepm`
 shows hidden tools. `cursor-agent mcp` in a terminal reads only `mcp.json` files, so an empty list
 there is not a missing plugin. Never copy the server into one. A sign-in counts for one repository or
 worktree only, so `hepm` can need one here and work elsewhere. If the plugin is absent, suggest the
-user copy the plugin from a checkout: `git clone https://github.com/hepdevorg/hep-plugin && mkdir -p ~/.cursor/plugins/local && cp -R hep-plugin/cursor/hep ~/.cursor/plugins/local/hep`, then start a new session. Do not load a second copy with `--plugin-dir`.
+user run `cursor-agent plugin marketplace add https://github.com/hepdevorg/hep-plugins`, then install `hep` from the Marketplace tab of `/plugin` and start a new session. If every skill is there twice, an older copy in
+`~/.cursor/plugins/local/hep` loads beside it: have the user delete that directory. Do not load a second copy with `--plugin-dir`.
 
 ## 3. Prove the destination before suggesting a repair
 
@@ -98,8 +99,8 @@ shadowed; don't claim they loaded. For opt-in use the `/hep-brain-init` skill.
 
 Only for an update request, separately bound `hep version --json --check` (no `--env`); unknown
 `latest` is inconclusive even if `update_available` is false. For an upgrade use the Setup installer.
-Compare 0.11.0 with release tags from `git ls-remote --tags https://github.com/hepdevorg/hep-plugin 'refs/tags/hep--v*'`.
-If behind: `git pull --ff-only` in the hep-plugin checkout, then there `rm -rf ~/.cursor/plugins/local/hep && cp -R cursor/hep ~/.cursor/plugins/local/hep`, then restart Cursor CLI.
+Compare 0.11.0 with release tags from `git ls-remote --tags https://github.com/hepdevorg/hep-plugins 'refs/tags/hep--v*'`.
+If behind: `cursor-agent plugin marketplace update hepos` in a terminal, then restart Cursor CLI.
 
 ## Report
 

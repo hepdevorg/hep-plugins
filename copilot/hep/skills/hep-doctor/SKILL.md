@@ -55,7 +55,7 @@ connection explicitly needs authentication, the user's action is: run `/mcp auth
 
 Use `/plugin` for `hep@hepos` and `/mcp` for `hepm`; `copilot mcp get hepm --json` in a
 terminal reports its source, which is this plugin even when the user's own configuration has a server
-of that name. If missing: `copilot plugin marketplace add hepdevorg/hep-plugin`, then `copilot plugin install hep@hepos`.
+of that name. If missing: `copilot plugin marketplace add hepdevorg/hep-plugins`, then `copilot plugin install hep@hepos`.
 Copilot CLI gives you no way to read an MCP resource, so skip `hepm://workspace/identity` below: which
 workspace hepm uses stays unknown here. The user sees it on the page where they sign in.
 
@@ -108,7 +108,7 @@ shadowed; don't claim they loaded. For opt-in use the `/hep:hep-brain-init` skil
 
 Only for an update request, separately bound `hep version --json --check` (no `--env`); unknown
 `latest` is inconclusive even if `update_available` is false. For an upgrade use the Setup installer.
-Compare 0.11.0 with release tags from `git ls-remote --tags https://github.com/hepdevorg/hep-plugin 'refs/tags/hep--v*'`.
+Compare 0.11.0 with release tags from `git ls-remote --tags https://github.com/hepdevorg/hep-plugins 'refs/tags/hep--v*'`.
 If behind: `copilot plugin update hep@hepos`, then restart Copilot CLI.
 
 ## Report

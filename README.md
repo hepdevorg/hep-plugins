@@ -1,7 +1,7 @@
-# hep-plugin
+# hep-plugins
 
-The `hepos` plugin marketplace for Claude Code, omp, Codex and [GitHub Copilot CLI](#github-copilot-cli),
-a plugin to copy for [Cursor CLI](#cursor-cli), the `hep` package for Pi, the `hep`
+The `hepos` plugin marketplace for Claude Code, omp, Codex, [GitHub Copilot CLI](#github-copilot-cli)
+and [Cursor CLI](#cursor-cli), the `hep` package for Pi, the `hep`
 plugin for OpenCode, the `hep` power for Kiro and native plugins for Antigravity,
 [Hermes Agent](#hermes-agent) and [OpenClaw](#openclaw). All include skills and support hepm's
 tools, including Brain. hepos Gateway models work in all of them except Cursor CLI, Kiro and the
@@ -36,11 +36,11 @@ Pick either door; both end in the same Setup.
 **Plugin first**, from inside Claude Code:
 
 ```text
-/plugin marketplace add hepdevorg/hep-plugin
+/plugin marketplace add hepdevorg/hep-plugins
 /plugin install hep@hepos
 ```
 
-From a shell, the same is `claude plugin marketplace add hepdevorg/hep-plugin` and
+From a shell, the same is `claude plugin marketplace add hepdevorg/hep-plugins` and
 `claude plugin install hep@hepos`. Open `/mcp` to authenticate `plugin:hep:hepm`. Use `/hep:setup`
 for CLI sign-in, the Gateway, approved Registry picks or Brain. Start a new session after changing
 Claude Code settings.
@@ -69,12 +69,10 @@ restart. Third-party marketplaces don't update on their own; turn on auto-update
 `/reload-plugins` in Claude Code:
 
 ```sh
-git -C ~/.claude/plugins/marketplaces/hepos pull --ff-only && claude plugin update hep@hepos
+claude plugin marketplace update hepos && claude plugin update hep@hepos
 ```
 
-With `CLAUDE_CONFIG_DIR` set, use that directory instead of `~/.claude`. `claude plugin marketplace update hepos`
-does not work here: this repository's commit IDs have 64 characters, and Claude Code 2.1.353 looks for
-the old commit in a repository that only knows 40.
+If you start Claude Code with `CLAUDE_CONFIG_DIR`, set it in that terminal too.
 
 Where the Claude Code plugin works:
 
@@ -142,11 +140,11 @@ Desktop's WSL sessions load no plugins.
 omp installs the same marketplace natively, from a shell:
 
 ```sh
-omp plugin marketplace add hepdevorg/hep-plugin
+omp plugin marketplace add hepdevorg/hep-plugins
 omp plugin install hep@hepos
 ```
 
-(`/marketplace add hepdevorg/hep-plugin` and `/marketplace install hep@hepos` inside omp). omp reads
+(`/marketplace add hepdevorg/hep-plugins` and `/marketplace install hep@hepos` inside omp). omp reads
 the marketplace's omp catalog, `.omp-plugin/marketplace.json`, which installs `omp/hep`: the skills
 named `hep-<skill>`, hepm and a session-start extension. Plugins are per omp profile: run both commands
 once in each profile (`omp --profile <name> plugin …`, or with `OMP_PROFILE` set). Start omp in that
@@ -234,7 +232,7 @@ Pi (1.5.2 or later) installs the repository itself as a Pi package; its root `pa
 `pi/hep`:
 
 ```sh
-pi install git:github.com/hepdevorg/hep-plugin
+pi install git:github.com/hepdevorg/hep-plugins
 ```
 
 The install follows `main`. When the plugin says that a new version is out, run
@@ -266,11 +264,11 @@ Gateway). Then quit Pi and run in a terminal:
 ```sh
 hep uninstall gateway --harness pi --env prod
 hep uninstall registry --harness pi --env prod
-pi remove git:github.com/hepdevorg/hep-plugin
+pi remove git:github.com/hepdevorg/hep-plugins
 ```
 
 Skip what you never installed. On QA use `/mcp logout hepm-qa`, `--env qa` and
-`pi remove git:github.com/hepdevorg/hep-plugin@pi-qa`.
+`pi remove git:github.com/hepdevorg/hep-plugins@pi-qa`.
 `pi remove` alone leaves the Gateway extension and both sign-ins, so hepos models keep working.
 
 ### OpenCode
@@ -278,7 +276,7 @@ Skip what you never installed. On QA use `/mcp logout hepm-qa`, `--env qa` and
 OpenCode (2.1 or later) installs the plugin from the repository, following `main`:
 
 ```sh
-opencode plugin add 'github:hepdevorg/hep-plugin#main::path:opencode/hep'
+opencode plugin add 'github:hepdevorg/hep-plugins#main::path:opencode/hep'
 ```
 
 It installs `opencode/hep`, whose server part (`server.ts`) adds the skills `hep-setup` and so on
@@ -315,7 +313,7 @@ To remove everything, sign out first, while the plugins are still there. In a te
 opencode mcp logout hepm
 opencode auth logout hep
 hep uninstall gateway --harness opencode --env prod
-opencode plugin remove 'github:hepdevorg/hep-plugin#main::path:opencode/hep'
+opencode plugin remove 'github:hepdevorg/hep-plugins#main::path:opencode/hep'
 ```
 
 With several hepos Gateway accounts, repeat `opencode auth logout hep` for each. **This does not end every
@@ -328,7 +326,7 @@ sign-in**, which lists each of them.
 Codex (0.164 or later, the oldest hep sets up) installs the same marketplace natively, from a shell:
 
 ```sh
-codex plugin marketplace add hepdevorg/hep-plugin
+codex plugin marketplace add hepdevorg/hep-plugins
 codex plugin add hep@hepos
 ```
 
@@ -383,7 +381,7 @@ The Gateway sign-in stays with Codex, as above.
 Copilot CLI (1.0.129 or later) installs the same marketplace natively, from a shell:
 
 ```sh
-copilot plugin marketplace add hepdevorg/hep-plugin
+copilot plugin marketplace add hepdevorg/hep-plugins
 copilot plugin install hep@hepos
 ```
 
@@ -436,25 +434,18 @@ This covers the `cursor-agent` command whose `--version` starts with a year, suc
 calls it the legacy CLI. **Grok Build, its successor, is not supported yet.** If `cursor-agent --version`
 starts with `2.`, that command runs Grok Build; `cursor-agent update --channel cursor` switches back.
 
-Cursor cannot add this repository as a marketplace: it accepts only commit IDs of 40 characters, and this
-repository's have 64. Copy the plugin instead:
+Sign in to Cursor, then add the marketplace in a terminal:
 
 ```sh
-git clone https://github.com/hepdevorg/hep-plugin
-mkdir -p ~/.cursor/plugins/local
-cp -R hep-plugin/cursor/hep ~/.cursor/plugins/local/hep
+cursor-agent plugin marketplace add https://github.com/hepdevorg/hep-plugins
 ```
 
-It must be a copy: Cursor ignores a link to the checkout. Every new session then has the skills `/hep-setup` and
-so on, hepm and a session start. In an Enterprise team an administrator may have to allow local plugins.
+In Cursor CLI type `/plugin`, press → for **Marketplace**, and choose `hep`, then **Install for you**. Every new
+session then has the skills `/hep-setup` and so on, hepm and a session start. Cursor keeps the marketplace and the
+install with your account. **If you copied the plugin before, delete the copy** with
+`rm -rf ~/.cursor/plugins/local/hep`, or Cursor loads both.
 
-To update, pull and copy again from the same directory, then restart Cursor CLI:
-
-```sh
-git -C hep-plugin pull --ff-only
-rm -rf ~/.cursor/plugins/local/hep
-cp -R hep-plugin/cursor/hep ~/.cursor/plugins/local/hep
-```
+To update, run `cursor-agent plugin marketplace update hepos` in a terminal, then restart Cursor CLI.
 
 **Sign in to hepm once in each repository and worktree.** Open `/mcp list`, select `hepm` and choose Login.
 Cursor keeps this sign-in per repository, and says nothing when another one lacks it: hepm's tools are just not
@@ -467,11 +458,12 @@ get Registry agents, which only Cursor's editor reads from your home directory, 
 recall, because it does not run a prompt hook that only a plugin declares.
 
 To remove everything, sign out of hepm first, in each repository: `/mcp list`, `hepm`, **Manage Server**,
-Logout. Then run in a terminal:
+Logout. In `/plugin` choose `hep`, then **Uninstall**. Then run in a terminal:
 
 ```sh
 hep uninstall registry --harness cursor --env prod
-rm -rf ~/.cursor/plugins/local/hep ~/.local/state/hep-plugin/cursor-hep
+cursor-agent plugin marketplace remove hepos
+rm -rf ~/.local/state/hep-plugin/cursor-hep
 ```
 
 Skip the first line if you never installed Registry skills.
@@ -484,7 +476,7 @@ open the Powers panel, choose **Add Custom Power**, then **Import power from a r
 **Import power from GitHub** before Kiro IDE 1.4.236), and enter:
 
 ```text
-https://github.com/hepdevorg/hep-plugin/tree/main/kiro/hep
+https://github.com/hepdevorg/hep-plugins/tree/main/kiro/hep
 ```
 
 Kiro CLI installs a power only by catalog name or from a local directory, so there clone the repository
@@ -492,8 +484,8 @@ and install from the clone, in a terminal. In a chat, `/powers install` needs th
 understand `~`.
 
 ```sh
-git clone https://github.com/hepdevorg/hep-plugin
-kiro-cli powers install "$PWD/hep-plugin/kiro/hep"
+git clone https://github.com/hepdevorg/hep-plugins
+kiro-cli powers install "$PWD/hep-plugins/kiro/hep"
 ```
 
 The power brings the skills `/hep-setup` and so on, hepm as `power-hep-hepm` and a SessionStart hook. In
@@ -534,7 +526,7 @@ Antigravity installs `antigravity/hep`, a native Antigravity plugin. With Antigr
 1. In a terminal:
 
    ```sh
-   agy plugin install https://github.com/hepdevorg/hep-plugin/tree/main/antigravity/hep
+   agy plugin install https://github.com/hepdevorg/hep-plugins/tree/main/antigravity/hep
    ```
 
 2. **Sign in to hepm.** Only the installer's last line mentions it; Antigravity itself does not. Run `/plugin`, expand `hep` under
@@ -609,8 +601,8 @@ this repository in a terminal, in the profile you intend. It keeps commands and
 separate plugins, so there are two:
 
 ```sh
-hermes plugins install hepdevorg/hep-plugin/hermes/hep
-hermes plugins install hepdevorg/hep-plugin/hermes/hep/provider
+hermes plugins install hepdevorg/hep-plugins/hermes/hep
+hermes plugins install hepdevorg/hep-plugins/hermes/hep/provider
 hermes hep doctor
 ```
 
@@ -621,9 +613,10 @@ provider is active as soon as it is installed**. Update both, then restart Herme
 hermes plugins update hep && hermes plugins update hep-gateway
 ```
 
-These installs **follow `main`, not hep's releases**: Hermes pins only 40-character commit IDs, and this
-repository's have 64. For the same reason `hermes plugins check-updates` says "unknown: provenance drift" about
-both and advises a reinstall. Ignore that; the update command above works.
+These installs **follow `main`, not hep's releases**. To stay on one version, install both with
+`--force --ref <commit>` and the full 40-character ID of a commit; `hermes plugins update` then leaves them alone.
+`hermes plugins check-updates` says "unknown: provenance drift" about both and advises a reinstall, because Hermes
+keeps no Git data for a plugin from a repository's subdirectory. Ignore that; the update command above works.
 
 `hermes hep setup` and `hermes hep workspace` work without a model in the default in-process
 plugin mode. In chat, `/hep` provides guidance only. Type `/hep:hep-setup` or `/hep:hep-doctor` in a chat to
@@ -696,15 +689,13 @@ Skip what you never set up.
 root, so the branch `openclaw` carries `openclaw/hep`. It moves only when hep is released. In a terminal:
 
 ```sh
-openclaw plugins install git:github.com/hepdevorg/hep-plugin@openclaw
+openclaw plugins install git:github.com/hepdevorg/hep-plugins@openclaw
 openclaw hep doctor
 ```
 
 OpenClaw asks you to trust a source outside ClawHub and to accept the plugin's capabilities. To update,
 stop the OpenClaw Gateway, run `openclaw plugins update hep` and start it again. Git must be able to
-read this repository without prompting. OpenClaw 2026.12.17 may report `provenance-invalid` for the
-plugin, because this repository's commit IDs have 64 characters; compare the installed commit with
-the branch if in doubt. If you installed a copy from a checkout before, the same install command
+read this repository without prompting. If you installed a copy from a checkout before, the same install command
 replaces it and keeps your sign-ins and settings.
 
 Restart the OpenClaw Gateway after configuration changes. Use `openclaw hep setup` and
@@ -796,13 +787,13 @@ permissions at sign-in. Neither plugin requests `mcp.admin`.
 built for the QA environment and following `main`. In Claude Code:
 
 ```text
-/plugin marketplace add hepdevorg/hep-plugin
+/plugin marketplace add hepdevorg/hep-plugins
 /plugin install hep-qa@hepos
 ```
 
 Its skills are `/hep-qa:setup`, `/hep-qa:doctor` and so on, it sets up hep's `qa` environment, and its
 MCP server is `plugin:hep-qa:hepm` (`https://gw.mcp.qa.hep.dev/`). With auto-update on, every
-commit to `main` reaches it within Claude Code's update window; `git -C ~/.claude/plugins/marketplaces/hepos pull --ff-only && claude plugin update hep-qa@hepos` in a
+commit to `main` reaches it within Claude Code's update window; `claude plugin marketplace update hepos && claude plugin update hep-qa@hepos` in a
 terminal fetches it now. On the CLI-first path, `hep install --harness claude-code --env qa` installs `hep-qa@hepos`.
 
 In omp, `omp plugin install hep-qa@hepos` installs `omp/hep-qa`: its skills are `/skill:hep-qa-setup` and
@@ -814,7 +805,7 @@ In Pi, install the branch `pi-qa`, whose root is `pi/hep-qa` (skills `/skill:hep
 server `hepm-qa`):
 
 ```sh
-pi install git:github.com/hepdevorg/hep-plugin@pi-qa
+pi install git:github.com/hepdevorg/hep-plugins@pi-qa
 ```
 
 Pi pins a ref, but `pi update --extensions` still moves a branch ref to its latest commit. `pi-qa` moves
@@ -826,28 +817,28 @@ In OpenCode, install `opencode/hep-qa` (skills `@hep-qa-setup` and so on, panel 
 `hepm-qa`), which follows `main` like `hep`:
 
 ```sh
-opencode plugin add 'github:hepdevorg/hep-plugin#main::path:opencode/hep-qa'
+opencode plugin add 'github:hepdevorg/hep-plugins#main::path:opencode/hep-qa'
 ```
 
 In Codex, `codex plugin add hep-qa@hepos` installs `codex/hep-qa`: its skills are `$hep-qa:setup` and so
 on, its MCP server is `hepm-qa` and its Gateway provider `hep-qa-infra` (`codex --profile
 hep-qa-infra`). It has no version and follows `main`: Codex reinstalls it whenever the marketplace moves.
 
-In Kiro, import `https://github.com/hepdevorg/hep-plugin/tree/main/kiro/hep-qa` (skills `/hep-qa-setup`
+In Kiro, import `https://github.com/hepdevorg/hep-plugins/tree/main/kiro/hep-qa` (skills `/hep-qa-setup`
 and so on, MCP server `power-hep-qa-hepm`); in Antigravity, `agy plugin install
-https://github.com/hepdevorg/hep-plugin/tree/main/antigravity/hep-qa` (skills `/hep-qa:hep-qa-setup` and so
+https://github.com/hepdevorg/hep-plugins/tree/main/antigravity/hep-qa` (skills `/hep-qa:hep-qa-setup` and so
 on, MCP server `hep-qa_hepm`). Kiro requires a version and Antigravity warns without one, so there
 `hep-qa` carries hep's release version, but it is never released and follows `main` like `hep`; both
 can be installed next to `hep`.
 
 In Copilot CLI, `copilot plugin install hep-qa@hepos` installs `copilot/hep-qa` (skills
 `/hep-qa:hep-qa-setup` and so on, MCP server `hepm-qa`, providers `hep-qa-infra` and
-`hep-qa-infra-messages`); in Cursor CLI, copy `cursor/hep-qa` to `~/.cursor/plugins/local/hep-qa` (skills
+`hep-qa-infra-messages`); in Cursor CLI, install `hep-qa` from the same marketplace (skills
 `/hep-qa-setup` and so on, MCP server `hepm-qa`). Both carry hep's release version and can be installed next to `hep`.
 
-In Hermes, install `hepdevorg/hep-plugin/hermes/hep-qa` and `hepdevorg/hep-plugin/hermes/hep-qa/provider`, and
+In Hermes, install `hepdevorg/hep-plugins/hermes/hep-qa` and `hepdevorg/hep-plugins/hermes/hep-qa/provider`, and
 update `hep-qa` and `hep-qa-infra-gateway`. In OpenClaw, install
-`git:github.com/hepdevorg/hep-plugin@openclaw-qa` and update `hep-qa`. For both, replace the command `hep` with `hep-qa` (not the
+`git:github.com/hepdevorg/hep-plugins@openclaw-qa` and update `hep-qa`. For both, replace the command `hep` with `hep-qa` (not the
 `hep` CLI executable), provider `hep` with `hep-qa-infra`, server `hepm` with `hepm-qa` and
 the URL with `https://gw.mcp.qa.hep.dev/`. Use `--env qa`, `HEPOS_QA_GATEWAY_API_KEY`,
 `HEPOS_QA_HERMES_AUTH=login` or `openclaw models auth login --provider hep-qa-infra --method hep-login --agent main` as applicable.
@@ -1089,7 +1080,7 @@ that connected, `~/.gemini/antigravity-cli/mcp/hep_hepm` (`~/.gemini/antigravity
 .omp-plugin/marketplace.json      the same marketplace for omp (generated)
 .agents/plugins/marketplace.json  the same marketplace for Codex (generated)
 .github/plugin/marketplace.json   the same marketplace for Copilot CLI (generated)
-.cursor-plugin/marketplace.json   the same marketplace for Cursor CLI (generated), which cannot add a repository with 64-character commit IDs yet
+.cursor-plugin/marketplace.json   the same marketplace for Cursor CLI (generated)
 package.json                      the prod Pi package, loading pi/hep (generated)
 .antigravity-plugin/plugin.json, mcp_config.json, hooks.json  antigravity/hep as the plugin of the repository root (generated)
 src/                              the Plugin source; edit only here
