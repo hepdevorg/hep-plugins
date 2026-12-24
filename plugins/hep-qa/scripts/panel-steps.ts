@@ -3,6 +3,7 @@
 import { brainHere, setupBrain, type Checkout } from "./brain-setup.ts";
 import { deferred, type HepTools } from "./hep-tools.ts";
 import { apps, describe, gatewayProof, loading, patience, readOverview, unanswered, type Can, type Item, type Live, type Mcp, type Notice, type Overview, type State } from "./hub.ts";
+import { readUsage } from "./limits.ts";
 import { directory, flags, forget, hepCommands, sameChoice, sections, switchDetail, switchEffect, switchQuestion, switchTitle, terminal, text, verified, type Target } from "./panel-state.ts";
 import { support, type Address, type Model, type Page, type Search } from "./panel-layout.ts";
 import { ranked, readRefusal, readServers, type Listing, type Refusal } from "./mcp-search.ts";
@@ -157,6 +158,11 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         // Only a hep that does not know the command, or no hep at all, has no overview.
         return code === 2 || code === -1 ? null : (code === 0 ? readOverview(stdout, env, Date.now()) : undefined) ?? unanswered(Date.now());
       };
+      // What is left on every limit in full, and the year. An older hep has no such command.
+      const askUsage = async () => {
+        const { code, stdout } = await startHep(["usage", "--env", env, "--json"], cwd, signal, 8000, undefined, { line: true }).result;
+        return code === 0 ? readUsage(stdout, env, Date.now()) : undefined;
+      };
       if (!draw) {
         [state.report, state.overview] = await Promise.all([diagnose(target, cwd, signal), askOverview()]);
         const { headline, scope, items } = describe(state);
@@ -175,6 +181,8 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         Object.assign(state, change, { now: Date.now() });
         if (model.focus !== chosen) moved = true;
         model.hub = describe(state);
+        // The page of the spending follows what is read while it is open.
+        if (model.page?.spending) model.page.spending = model.hub.items[0]!.spending ?? model.page.spending;
         if (!moved || !model.hub.items.some(item => item.id === model.focus)) model.focus = model.hub.start;
         chosen = model.focus;
         model.render();
@@ -335,6 +343,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         update({ since: Date.now() });
         void delay(patience).then(() => { if (turn === reading) update(); }).catch(none);
         void readBrain().then(off => { if (newest()) update({ brainOff: off }); }, none);
+        void askUsage().then(usage => { if (newest()) update({ usage }); }, none);
         const overview = askOverview();
         void overview.then(value => {
           if (!newest()) return;
@@ -416,7 +425,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
           if (step.aborted) return;
           // From here on nothing known about workspaces holds.
           ++reading;
-          if (state.report) update({ report: forget(state.report), overview: undefined, workspaces: undefined, since: undefined });
+          if (state.report) update({ report: forget(state.report), overview: undefined, usage: undefined, workspaces: undefined, since: undefined });
           const use = hepCommands.use(env, next.id);
           const { result, exited } = startHep(use.args, cwd, step, use.timeout);
           hold(exited);

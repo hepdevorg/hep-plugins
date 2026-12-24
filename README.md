@@ -218,7 +218,14 @@ not answered after 12 seconds counts as not checked.
 - **Colors and emoji** follow your theme. With `NO_COLOR` or `TERM=dumb` there are none, and without a UTF-8
   locale or with omp's ASCII symbols there are no emoji. The dotted lines between sections go with the
   emoji. The words say everything without them.
-- **Approvals, decisions and spending** come from `hep overview`.
+- **Left**, under the spending, says for each of your own subscriptions which limit has the least left, for example
+  "ChatGPT 9%, back at 18:40". Enter on Spend shows every limit, your quota, the workspace's budget and hepos credits,
+  as on *My usage* in the Gateway console, and in a large enough window your requests of the last year by UTC day.
+  Most providers only say what is left when they answer a request, so a limit that nobody read, or that was reset since,
+  says so and is never shown as zero. Figures an hour old or more say when they were read, and one older than a day is
+  only under the spending when there is no other. When the subscription that pays for this session's model is used up, the
+  headline says until when; other limits never do. The panel shows no account's email.
+- **Approvals, decisions and spending** come from `hep overview`, and the year from `hep usage`.
   A part that did not answer says so instead of showing a number.
 - **Workspace:** a switch affects every CLI terminal of that environment, not the Gateway or hepm. After
   one you cancel midway, nothing is said about the workspace until hep has ended.

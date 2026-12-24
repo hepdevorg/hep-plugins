@@ -1,6 +1,7 @@
 // What the panel says, in every harness. Facts come in, rows go out: nothing here runs or draws anything.
-import { brainOff, terminal, text, type Target, type Workspace } from "./panel-state.ts";
+import { ago, brainOff, terminal, text, type Target, type Workspace } from "./panel-state.ts";
 import type { Report } from "./report.ts";
+import { exhausted, least, moves, readSources, type Source, type Usage as Left } from "./limits.ts";
 import type { SessionUsage } from "./session-usage.ts";
 import type { Budget, Costs, Spending } from "./spend-view.ts";
 
@@ -121,7 +122,7 @@ export interface Overview {
   at: number;
   workspace?: { id: string; name: string };
   spending?: Section<{ today?: number; month?: number; unpriced?: number; openToday: boolean; budgets: { name: string; own: boolean; period?: string; used?: number; least: boolean; limit?: number; resets?: string }[]; url?: string;
-    usage?: { since?: string; today?: Usage; month?: Usage; models: ModelRow[]; others?: Usage & { count: number } } }>;
+    usage?: { since?: string; today?: Usage; month?: Usage; models: ModelRow[]; others?: Usage & { count: number } }; limits?: Source[] }>;
   approvals?: Section<{ waiting?: number; more: boolean; oldest: string; url?: string }>;
   brain?: Section<{ entries?: number; attention?: number; changed?: number; more: boolean; project?: { slug: string; exists?: boolean }; url?: string }>;
   // The skills and agents that the workspace approved.
@@ -146,7 +147,7 @@ type WireUsage = { [key: string]: unknown };
 type WireItem = Maybe<"id" | "title"> | null;
 interface Wire extends Maybe<"schema" | "env"> {
   workspace?: Maybe<"id" | "name">;
-  spending?: Maybe<"state" | "today_usd" | "month_usd" | "unpriced_requests" | "today_unpriced_requests" | "url"> & { budgets?: (Maybe<"name" | "kind" | "period" | "used_percent" | "limit_usd" | "unpriced_requests" | "resets_at"> | null)[]; usage?: { since?: unknown; today?: WireUsage; month?: WireUsage; models?: (WireUsage & Maybe<"model" | "paid_by"> | null)[]; other_models?: WireUsage & Maybe<"count"> } };
+  spending?: Maybe<"state" | "today_usd" | "month_usd" | "unpriced_requests" | "today_unpriced_requests" | "url"> & { budgets?: (Maybe<"name" | "kind" | "period" | "used_percent" | "limit_usd" | "unpriced_requests" | "resets_at"> | null)[]; usage?: { since?: unknown; today?: WireUsage; month?: WireUsage; models?: (WireUsage & Maybe<"model" | "paid_by"> | null)[]; other_models?: WireUsage & Maybe<"count"> }; limits?: unknown };
   approvals?: Maybe<"state" | "waiting" | "more" | "url"> & { items?: WireItem[] };
   brain?: Maybe<"state" | "entries" | "needs_attention" | "changed_7d" | "changed_7d_more" | "url"> & { project?: Maybe<"slug" | "exists"> };
   registry?: Maybe<"state" | "skills" | "subagents" | "more" | "url">;
@@ -190,7 +191,7 @@ export function readOverview(stdout: string, env: string, now: number): Overview
         budgets.push({ name: words(b.name, 40), own, period: periods[words(b.period)], used, least: !!count(b.unpriced_requests), limit: own ? usd(b.limit_usd) : undefined,
           resets: Number.isFinite(resets.getTime()) ? resets.toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" }) : undefined });
       }
-      return { today: usd(s.today_usd), month: usd(s.month_usd), unpriced: count(s.unpriced_requests), openToday: !!count(s.today_unpriced_requests), budgets, url: link(s.url), usage: s.usage && {
+      return { today: usd(s.today_usd), month: usd(s.month_usd), unpriced: count(s.unpriced_requests), openToday: !!count(s.today_unpriced_requests), budgets, url: link(s.url), limits: readSources(s.limits), usage: s.usage && {
         since: typeof s.usage.since === "string" ? s.usage.since : undefined, today: s.usage.today && usage(s.usage.today), month: s.usage.month && usage(s.usage.month),
         models: (Array.isArray(s.usage.models) ? s.usage.models.slice(0, 5) : []).flatMap(m => {
           const model = words(m?.model, 60);
@@ -219,10 +220,6 @@ export const unanswered = (at: number): Overview => {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 const money = (n: number) => n > 0 && n < .01 ? "under $0.01" : `$${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-export function ago(at: number, now: number) {
-  const minutes = Math.floor((now - at) / 60_000);
-  return minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.floor(minutes / 60)} h ago` : `${plural(Math.floor(minutes / 1440), "day")} ago`;
-}
 const hour = 3_600_000;
 const quiet = { unsupported: "Not available yet", unavailable: "No answer right now" };
 // A section says signed_out also when the sign-in is there but lacks this product.
@@ -235,6 +232,8 @@ export interface State {
   report?: Report;
   // null: this hep has no overview, or there is no hep.
   overview?: Overview | null;
+  // What is left on every limit, and the requests of the last year. Absent until hep gave them.
+  usage?: Left;
   workspaces?: Workspace[]; checkedAt?: number;
   // A switch that hep has not finished: nothing said about workspaces counts until it does.
   switching?: boolean;
@@ -720,14 +719,23 @@ function spendItem(state: State): Item {
   }
   if (spending?.state === "unsupported") return without("Your Gateway does not report spending yet", "Not reported yet", "unavailable");
   if (spending?.state !== "ok") return without("Spending did not load. Press r to try again", "Did not load. Press r");
-  const own = spending.budgets.filter(b => b.own).sort((a, b) => (b.used ?? 0) - (a.used ?? 0))[0], amounts = spent(spending, state.now);
+  const own = spending.budgets.filter(b => b.own).sort((a, b) => (b.used ?? 0) - (a.used ?? 0))[0], sources = spending.limits, left = least(sources, state.now);
+  const known = spent(spending, state.now) ?? (left.length ? { month: "", partial: false, models: [], budgets: [], notes: [] } : undefined);
+  const amounts: Spending | undefined = known && { ...known, left, limits: (state.usage?.limits ?? sources) && { sources: (state.usage?.limits ?? sources)!, at: state.now + (state.usage?.ahead ?? 0) }, year: state.usage?.year };
   // Requests without a price are an answer too.
   if (!amounts) return spending.unpriced || spending.openToday ? without("Your requests have no known price", "No known price", "fine") : without("Amount not known", "Amount not known");
   const pair = (name: string, c: Costs | undefined) => c && `${name}: ${[c.hepos && `${amounts.partial ? "charged by hepos" : "hepos"} ${c.hepos}`, c.byok && `BYOK ${c.byok === "not known" ? "cost not known" : c.byok}`].filter(Boolean).join(" · ")}`;
   // Requests can be refused at a shared limit too. Below it, it is not this person's to watch.
   const name = `our ${own?.period ? `${own.period} ` : ""}limit`, used = own?.used ?? 0, shared = spending.budgets.some(b => !b.own && (b.used ?? 0) >= 100);
-  const [tone, limit]: [Tone, string?] = used >= 100 ? ["bad", `Y${name} is reached`] : shared ? ["warn", "A shared budget is used up"] : used >= 80 ? ["warn", `Close to y${name}`] : ["ok"];
-  return { ...base, health: "fine", limit, spending: amounts, value: [pair("Today", amounts.today), pair("Month", amounts.total), limit].filter(Boolean).join(". "), tone };
+  // A subscription that is used up stops this session only where its model is paid with it. It comes back by itself.
+  const { gateway } = state.live, id = gateway.id ?? gateway.model ?? "", payers = spending.usage?.models.filter(m => slug(id, [m.model])).map(m => m.payer) ?? [];
+  const over = gateway.ours && (!payers.length || payers.includes("own_connection")) ? exhausted(sources, id, state.now) : undefined;
+  // Some quotas move requests to another model instead of refusing them.
+  const moved = used >= 100 && moves(sources);
+  const [tone, limit]: [Tone, string?] = used >= 100 && !moved ? ["bad", `Y${name} is reached`] : shared ? ["warn", "A shared budget is used up"] : over ? ["warn", over]
+    : moved ? ["warn", "Limit reached: another model may answer"] : used >= 80 ? ["warn", `Close to y${name}`] : ["ok"];
+  return { ...base, health: "fine", limit, spending: { ...amounts, calm: limit !== undefined && limit === over }, tone,
+    value: [pair("Today", amounts.today), pair("Month", amounts.total), left.length ? `Left: ${left.map(({ text }) => text[0]).join(" · ")}` : undefined, limit].filter(Boolean).join(". ") };
 }
 
 const order = { bad: 0, warn: 1, wait: 2, busy: 3, note: 3, ok: 3, off: 3 };

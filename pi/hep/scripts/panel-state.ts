@@ -18,6 +18,11 @@ export function text(s: string) {
 // The repository's own .brain.yaml can turn Brain off. Nobody is then asked to set it up or repair it.
 export const brainOff = { value: "Off in this repository", detail: ".brain.yaml turns Brain off here; remove enabled: false from it to turn it on again." };
 
+export function ago(at: number, now: number) {
+  const minutes = Math.floor((now - at) / 60_000), days = Math.floor(minutes / 1440);
+  return minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : !days ? `${Math.floor(minutes / 60)} h ago` : `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
 // How many terminal cells a text takes: each harness measures it its own way.
 export type Cells = (s: string) => number;
 const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });

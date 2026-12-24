@@ -174,7 +174,8 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const { name, indent } = names(width);
     const active = items.find(i => i.id === focus);
     // The row, its action and the way out stay on any screen: a very short one drops the session first, then the bar.
-    const fixed = [plain(top(model, width)), ...spend(items[0]!, focus === items[0]!.id, width, name, indent)].slice(0, Math.max(2, height - 3));
+    const above = (item: Item) => [plain(top(model, width)), ...spend(item, focus === item.id, width, name, indent)].slice(0, Math.max(2, height - 3));
+    let fixed = above(items[0]!);
     const said = notice ? longest(wording(notice), width - 2) : undefined, beside = said !== undefined && cells(headline) + cells(said) + 5 <= width;
     const role = noted(notice, "quiet");
     const state: Row[] = [plain([mark(tone), [" "], [headline, undefined, true], ...(beside ? [[`   ${said}`, role] as Span] : [])]), ...(said && !beside ? [plain([[`  ${fit(said, width - 2, cells)}`, role]])] : [])];
@@ -203,13 +204,16 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
       }
       return { lines, starts, anchor };
     };
-    const room = height - fixed.length - state.length - 1;
+    let room = height - fixed.length - state.length - 1;
     let { lines: rest, starts, anchor } = body(true, true);
     // Space between the sections is worth more than a list of healthy connections, so those are folded first. The
     // titles go last, and only for a row.
     const space = 2 + starts.length;
     if (rest.length + space > room) ({ lines: rest, starts, anchor } = body(false, true));
     if (rest.length > room) ({ lines: rest, starts, anchor } = body(false, false));
+    // What is left on a subscription is good to know. What needs the person, and what they spent, come before it.
+    const { spending } = items[0]!;
+    if (rest.length > room && spending?.left) { room += fixed.length; fixed = above({ ...items[0]!, spending: { ...spending, left: undefined } }); room -= fixed.length; }
     // On a very short screen the rows around the focused one stay.
     const first = Math.max(0, Math.min(anchor - Math.floor(room / 3), rest.length - room));
     // The rows left keep the sections apart: a blank row over each from the top, then the rule over the keys.
@@ -273,7 +277,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const lines: Row[] = [crumb(model, page, width), ...air];
     const head = page.head ? wrap(text(page.head), width - 2, cells) : [];
     lines.push(...head.map((s, i) => plain([...(i ? [["  "]] as Line : [mark(page.busy ? "busy" : page.tone ?? "note"), [" "]] as Line), [s, undefined, true]])));
-    const facts: Line[] = page.spending ? table(page.spending, marks[page.tone ?? "ok"][1], width - 4, cells, ink).map(line => clip(line, width - 4, cells)) : [...(page.lines ?? []), ...(aid(page) ? [...(page.lines?.length ? [""] : []), aid(page)] : [])].flatMap(line => line ? broken(text(line), width - 2, cells) : [""]).map(line => [[line]]);
+    const facts: Line[] = page.spending ? table(page.spending, marks[page.tone ?? "ok"][1], width - 4, height, cells, ink).map(line => clip(line, width - 4, cells)) : [...(page.lines ?? []), ...(aid(page) ? [...(page.lines?.length ? [""] : []), aid(page)] : [])].flatMap(line => line ? broken(text(line), width - 2, cells) : [""]).map(line => [[line]]);
     // The parts of the spending, and the last part of the details, are sections too.
     const fact = (line: Line): Row => {
       const own = page.spending ? !line.length : line[0]?.[0] === support;
@@ -362,7 +366,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const lead = short?.lead ?? ((room: number) => fit(text(asks ? page.title : page.head ?? page.title), room, cells));
     const aided = aid(page), does = aided || (short?.effect ?? said[0] ?? "");
     const effects = does ? split(does) : [];
-    const rest: Line[] = page.spending ? table(page.spending, marks[page.tone ?? "ok"][1], width, cells, ink).map(line => clip(line, width, cells))
+    const rest: Line[] = page.spending ? table(page.spending, marks[page.tone ?? "ok"][1], width, height, cells, ink).map(line => clip(line, width, cells))
       : (short?.rest ?? (short ? said.filter(s => s !== does) : aided ? said : said.slice(1))).flatMap(split).map(s => [[s, "quiet"]]);
     const options = page.options ?? [], order = [...options.filter(o => o.id === "no"), ...options.filter(o => o.id !== "no")];
     const chosen = options[Math.max(0, Math.min(page.index ?? 0, options.length - 1))]?.id;
