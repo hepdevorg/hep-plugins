@@ -2,7 +2,7 @@
 // terminal, and Claude Code's panel turns it into its own elements.
 import type { Hub, Item, Notice, Tone } from "./hub.ts";
 import { signs, type Ink, type Line, type Role, type Span } from "./ink.ts";
-import { fit, text, wrap, type Cells } from "./panel-state.ts";
+import { broken, fit, text, wrap, type Cells } from "./panel-state.ts";
 import { clip, length, summary, table, type Spending } from "./spend-view.ts";
 
 // keep leaves things as they are: a search never finds it.
@@ -67,6 +67,9 @@ export function matching(page: Page): Option[] {
   const needle = page.filter?.trim().toLowerCase();
   return (page.options ?? []).filter(o => !needle || (!o.keep && `${o.label} ${o.note ?? ""}`.toLowerCase().includes(needle)));
 }
+
+// m does what Enter does on the Gateway's row, from every row. Without a step there it is no key.
+export const picksModel = ({ items }: Hub) => items.some(({ id, action }) => id === "gateway" && action !== undefined);
 
 export type Layout = ReturnType<typeof layout>;
 export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
@@ -175,10 +178,10 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     let spare = room - rest.length;
     const some = (rows: Row[]) => spare-- > 0 ? rows : [];
     const [over, ...apart] = sections.map(() => some([air])), last = some([ruled([], width)]), head = some([air]);
-    return [fixed[0]!, ...head, ...fixed.slice(1), ...over!, ...state, ...rest.slice(first, first + Math.max(1, room)).flatMap((line, i) => [...apart[starts.indexOf(first + i)] ?? [], line]), ...last, plain(hints(active, width))];
+    return [fixed[0]!, ...head, ...fixed.slice(1), ...over!, ...state, ...rest.slice(first, first + Math.max(1, room)).flatMap((line, i) => [...apart[starts.indexOf(first + i)] ?? [], line]), ...last, plain(hints(model.hub, active, width))];
   };
-  const hints = (active: Item | undefined, width: number) =>
-    footer([["↑↓", "Move"], ["⏎", active?.action ?? "Details"], ...(active?.action && active.id !== "spend" ? [["→", "Details"] as [string, string]] : []), ["r", "Refresh"], ["Esc", "Close"]], width);
+  const hints = (hub: Hub, active: Item | undefined, width: number) =>
+    footer([["↑↓", "Move"], ["⏎", active?.action ?? "Details"], ...(active?.action && active.id !== "spend" ? [["→", "Details"] as [string, string]] : []), ["r", "Refresh"], ...(picksModel(hub) ? [["m", "Model"] as [string, string]] : []), ["Esc", "Close"]], width);
   const fold = (items: Item[], width: number): Line => {
     const names = (list: Item[], what: string) => list.length ? [`${list.map(i => i.label).join(", ")}: ${what}`] : [];
     const busy = items.filter(i => i.health === "checking"), fine = items.filter(i => i.health === "fine" || i.health === "unavailable"), unknown = items.filter(i => !busy.includes(i) && !fine.includes(i));
@@ -199,7 +202,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const lines: Row[] = [crumb(model, page, width), ...air];
     const head = page.head ? wrap(text(page.head), width - 2, cells) : [];
     lines.push(...head.map((s, i) => plain([...(i ? [["  "]] as Line : [mark(page.busy ? "busy" : page.tone ?? "note"), [" "]] as Line), [s, undefined, true]])));
-    const facts: Line[] = page.spending ? table(page.spending, marks[page.tone ?? "ok"][1], width - 4, cells, ink).map(line => clip(line, width - 4, cells)) : [...(page.lines ?? []), ...(aid(page) ? [...(page.lines?.length ? [""] : []), aid(page)] : [])].flatMap(line => line ? wrap(text(line), width - 2, cells) : [""]).map(line => [[line]]);
+    const facts: Line[] = page.spending ? table(page.spending, marks[page.tone ?? "ok"][1], width - 4, cells, ink).map(line => clip(line, width - 4, cells)) : [...(page.lines ?? []), ...(aid(page) ? [...(page.lines?.length ? [""] : []), aid(page)] : [])].flatMap(line => line ? broken(text(line), width - 2, cells) : [""]).map(line => [[line]]);
     // The parts of the spending, and the last part of the details, are sections too.
     const fact = (line: Line): Row => {
       const own = page.spending ? !line.length : line[0]?.[0] === support;
@@ -261,7 +264,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const at = Math.max(0, items.findIndex(i => i.id === focus)), active = items[at]!;
     const title = `hepos · ${env}`;
     const head = height < 5 ? [] : [plain([[title, undefined, true], ["   "], mark(tone), [" "], [fit(longest(notice ? wording(notice) : [headline], width - cells(title) - 5), width - cells(title) - 5, cells), noted(notice), !notice]])];
-    const foot = height < 6 ? [] : [plain(hints(active, width))];
+    const foot = height < 6 ? [] : [plain(hints(model.hub, active, width))];
     const one = (item: Item) => row(item, item === active, width, name, item.spending && amounts(item, width - 4 - name));
     // The spending stays on top while the keys are on another row.
     const top = head.length && at ? [one(items[0]!)] : [], list = top.length ? items.slice(1) : items;
@@ -282,7 +285,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     return [...head, ...options.slice(first, first + count).map((option, i) => choice(option, first + i === index, width))];
   };
   const question = (page: Page, width: number, height: number): Row[] => {
-    const split = (s: string) => s ? wrap(text(s), width, cells) : [""];
+    const split = (s: string) => s ? broken(text(s), width, cells) : [""];
     const { short, busy } = page, said = page.lines ?? [], asks = page.options?.some(o => o.id === "no");
     // A title says what is asked. On other pages the heading says what is known.
     const lead = short?.lead ?? ((room: number) => fit(text(asks ? page.title : page.head ?? page.title), room, cells));

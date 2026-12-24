@@ -27,7 +27,8 @@ printf 'repository file://%s\ncommit %s\n' "$vendor/skills" "$first" > "$lock"
 own_setup=$(cat "$vendor/tree/src/skills/setup/SKILL.md")
 
 "$vendor/tree/scripts/vendor-skills" > /dev/null
-check 'vendor-skills: copies the pinned commit'"'"'s skills' eq "$(cat "$vendor/tree/src/skills/beta/SKILL.md")" "$(printf -- '---\nname: beta\n---\nbeta one')"
+check 'vendor-skills: copies the pinned commit'"'"'s skills, each marked so that npx skills skips it' \
+  eq "$(cat "$vendor/tree/src/skills/beta/SKILL.md")" "$(printf -- '---\nname: beta\nmetadata: {"internal": "true"}\n---\nbeta one')"
 check 'vendor-skills: the lock lists the Built-in skills' eq "$(sed -n 's/^skill //p' "$lock" | tr '\n' ' ')" 'alpha beta '
 
 "$vendor/tree/scripts/vendor-skills" "$(printf '%s' "$second" | cut -c 1-12)" > /dev/null

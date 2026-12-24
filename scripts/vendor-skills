@@ -5,7 +5,11 @@
 # src/skills.lock, at the commit pinned there (or at <commit>, which
 # becomes the new pin), into src/skills/. The skills the previous pin
 # vendored are replaced; the plugin's own skills are never touched, and a
-# Built-in skill named like one of them is refused.
+# Built-in skill named like one of them is refused. The only change to a skill
+# is a metadata line: `npx skills add hepdevorg/hep-plugins` skips an internal
+# skill, and would else copy it beside the plugin's. OpenClaw reads metadata
+# only as JSON on one line, and Copilot CLI refuses a skill whose metadata has a
+# value that is not a string.
 set -eu
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -46,6 +50,8 @@ for name in $previous; do
 done
 for name in $vendored; do
   cp -R "$work/src/skills/$name" "$skills/$name"
+  awk '/^metadata:/ { has = 1 } /^---$/ && ++marks == 2 && !has { print "metadata: {\"internal\": \"true\"}" } { print }' \
+    "$work/src/skills/$name/SKILL.md" > "$skills/$name/SKILL.md"
 done
 
 {

@@ -1,6 +1,7 @@
 ---
 name: hep-todo
 description: Running tracked work on hepos Todo through the hep command. Use when claiming, finishing or handing off a task, publishing a spec or its tickets as a plan, asking a person to approve a plan or decide, triaging, verifying a finished plan, or mapping open questions, when the tracker is hepos Todo. Also when another skill or a project document says to publish to or read from the issue tracker and that tracker is hepos Todo.
+metadata: {"internal": "true"}
 ---
 
 # hepos Todo

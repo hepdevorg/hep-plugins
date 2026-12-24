@@ -14,7 +14,7 @@ Hermes and OpenClaw use explicit local commands instead of session-start notices
 ## Install
 
 You need a hepos workspace. For **hepm only**, install the plugin and use the harness's
-[own sign-in](#hepm). You do not need the CLI, a different model provider or a Registry install.
+[own sign-in](#hepm). You do not need the CLI or a different model provider.
 For other services, run the Setup skill. It resumes at the first incomplete step, shows what
 would change and asks first. Sign in privately in the harness or your own terminal, never in chat.
 
@@ -22,8 +22,7 @@ would change and asks first. Sign in privately in the harness or your own termin
 then run `hep doctor --harness omp --env prod` in a terminal. Substitute `claude-code`, `pi`,
 `opencode`, `codex`, `copilot`, `grok`, `cursor`, `kiro`, `antigravity`, `hermes` or `openclaw` as appropriate, `qa` for `hep-qa`, and add
 `--omp-profile work` for a named omp profile. This is an offline check. Add `--probe` for
-bounded authenticated reads with existing CLI credentials, not a paid model turn. Older hep:
-use `hep status --json --env prod` for install details; it can contact services. Check live
+bounded authenticated reads with existing CLI credentials, not a paid model turn. Check live
 connections and the selected model in the harness. A listed model does not prove inference.
 
 The Setup and Doctor skills are instructions for the agent, so each use is a normal, paid model turn.
@@ -33,6 +32,14 @@ The checks above, `hep` in a terminal and the `/hep` panel of Claude Code, omp, 
 installs nothing newer than 0.11.0 and does not say so. The
 [notes of 0.11.1](https://github.com/hepdevorg/hep-plugins/releases/tag/hep--v0.11.1) have one line per tool that
 moves you and keeps your sign-ins and settings.
+
+### The hep command
+
+`hep install --harness <tool>` in a terminal gives Claude Code, omp, Codex, OpenCode, Pi, Copilot CLI or Grok Build your hepos
+models, and this plugin where it is missing. In Kiro and Antigravity it installs just the plugin. It asks before it
+changes anything and keeps your own settings; `--dry-run` only shows the changes. Without `--harness` you choose from
+the tools you have. `hep uninstall --harness <tool> --env prod` takes out everything that hep set up there, the
+plugin included if hep installed it.
 
 ### Claude Code
 
@@ -47,7 +54,7 @@ Pick either door; both end in the same Setup.
 
 From a shell, the same is `claude plugin marketplace add hepdevorg/hep-plugins` and
 `claude plugin install hep@hepos`. Open `/mcp` to authenticate `plugin:hep:hepm`. Use `/hep:setup`
-for CLI sign-in, the Gateway, approved Registry picks or Brain. Start a new session after changing
+for CLI sign-in, the Gateway or Brain. Start a new session after changing
 Claude Code settings.
 
 **CLI first**, before Claude Code ever starts (no claude.ai login needed):
@@ -61,15 +68,15 @@ hep install --harness claude-code
 ```
 
 `install.sh` verifies `hep` against the release's `SHA256SUMS` and puts it in `~/.local/bin`.
-`hep install --harness claude-code` sets up the Gateway and its models, the Registry skills and agents
-you pick, registers the `hepos` marketplace with auto-update and installs `hep@hepos` (through
-`claude plugin`), then offers Brain for the repository you run it in.
+`hep install --harness claude-code` sets up the Gateway and its models, registers the `hepos` marketplace
+with auto-update and installs `hep@hepos` (through `claude plugin`), then offers Brain for the repository you
+run it in.
 
-The plugin never writes Claude Code settings: `hep` does every write, when you run Setup, and when it
-refreshes the models (`hep install gateway --models-only`): every 6 h at a session start, and each time
-you open `/hep` or press `r` there. It refreshes them only while Claude Code uses hep's sign-in, has just
-this environment set up and nobody changed these settings by hand. `/model` shows new ones without a
-restart. Third-party marketplaces don't update on their own; turn on auto-update for `hepos` in
+The plugin never writes Claude Code settings: `hep` does every write, when you run it, and when it
+refreshes the models: every 6 h at a session start, and each time you open `/hep` or press `r` there. With a
+workspace key, or a setup for one project, it does that only when you press `r`. It does not while hep is
+signed out, both environments are set up in Claude Code or somebody changed these settings by hand. The panel
+then says so. `/model` shows new ones without a restart. Third-party marketplaces don't update on their own; turn on auto-update for `hepos` in
 `/plugin`, or, when the plugin tells you a release is out, run this in a terminal and then
 `/reload-plugins` in Claude Code:
 
@@ -89,23 +96,21 @@ Where the Claude Code plugin works:
 | Desktop app, WSL session | no | plugins are unavailable there; run `claude` in the WSL terminal instead |
 | Cloud session (claude.ai/code) | not from a local install | add the plugin to your account at [claude.ai/customize/plugins](https://claude.ai/customize/plugins). The hooks and skills that use `hep` also need it in that environment |
 
-Claude Code asks before each Brain read and refuses it in unattended runs. After hepm is connected,
-`/hep:setup` offers to allow the four read tools `brain_recall`, `brain_search`, `brain_related` and
-`brain_get` (`hep install brain --harness claude-code`, in a hep that has it). Writes still ask. Without
-hepm agents run `hep brain recall` instead, which those rules do not cover: Claude Code asks for it too, and
-refuses it in `claude -p`, subagents included. To allow it, add `Bash(hep brain recall *)` to
-`permissions.allow` in your user settings, or `Bash(~/.local/bin/hep brain recall *)` where `hep` is not on
-`PATH`. It only reads.
+Claude Code asks before each Brain read and refuses it in unattended runs, subagents included. Only you can
+change that, in the `/hep` panel (*Allow Brain reads*) or with `hep install --harness claude-code` in a terminal,
+which asks once for everything it sets up. The reads allowed in all your projects are `brain_recall`, `brain_search`, `brain_related`,
+`brain_get` and, for agents without hepm, `hep brain recall`. Writes still ask.
 
 `/hep` (`/hep-qa` on QA) opens the same panel as in [omp](#omp), beside the transcript or above the prompt in a
 narrower terminal: your spending first, then what needs you, then Brain and the connections. It makes no
 model request, and nothing it shows is sent to the model. Add `doctor`, `setup`, `workspace`, `registry` or
 `brain` to open it on that row. In a terminal, arrow keys and Tab move, Enter does what the row offers, →
-shows its details, `r` reads everything again, and Esc goes back or stops the step under way. In the Desktop
+shows its details, `r` reads everything again, `m` does what Enter does on the Gateway row, such as choosing a
+model, and Esc goes back or stops the step under way. In the Desktop
 and VS Code apps you click, and there are buttons for details, refresh and back. What omp's section says about
 spending, Brain setup, approvals and workspaces holds here too. In Claude Code:
 
-- **hepm:** *Sign in* asks, opens your browser and brings the tools into the running session. Newer versions
+- **MCP (hepm):** *Sign in* asks, opens your browser and brings the tools into the running session. Newer versions
   of Claude Code then ask whether that sign-in was you; choose Yes. If you press Esc and finish in the
   browser later, that question still comes and the row then changes by itself. After a No, only Claude
   Code's own `/mcp` can sign in for the rest of that session. A plugin cannot list MCP servers or reconnect
@@ -115,20 +120,20 @@ spending, Brain setup, approvals and workspaces holds here too. In Claude Code:
   no room below, and Esc brings the panel back. A mouse selection in Claude Code gives the whole address.
   With an unsent draft, Claude Code then leaves the keys in the prompt: Ctrl+X then Tab moves them back to the panel.
   What omp's section says about the clipboard holds here too.
-- **Gateway:** *Set up* lists the files, asks, and runs `hep install gateway`. The running session uses it
+- **Gateway:** *Set up* lists the files, asks, and has hep write them. The running session uses it
   without a restart. You choose the model in Claude Code's own `/model`, which the panel opens.
   Claude Code does not say whether the Gateway answers, so the panel counts it as fine only after hep heard from
   it with the same sign-in or key.
 - **Workspace:** Claude Code's Gateway uses hep's sign-in, so it follows a switch within ten minutes, unless it
   uses a workspace key.
 - **Brain:** the details say whether your own settings let the agent read Brain without asking, and
-  *Allow Brain reads* adds those rules after a question (`hep install brain`).
+  *Allow Brain reads* changes that after a question.
 - **Updates** is there only when a newer plugin or hep is out. *Update* asks, installs the plugin and runs
   `/reload-plugins`, which waits until the session is idle; the conversation goes on. hep itself you update in a terminal.
 - **Session** is what Claude Code says the session costs at list prices. It gives plugins no token count.
 - hep gets one signal to stop and time to finish, also when you reload plugins or quit Claude Code. A panel
   opened meanwhile says that the workspace switch is still finishing.
-- There is no Lesson row, and Registry picks need hep's picker in a terminal.
+- There is no Lesson row.
 
 The panel is an optional [mod](https://code.claude.com/docs/en/plugins/mods/overview), code that runs in
 Claude Code with your permissions; `claude plugin validate` on the plugin lists what it calls. It needs
@@ -155,14 +160,15 @@ named `hep-<skill>`, hepm and a session-start extension. Plugins are per omp pro
 once in each profile (`omp --profile <name> plugin …`, or with `OMP_PROFILE` set). Start omp in that
 profile and open `/hep` (`/hep-qa` on QA), which signs in to hepm and the Gateway and can set the Gateway
 up. The same steps exist as omp commands: `/mcp test hep:hepm`, `/mcp reauth hep:hepm`, `/login hep`
-and `/switch`. `/skill:hep-setup` targets this profile for the Gateway and Registry agents. Restart the
+and `/switch`. `/skill:hep-setup` targets this profile for the Gateway. Restart the
 same profile after installing or changing the Gateway extension.
 
 The panel shows your spending first, then what needs you, then Brain and the connections. It
 works before you choose a model and makes no model request. Add `doctor`, `setup`, `workspace`,
 `registry` or `brain` to open it on that row. With a draft open, use Ctrl+Alt+H (QA: Ctrl+Alt+J) in a
 terminal that delivers the chord. Arrow keys move, Enter does what the row offers, → shows its details,
-`r` reads everything again and Esc goes back or stops the step under way. Opening it and `r` only read:
+`r` reads everything again, `m` does what Enter does on the Gateway row, such as choosing a model, and Esc goes
+back or stops the step under way. Opening it and `r` only read:
 they never reconnect an MCP server, and the other rows stay usable meanwhile.
 
 The headline says "Nothing needs you" only when nothing known is wrong and everything that matters has an answer. Otherwise
@@ -173,10 +179,12 @@ not answered after 12 seconds counts as not checked.
 - **It does the step itself where omp lets it.** It asks first when a step opens your browser to sign in,
   writes files, spends a model turn, shares something, reconnects hepm or changes a setting other terminals
   use. Every question starts on Cancel. On an omp without the needed API it puts the command in the prompt
-  instead, never over a draft. Over SSH or without a display it opens no browser.
-- **Approvals, Decisions and Brain:** Enter opens the page in your browser, copies its address and says so on the
+  instead, never over a draft. Over SSH or without a display it opens no browser. On Linux it uses `xdg-open` or
+  `gio`, under WSL `xdg-open`, `wslview` or Windows itself.
+- **Approvals, Decisions, Brain and Registry:** Enter opens the page in your browser, copies its address and says so on the
   panel. Where Brain has to be set up or repaired, Enter does that first. → shows the other steps, such as *Check
-  files*. *Open in the browser* in the details of Spend works the same way.
+  files*. *Open in the browser* in the details of Spend works the same way. The Registry row counts the skills and
+  subagents that your workspace approved, and its details name the commands with which you pick them.
 - **No browser:** after you agree to a sign-in, or when no browser opens for a page you chose, the
   address is in your clipboard and the panel says so. It uses this computer's own program (`pbcopy`,
   `wl-copy`, `xclip`, `xsel`, or `clip.exe` under WSL). Over SSH or without one it asks your terminal to copy;
@@ -184,17 +192,16 @@ not answered after 12 seconds counts as not checked.
   over SSH. During a sign-in, `c` copies again and `a` shows the address alone on the screen, so that you can
   select it in one piece. `a` is there too when a page could be neither opened nor copied, and when
   you press Enter again after "sent". Opening or refreshing the panel never touches the clipboard.
-- **hepm:** signing in uses omp's own OAuth and brings the tools into the running session. The panel does
+- **MCP (hepm):** signing in uses omp's own OAuth and brings the tools into the running session. The panel does
   this only for the server name and address the plugin ships. *Reconnect* and *Try again* restart the
   connection for every omp session that shares it. omp may ask your model once for a one-line
   hint when more than a dozen tools arrive, as it does after `/mcp reauth`.
-- **Gateway with a key** (`hep install gateway --auth key`): the row says so and offers no sign-in.
+- **Gateway with a key** (`hep install --auth key`): the row says so and offers no sign-in.
 - **Brain:** *Set up* suggests the project that matches the repository, names the workspace and the files,
   asks once, runs `hep brain init` and `hep brain sync`, and lists what to commit and what Git ignores. It
   never replaces a `.brain.yaml`. The workspace is that of the credential `hep brain` uses, which a stored
-  key can make another one than hep's sign-in. A hep with `hep brain --workspace` refuses to write from any
-  other. With an older hep the panel checks right before each write, cannot prevent a switch in another
-  terminal just after that, and checks once more afterwards to warn you.
+  key can make another one than hep's sign-in. hep refuses to write from any
+  other.
 - **Spend** shows what hepos charged and, beside it, BYOK: your own keys and subscriptions plus the
   workspace's key. The two are never added up. "~" marks an estimate at list prices, not a bill, and "+" an
   amount that leaves something out. Enter opens a table by day, month and model. A Gateway or hep that does
@@ -204,11 +211,10 @@ not answered after 12 seconds counts as not checked.
 - **Colors and emoji** follow your theme. With `NO_COLOR` or `TERM=dumb` there are none, and without a UTF-8
   locale or with omp's ASCII symbols there are no emoji. The dotted lines between sections go with the
   emoji. The words say everything without them.
-- **Approvals, decisions and spending** come from `hep overview`. With an older hep those rows are absent.
+- **Approvals, decisions and spending** come from `hep overview`.
   A part that did not answer says so instead of showing a number.
 - **Workspace:** a switch affects every CLI terminal of that environment, not the Gateway or hepm. After
   one you cancel midway, nothing is said about the workspace until hep has ended.
-- **Registry agents** still need hep's picker in a terminal, because hep has no other list of them.
 
 Only hep and omp write configuration. No panel opens in automation.
 
@@ -248,31 +254,29 @@ model request. It asks Pi to list your hepos models, which shows whether the Gat
 With a workspace key, hep tries the key instead. Whatever nobody could check, the panel names instead of saying
 that nothing needs you. From there you can:
 
-- **hepm:** sign in or connect again. After your yes the panel runs Pi's own `/mcp login hepm` or
+- **MCP (hepm):** sign in or connect again. After your yes the panel runs Pi's own `/mcp login hepm` or
   `/mcp reconnect hepm`, and only while Pi is idle. Pi does not tell extensions when a connection drops
   later, so the row says when hepm last answered, and an hour later it counts as not checked. If you
   reconnect while hepm has tools, Pi reports the result in its chat.
 - **Gateway:** set up hepos models, reload Pi and choose a model for this session. Pi gives extensions no
   Gateway sign-in: the panel puts `/login hep` (`/login hep-qa-infra` on QA) in the prompt, and you press
   Enter. With a workspace key it needs no sign-in. To use a hepos model in new sessions too, run `/model` and press Ctrl+S on it.
-- **Approvals, Decisions, Brain and Spend:** open their pages in your browser and copy the address, as in
+- **Approvals, Decisions, Brain, Registry and Spend:** open their pages in your browser and copy the address, as in
   [omp](#omp).
 
 A reload waits up to five seconds for the models and hepm. If hepm takes longer, its row updates when
 it connects. In a terminal, `pi mcp` does not see hepm, because it loads no extensions. hepm in your own
-`mcp.json` takes precedence over the plugin's. Registry installs skills only, through hep's terminal
-picker. `/skill:hep-setup` does the same setup in the chat, with your model.
+`mcp.json` takes precedence over the plugin's. `/skill:hep-setup` does the same setup in the chat, with your model.
 
 To remove everything, first sign out inside Pi with `/mcp logout hepm` and `/logout` (choose hepos
 Gateway). Then quit Pi and run in a terminal:
 
 ```sh
-hep uninstall gateway --harness pi --env prod
-hep uninstall registry --harness pi --env prod
+hep uninstall --harness pi --env prod
 pi remove git:github.com/hepdevorg/hep-plugins
 ```
 
-Skip what you never installed. On QA use `/mcp logout hepm-qa`, `--env qa` and
+Skip what is not there. On QA use `/mcp logout hepm-qa`, `--env qa` and
 `pi remove git:github.com/hepdevorg/hep-plugins@pi-qa`.
 `pi remove` alone leaves the Gateway extension and both sign-ins, so hepos models keep working.
 
@@ -294,19 +298,18 @@ It lists the plugin by commit in `/plugins`, not by version.
 In OpenCode's terminal app, `/hep` (`/hep-qa` on QA, also in the command palette) opens the same panel as in
 [omp](#omp), without the Lesson row. It needs OpenCode 2.3 or later and makes no model request when it opens.
 
-- **hepm and the Gateway:** sign in to each through OpenCode's own sign-in. The Gateway row also sets hepos models up,
+- **MCP (hepm) and the Gateway:** sign in to each through OpenCode's own sign-in. The Gateway row also sets hepos models up,
   and OpenCode loads them without a restart. To choose a model or manage hepm, the panel opens OpenCode's `/models`
   or `/mcps`. Over SSH it leaves the sign-ins to `/mcps` and `/connect`, which take the address your browser ends on.
   The Gateway row follows the newest answer from hepos. If your last message was refused, it says why and what to do.
-  With hep v0.1.26 or later, opening the panel and `r` also list the hepos models again. An older one lists them
-  when OpenCode starts and when you sign in, and v0.1.25 also in a new session after half an hour.
+  Opening the panel and `r` also list the hepos models again.
 - **Another folder:** the panel is about the folder of the open session, and begins again when that changes.
 - **A server on another computer** (`opencode --server`): the panel shows the model, the Gateway and hepm there. It
   does not run the hep on your computer or read its files instead, so spending, approvals, workspace and Brain stay
   unknown. Both computers need the plugin.
 
 Without the panel, sign in to hepm in `/mcps`. For hepos models run `@hep-setup` or
-`hep install gateway --harness opencode`. Then open `/connect`, type `hep` and choose **hepos Gateway** to sign in,
+`hep install --harness opencode` in a terminal. Then open `/connect`, type `hep` and choose **hepos Gateway** to sign in,
 and `/models` to choose a model. As in omp, hep's Gateway plugin lists the models live, so there is no Model refresh.
 
 OpenCode shows you no notice from a plugin. What this one has to say goes to the agent, with the first
@@ -317,7 +320,7 @@ To remove everything, sign out first, while the plugins are still there. In a te
 ```sh
 opencode mcp logout hepm
 opencode auth logout hep
-hep uninstall gateway --harness opencode --env prod
+hep uninstall --harness opencode --env prod
 opencode plugin remove 'github:hepdevorg/hep-plugins#main::path:opencode/hep'
 ```
 
@@ -352,8 +355,9 @@ address, and you paste back the one your browser ends on:
 codex mcp login hepm --no-browser
 ```
 
-hepm can still be connecting when you send the first message. Its tools then appear at the agent's next
-step, or with your next message.
+Codex waits one second for hepm before it answers your first message. On a slow connection hepm needs
+longer, and its tools then appear at the agent's next step. To have them from the start, name one of the
+plugin's skills in the first message, for example `$hep:hepos-brain`: Codex then waits for hepm.
 
 `$hep:setup` sets up the rest. Gateway setup preserves the default provider unless you choose to change it.
 After changing settings start `codex --profile hep` (or plain `codex` if already the default).
@@ -372,7 +376,7 @@ To remove everything, sign out of hepm first, while Codex still knows it. In a t
 
 ```sh
 codex mcp logout hepm
-hep uninstall gateway --harness codex --env prod
+hep uninstall --harness codex --env prod
 codex plugin remove hep@hepos
 codex plugin marketplace remove hepos
 ```
@@ -405,7 +409,7 @@ For the workspace's models run `/hep:hep-setup`, or in a terminal:
 
 ```sh
 hep login
-hep install gateway --harness copilot
+hep install --harness copilot
 ```
 
 Restart Copilot CLI. Choose a model by its full name: `/model hep/<id>` for this session, or `/config model
@@ -413,7 +417,7 @@ hep/<id>` as the default. The list that `/model` alone opens shows names without
 hepos model can look the same as one that GitHub bills. Claude models are under `hep-messages/<id>`. Until you
 choose, Copilot CLI stays on its own default, which can be a model GitHub hosts and bills. hep adds its entries to your `providers.json` and leaves your own
 providers alone; the file holds no credential. The session start refreshes the models at most every
-6 h. `hep install registry --harness copilot` installs approved skills and agents.
+6 h.
 
 Update with `copilot plugin update hep@hepos`, then restart. To update by itself at each start, add
 `"autoUpdate": true` to the `hepos` entry under `extraKnownMarketplaces` in `~/.copilot/settings.json`.
@@ -422,8 +426,7 @@ To remove everything, first choose another default model with `/config model` if
 Copilot CLI will ask for a model that is gone. Then run in a terminal:
 
 ```sh
-hep uninstall gateway --harness copilot --env prod
-hep uninstall registry --harness copilot --env prod
+hep uninstall --harness copilot --env prod
 copilot plugin uninstall hep@hepos
 copilot plugin marketplace remove hepos
 rm -rf ~/.copilot/plugin-data/hepos
@@ -438,7 +441,7 @@ sign-in**. Its files are in `~/.copilot/mcp-oauth-config/`, together with those 
 Grok Build is xAI's coding tool in the terminal, and what Cursor's CLI became. Run `grok --version`: this section
 is for versions that start with `2.`; we tested 2.0.25. If you have no `grok` but `cursor-agent`, see [Cursor CLI](#cursor-cli).
 
-Install the plugin in a terminal:
+In a terminal, `hep install --harness grok` sets up your hepos models and this plugin. For the plugin alone:
 
 ```sh
 grok plugin install 'hepdevorg/hep-plugins#grok/hep' --trust
@@ -452,16 +455,11 @@ that you trust, and asks when you first open one.
 `c` to copy it and open it in your browser. One sign-in counts for all your folders. When it has ended, `/mcps` says
 "needs sign-in"; Grok says nothing by itself. `grok mcp` in a terminal neither lists hepm nor signs in to it.
 
-**hepos models:** run this in a terminal, with a hep that knows Grok Build:
-
-```sh
-hep install --harness grok
-```
-
-Start a new session and choose one with `/model hep/<id>`, or from the list that `/model` opens. These models need no Grok
+**hepos models:** run `hep install --harness grok` in a terminal. Start a new session and choose one with `/model hep/<id>`, or from the list that `/model` opens. These models need no Grok
 sign-in; the file `~/.grok/config.toml` holds no credential, as Grok asks hep for one. **Whatever Grok asks the model you
 chose is charged in hepos**, also small requests of its own, such as the title of a session and the suggestion for your
-next message. `prompt_suggestions = false` under `[ui]` in that file turns the suggestions off.
+next message. `prompt_suggestions = false` under `[ui]` in that file turns the suggestions off. The session start
+refreshes the models at most every 6 h; new ones are there in the next session.
 
 - **`/hep`** has the agent show your hepos at a glance: spending, approvals, Brain and what needs you. Grok lets no
   plugin draw a panel, so this is a normal, paid model turn. `!hep overview` in Grok runs without one, but Grok sends what
@@ -478,8 +476,10 @@ next message. `prompt_suggestions = false` under `[ui]` in that file turns the s
   allow = ["MCPTool(hepm__brain_recall)", "MCPTool(hepm__brain_search)", "MCPTool(hepm__brain_related)", "MCPTool(hepm__brain_get)"]
   ```
 
-- **Approved skills:** Grok reads `~/.agents/skills` and `~/.claude/skills`, where hep puts them for other tools. It shows
-  a skill that is in both once.
+- **[Approved skills](#approved-skills-and-agents):** Grok reads the copy in `~/.agents/skills`, and also `~/.claude/skills`. It
+  shows a skill that is in both once. hep installs no agents for Grok.
+- **Your settings:** Grok writes `~/.grok/config.toml` anew when it installs a plugin or saves your choice of `/model`, and drops
+  the comments in it. `hep install` keeps a backup from before its first change.
 - **Claude Code on the same computer:** Grok also loads Claude Code's plugins. Ours for Claude Code is empty in Grok, so
   nothing comes twice. `/plugins` can show it as `hep-claude-code`; leave it. A Claude Code plugin from before this version
   is not empty yet, and hides the one for Grok: update it with
@@ -487,15 +487,16 @@ next message. `prompt_suggestions = false` under `[ui]` in that file turns the s
 
 To update, run `grok plugin update hep` in a terminal and start a new session. We saw no automatic update.
 
-To remove everything, first choose another model with `/model` if yours is a hepos one. Then run in a terminal:
+To remove everything, run in a terminal:
 
 ```sh
-hep uninstall --harness grok
+hep uninstall --harness grok --env prod
 grok plugin uninstall hep --confirm
 rm -rf ~/.local/state/hep-plugin/grok-hep
 ```
 
-Skip the first line if you never installed the models. This leaves hepm's sign-in, because Grok has no command that ends
+The first line takes out the models, a hepos model that you chose as the default, and the plugin if hep installed it; the
+second then says "not found". This leaves hepm's sign-in, because Grok has no command that ends
 it. Sign it out in [hepos Accounts](https://app.accounts.hep.dev/profile#harness-sessions), under **Profile and sign-in**. To use
 another workspace, do the same, then sign in again.
 
@@ -527,23 +528,19 @@ To update, run `cursor-agent plugin marketplace update hepos` in a terminal, the
 **Sign in to hepm once in each repository and worktree.** Open `/mcp list`, select `hepm` and choose Login.
 Cursor keeps this sign-in per repository, and says nothing when another one lacks it: hepm's tools are just not
 there. While you are signed in the menu has no Login, so to change the workspace choose Logout first.
-`cursor-agent mcp` in a terminal does not list a plugin's servers. `hep install registry --harness cursor`
-installs approved skills.
+`cursor-agent mcp` in a terminal does not list a plugin's servers.
 
 Cursor CLI does **not** get hepos models: it has no setting for another model provider. Nor does it
-get Registry agents, which only Cursor's editor reads from your home directory, or automatic task
-recall, because it does not run a prompt hook that only a plugin declares.
+get automatic task recall, because it does not run a prompt hook that only a plugin declares.
 
 To remove everything, sign out of hepm first, in each repository: `/mcp list`, `hepm`, **Manage Server**,
 Logout. In `/plugin` choose `hep`, then **Uninstall**. Then run in a terminal:
 
 ```sh
-hep uninstall registry --harness cursor --env prod
+hep uninstall --harness cursor --env prod     # skills you installed with hep skills
 cursor-agent plugin marketplace remove hepos
 rm -rf ~/.local/state/hep-plugin/cursor-hep
 ```
-
-Skip the first line if you never installed Registry skills.
 
 ### Kiro
 
@@ -583,10 +580,7 @@ optional.
   engine, which has neither hepm nor the skills.
 - **Brain reads:** Kiro asks before each hepm tool. Choose **Create allow rule** when it asks for
   `hepm/brain_recall`, and it stops asking for that one.
-- **Models:** Kiro keeps its own. hep has no Gateway install for it.
-- **Registry skills:** hep has no Registry install for Kiro, but Kiro CLI 3.7.1 or later reads
-  `~/.agents/skills`. The skills that `hep install registry` installs there for omp, Codex, OpenCode, Pi,
-  Copilot CLI or Cursor CLI therefore reach Kiro too. Registry agents do not.
+- **Models:** Kiro keeps its own.
 
 Powers follow `main`. For a power installed from a clone, run `git pull` in the clone and
 `kiro-cli powers install` with the same path again; it replaces the installed copy. For one that Kiro IDE
@@ -633,9 +627,6 @@ skills `/hep:hep-setup` and so on, hepm (`mcp_config.json`, shown as `hep_hepm`)
 
   The second rule is for the shell command agents use without hepm. Do not choose "always allow" in
   Antigravity's own question for it: that covers every command that starts with `hep`, also those that write.
-- **Registry skills:** hep has no Registry install for Antigravity, but the CLI (1.5.16 or later) reads
-  `~/.agents/skills`. The skills that `hep install registry` installs there for omp, Codex, OpenCode, Pi,
-  Copilot CLI or Cursor CLI therefore reach it too. Registry agents do not.
 - **hepos models, only in the CLI:** the App and the IDE cannot use another model service. In the CLI it
   takes a workspace key with `gateway.read` and `gateway.execute`, from **Workspace > API keys** in hepos
   Accounts. hep does not set this up. In `~/.gemini/antigravity-cli/settings.json`, name each model that is
@@ -741,12 +732,9 @@ hermes mcp login hepm
 hermes gateway stop
 ```
 
-`hep install registry --harness hermes` installs approved skills into the profile's `skills` directory.
-If `hermes profile use` saved another profile, set `HERMES_HOME` to its directory first; hep refuses otherwise.
-
 To remove everything, first choose a default model that is not hepos with `hermes model`, or Hermes will not start
 a chat. Then run the following. For each other profile you installed it in, run it again with `hermes -p <name>`
-instead of `hermes`, and with `HERMES_HOME` set to that profile's directory for `hep uninstall registry`:
+instead of `hermes`:
 
 ```sh
 hermes mcp remove hepm
@@ -754,7 +742,7 @@ hermes config unset HEPOS_HERMES_AUTH
 hermes config unset HEPOS_GATEWAY_API_KEY
 hermes auth remove hep 1
 hermes gateway stop
-hep uninstall registry --harness hermes --env prod
+hep uninstall --harness hermes --env prod     # skills you installed with hep skills
 hermes plugins remove hep
 hermes plugins remove hep-gateway
 ```
@@ -814,8 +802,6 @@ openclaw mcp probe hepm
 server you added without `--transport` to the current protocol, run
 `openclaw config set mcp.servers.hepm.transport streamable-http`; you stay signed in.
 Check the intended agent's tool permissions. A configured server isn't proof of tool discovery.
-`hep install registry --harness openclaw` installs approved skills into `~/.openclaw/skills`, for every
-agent.
 
 To remove everything, first choose another default model if yours is a hepos one, and sign out while the plugin
 is still there: `openclaw plugins uninstall` keeps both sign-ins, the hepm server and the default model. Run
@@ -827,7 +813,7 @@ openclaw models set <provider/model>
 openclaw mcp logout hepm
 openclaw mcp unset hepm
 openclaw models auth logout hep:hep-login --agent main
-hep uninstall registry --harness openclaw --env prod
+hep uninstall --harness openclaw --env prod     # skills you installed with hep skills
 openclaw plugins uninstall hep
 ```
 
@@ -836,10 +822,9 @@ restart the OpenClaw Gateway.
 
 ### Private provider access
 
-In Hermes and OpenClaw use **one** credential source. For CLI login, check that
-`hep gateway token --help` lists your harness, then run `hep login --env prod` privately
+In Hermes and OpenClaw use **one** credential source. For CLI login, run `hep login --env prod` privately
 and turn it on as described for [Hermes Agent](#hermes-agent) or [OpenClaw](#openclaw). Do not invoke the token helper yourself. Keep `hep` on the
-trusted machine's `PATH` or in `~/.local/bin`. Earlier CLIs can use the plugin's scoped key path without this helper.
+trusted machine's `PATH` or in `~/.local/bin`.
 A CLI workspace switch affects login-backed requests, not native hepm OAuth or independent
 keys. Restart and verify destinations before combining services. Keep slashes inside model IDs.
 
@@ -945,10 +930,10 @@ them (`hep-qa` names them `/hep-qa:setup`, `/skill:hep-qa-setup`, `@hep-qa-setup
 
 | Claude Code | omp, Pi | OpenCode | Codex | Grok, Cursor, Kiro | What it does |
 |---|---|---|---|---|---|
-| `/hep:setup` | `/skill:hep-setup` | `@hep-setup` | `$hep:setup` | `/hep-setup` | Resume requested connections, offer hepm before Registry picks and preview changes. Cursor and Kiro keep their own models |
+| `/hep:setup` | `/skill:hep-setup` | `@hep-setup` | `$hep:setup` | `/hep-setup` | Resume requested connections, starting with hepm, and say what to run in a terminal. Cursor and Kiro keep their own models |
 | `/hep:doctor` | `/skill:hep-doctor` | `@hep-doctor` | `$hep:doctor` | `/hep-doctor` | Compare local diagnostics with this session's provider, workspace and tool discovery. Give one next step without changing anything |
 | | | | | `/hep` (Grok only) | Shows spending, approvals, Brain and what needs you, where a plugin can draw no panel |
-| `/hep:reload-models` | | | | | Runs a Model refresh now (`hep install gateway --models-only`) |
+| `/hep:reload-models` | | | | | Runs a Model refresh now |
 | `/hep:brain-init` | `/skill:hep-brain-init` | `@hep-brain-init` | `$hep:brain-init` | `/hep-brain-init` | Choose shared and personal scopes, review changes before sync, or explicitly remember a decline |
 | `/hep:hepos-todo` | `/skill:hep-todo` | `@hep-todo` | `$hep:hepos-todo` | `/hep-todo` | Run tracked work on hepos Todo with `hep todo`: publish a spec and its tickets as a plan, ask for approval, claim, hand off, finish, verify and triage |
 | `/hep:hepos-todo-grill-me` | `/skill:hep-todo-grill-me` | `@hep-todo-grill-me` | `$hep:hepos-todo-grill-me` | `/hep-todo-grill-me` | Interview you about a plan, round by round, until no decision is left assumed |
@@ -977,6 +962,24 @@ review in the console. Private memory stays personal. Ask for activity to inspec
 and correct an entry; the plugin does not poll for changes or vote from a session hook.
 Use the matching environment throughout (`--env qa` for `hep-qa`, `--env prod` for `hep`).
 
+### Approved skills and agents
+
+Your workspace approves skills and agents in hepos Registry. Run `hep skills` in a terminal to see them all, with
+where each is installed: tick to install or update, untick to remove. `hep subagent` is the same for agents. **Or just
+ask your agent:** it searches the approved ones, and installs the one you choose, or loads it for that session only. By name:
+
+```sh
+hep skills list
+hep skills add <name> --harness codex
+hep skills update                       # everything you installed, or name some
+hep skills remove <name> --harness codex
+```
+
+- **Skills** go into Claude Code, omp, Codex, OpenCode, Pi, Copilot CLI, Grok Build, Cursor CLI, Hermes and OpenClaw, **agents** into
+  the first four and Copilot CLI. Start a new session to use them.
+- Most tools share one copy in `~/.agents/skills`. Kiro CLI and Antigravity CLI read that too.
+- In Hermes and OpenClaw every channel can use an installed skill.
+
 ### hepm
 
 In Hermes and OpenClaw you add hepm yourself ([Hermes Agent](#hermes-agent), [OpenClaw](#openclaw)). Elsewhere
@@ -1000,7 +1003,7 @@ authorization code the callback page shows. Copilot CLI and Cursor CLI name the 
 (`hepm-qa`), signed in with `/mcp auth hepm` and from `/mcp list` (in Cursor CLI once in each repository and worktree); Copilot CLI's plugin server takes
 precedence over a same-name one of your own. Grok Build names it `hepm` (`hepm-qa`) too, signed in from `/mcps`,
 and there the plugin's server comes before one of that name from Claude Code's `~/.claude.json`.
-The plugin never runs `hep install hepm`. An existing stdio server can shadow the plugin's server
+An existing stdio server can shadow the plugin's server
 or appear alongside it. OpenCode preserves existing entries, including disabled servers, timeouts,
 headers and OAuth settings. Review conflicts before signing in.
 
@@ -1010,6 +1013,38 @@ on the connected MCP server. If they differ, pause and reconnect only the affect
 `hep workspaces use` changes every CLI terminal in that environment, not independent grants.
 If a workspace cannot be verified, use a single verified connection rather than moving picks
 between services.
+
+### Everything once
+
+A skill, command, hook, notice, panel or server of hepos may appear once in a tool, or once per environment with
+both `hep` and `hep-qa`. So each kind of thing has one place:
+
+- **hepos's own skills and hepm** come from this plugin and from nowhere else. A copy of a skill has another
+  name than the plugin's (`hepos-brain` beside `hep-brain` or `hep:hepos-brain`), so no tool can tell that they
+  are the same, and every tool lists both, also when the text is equal. `npx skills add hepdevorg/hep-plugins`
+  finds no skills here (`metadata: {"internal": "true"}`).
+- **The workspace's Registry skills** go to `~/.agents/skills`, one folder each. The tools with a folder of their
+  own (Claude Code, Hermes, OpenClaw) get theirs there as well. Never a third copy: Codex lists every copy, also an
+  equal one, and only a link counts as the same. omp lists copies that differ. The others take one by name.
+- **The plugin** is installed from one place per tool. Grok Build loads Claude Code's plugins as well, so ours for Claude Code
+  is empty there ([Grok Build](#grok-build)). In Pi a second one, such as a checkout beside the
+  package, stays silent but for a warning that names the one in use.
+
+| Tool | Reads these user folders for skills | A second hepm |
+|---|---|---|
+| Claude Code | `~/.claude/skills` | is listed beside the plugin's, but one with the same address replaces it |
+| omp, each profile | `~/.agents/skills`, the profile's `agent/skills` | the same |
+| Pi | `~/.agents/skills`, `~/.pi/agent/skills` | replaces it |
+| OpenCode | `~/.agents/skills`, `~/.claude/skills`, `~/.config/opencode/skills` | replaces it |
+| Codex | `~/.agents/skills`, `~/.codex/skills` | replaces it |
+| Copilot CLI | `~/.agents/skills`, `~/.copilot/skills` | the plugin's wins |
+| Grok Build | `~/.agents/skills`, `~/.grok/skills`, `~/.claude/skills`, `~/.cursor/skills` | is listed beside the plugin's under another name |
+| Kiro, Antigravity | `~/.agents/skills`, `~/.kiro/skills` or `~/.gemini/config/skills` | is listed beside the plugin's |
+| Hermes | `~/.hermes/skills` | the plugin has none |
+| OpenClaw | `~/.agents/skills`, `~/.openclaw/skills` | the plugin has none |
+
+The session start tells when a hepos skill or a second hepm is there twice, and where. `hep install` removes what an
+earlier hep put there and names the rest; the plugin itself deletes nothing.
 
 ### Automatic task recall
 
@@ -1127,8 +1162,7 @@ quiet commit (`git commit -q`) gets no note: its output does not show that it su
 
 A line `enabled: false` of its own in `.brain.yaml`, not indented and in a file of up to 16 KB, turns Brain off in that repository for everyone:
 no offer, no Brain line, no automatic task recall and no note after a commit. Hermes and OpenClaw are told to use Brain
-there only when you ask. `/hep:brain-init` writes that file on request; hep v0.1.21 and later offer it during
-`hep install` too. The panel then says "Off in this repository". It is not a block: an agent that is asked to can still use Brain's tools.
+there only when you ask. `/hep:brain-init` writes that file on request; `hep install` offers it too. The panel then says "Off in this repository". It is not a block: an agent that is asked to can still use Brain's tools.
 
 Update checks run in the background; a later start can report a newer release. In Claude Code,
 Copilot CLI and Grok Build a configured login-mode Gateway can refresh models every six hours. Conflicting environments, manual
@@ -1254,9 +1288,8 @@ Cursor CLI, Grok Build, Hermes and OpenClaw), `brain_guidance` (the system promp
 another workspace), `gateway_name` (the Gateway's name in a harness's list of providers), `accounts_console` (hepos
 Accounts' console origin), `provider` (the Gateway's
 model provider, `hep` or `hep-qa-infra`), `gateway_prod` and `gateway_qa` (the Gateways' origins), `data` (the session start's
-data directory), `harness_config` and `plugin_update`, except in Grok Build, Kiro and Antigravity `registry_kinds`,
-in Pi and OpenCode `gateway_target` and `gateway_module`, in omp, Pi, Cursor CLI, Hermes and OpenClaw
-`registry_flag`, and in Copilot CLI, Cursor CLI, Grok Build, Kiro and
+data directory), `harness_config` and `plugin_update`,
+in Pi and OpenCode `gateway_target` and `gateway_module`, and in Copilot CLI, Cursor CLI, Grok Build, Kiro and
 Antigravity `install_command` (how the user installs the plugin from `main`). `{{skill:<name>}}` becomes
 how the user starts that skill in the harness (`/hep:setup`, `/skill:hep-setup`, `@hep-setup`,
 `$hep:setup`, `/hep-setup`), and fails when the harness does not get it. A line `{{#if <a>,<b>}}` keeps the lines up to `{{else}}` or `{{/if}}` when the plugin's harness,
@@ -1317,7 +1350,12 @@ the tree, the package branches and the tags as they were. The first release keep
 
 ```sh
 make check   # the plugins are current, scripts/validate, tests/run, perl -c and shellcheck when installed
+make twice-tools   # before a release: each coding tool installed here lists everything once
 ```
+
+`scripts/twice` fails when a generated package has a skill, a hook or hepm twice; it is part of `make check`.
+`make twice-tools` (`scripts/twice --tools`) also installs `hep` and `hep-qa` in Claude Code, omp, Codex, Copilot CLI,
+Grok Build and Pi, as far as they are on your PATH, each in a temporary home without a network, and reads the tool's own list.
 
 `tests/run` runs the hook against fake `hep` executables and local git repositories, with no network,
 loads the omp and Pi extensions, both parts of the OpenCode plugin and the Claude Code panel into fake APIs, and

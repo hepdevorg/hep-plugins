@@ -1,6 +1,7 @@
 ---
 name: doctor
 description: Diagnose hepos in {{harness_name}} without making changes. Use for a broken connection, wrong workspace, missing tools or skills, or to check what Setup still needs.
+metadata: {"internal": "true"}
 ---
 
 # Check hepos in {{harness_name}}
@@ -46,13 +47,13 @@ malformed reports. Use the report's `observed_at` with each `checks[]` item's `i
 `reason`, `source` and any `age_seconds`. Map an `action` only to a known local repair below. A stored
 credential (`cli.session` / `credential_present`) is not proof it still works.
 
-- Unknown command or unsupported flags (usage exit 2): check `hep version --json`. For older hep,
-  use native checks plus the optional legacy reads below. Never drop environment or profile to get a
+- Unknown command or unsupported flags (usage exit 2): hep needs an update
+  (`{{skill:setup}}`); go on with the native checks. Never drop environment or profile to get a
   result. Unsupported or absent fields stay unknown. Cancellation (130) is canceled, not a failure.
 - Only for requested live checks, with permission, add `--probe` to the same command. Bound remote
   reads, allow cancellation and stop on timeout. Offline, stale and failed refreshes are not passes;
   do not fall back to cached success or silently retry another way.
-- If older hep or a detail requires it, with the same permission use `hep status --json --env {{env}}`
+- If a detail requires it, with the same permission use `hep status --json --env {{env}}`
   and `hep workspaces list --json --env {{env}}`. Limit status to the matching harness and scope.
   `gateway.session.signed_in` concerns hep's login only; distinguish an error from signed out.
   When the CLI is required and confirmed signed out, suggest `hep login --env {{env}}` in the user's
@@ -61,6 +62,17 @@ credential (`cli.session` / `credential_present`) is not proof it still works.
   needs its owner or admin at `{{accounts_console}}/workspaces/<id>/products`, not another login.
 
 ## 2. Check the plugin's hepm connection
+
+Nothing of hepos may be there twice. A skill named `hepos-…` without this plugin's prefix, such as
+{{#if plugin_provider}}
+`hepos-brain`, is a second copy of one of this plugin's: from an earlier hep, `npx skills` or by hand. Name
+each one and its folder. The owner can delete it, or run `hep install` in a terminal, which removes what
+hep put there and names the rest.
+{{else}}
+`hepos-brain`, or a server for {{hepm_url}} besides `{{hepm}}`, is a second copy of what this plugin brings:
+from an earlier hep, `npx skills` or by hand. Name each one and its folder or file. The user can delete it,
+or run `hep install` in a terminal, which removes what hep put there and names the rest.
+{{/if}}
 
 {{#if plugin_provider}}
 Look for the OAuth server `{{hepm}}` ({{hepm_url}}) in `{{harness}} mcp list`. Preserve any
@@ -227,7 +239,8 @@ Selecting a different provider is valid. `sign_in.models.ok` can attest to a cat
 {{#if grok}}
 Check `/model` for names that start with `{{provider}}/`, or `grok models` in a terminal, and which one is selected; one of
 Grok's own is a valid choice. "credential helper failed" or a 401 on a hepos model points to
-`hep login --env {{env}}` privately. After a workspace switch the list is stale until
+`hep login --env {{env}}` privately. "Not signed in" although they chose a hepos model means that the model is gone:
+have them choose another with `/model`. After a workspace switch the list is stale until
 `hep gateway refresh --harness grok --env {{env}}` and a new session. Never run the token helper.
 {{/if}}
 {{#if copilot}}
@@ -236,8 +249,8 @@ hosts is a valid choice that GitHub bills. Copilot CLI reads `providers.json` on
 ignores it while `COPILOT_PROVIDER_BASE_URL` is set. If it refuses to start over a provider or model,
 the file has a duplicate or a model without its provider: report which entry, never edit it. In login
 mode an authentication error on a hepos model points to `hep login --env {{env}}` privately. After a
-workspace switch the list is stale until `hep install gateway --harness copilot --env {{env}} --models-only`
-and a restart. Never run the token helper.
+workspace switch the list is stale until the user runs `hep install --harness copilot --env {{env}}` in their
+own terminal and restarts. Never run the token helper.
 {{/if}}
 {{#if codex}}
 Check `/status` and `/model` in `${CODEX_HOME:-$HOME/.codex}` with the intended profile. When
@@ -265,28 +278,26 @@ confirmed sign-in problem in login mode, use the native provider login in this s
 {{/if}}
 {{/if}}
 
-{{#if kiro,antigravity}}
-hep installs no Registry skills for {{harness_name}}, but {{harness_name}}'s CLI reads `~/.agents/skills`, where hep puts
-those it installs for omp, Codex, OpenCode, Pi, Copilot CLI or Cursor CLI. Registry agents do not reach it.
+Approved skills and agents are optional (`{{skill:setup}}`), so none installed is normal.
+{{#if claude-code,omp,pi,opencode,codex,copilot,grok,cursor,plugin_provider}}
+`registry.packages` lists the installed ones. `pending` is incomplete, and installed does not mean loaded. Check
+for shadowing or drift. The user repairs, updates or removes them with `hep skills --env {{env}}`
+{{#if claude-code,omp,opencode,codex,copilot}}
+or `hep subagent --env {{env}}`
 {{/if}}
-{{#if claude-code,omp,pi,opencode,codex,copilot,cursor,plugin_provider}}
-For Registry {{registry_kinds}}, inspect `registry.packages` for this harness and scope. `pending` is
-incomplete, no selection is valid, and installed does not mean loaded. Check for shadowing or drift.
+in their own terminal.
 {{#if plugin_provider}}
-Every surface of the profile or agent, channels included, can load an installed skill: say so before
-suggesting an install.
-Registry agents are unsupported here; review approved ones through hepm.
+Every surface of the profile or agent, channels included, can use one of those.
 {{/if}}
-For requested missing installs or a deliberate change of picks, use the `{{skill:setup}}` skill.
 {{/if}}
 
 {{#if claude-code}}
 For Brain's read tools, use the report's `brain.access`. `preapproved` means user settings allow
 `brain_recall`, `brain_search`, `brain_related` and `brain_get`; it does not prove hepm is connected or
 that project or managed rules agree. `approval_required` is an optional skip: Claude Code asks for each
-read and refuses it in unattended runs, which `{{skill:setup}}` can change. For `restricted_by_rule` the
-user's own rule decides; leave it. For `configuration_changed`, rules hep added are gone: ask before
-suggesting Setup. A report without this check comes from an older hep: unknown, not failed.
+read and refuses it in unattended runs. Only the user can change that, as `{{skill:setup}}` describes. For
+`restricted_by_rule` the user's own rule decides; leave it. For `configuration_changed`, rules hep added are
+gone: ask before suggesting Setup.
 
 {{/if}}
 Brain is optional. Check for `.brain.yaml` at the current git root. With `enabled: false` in it Brain is

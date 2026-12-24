@@ -2,6 +2,7 @@
 name: hep-qa
 description: Your hepos at a glance · spending, approvals, Brain, models and connections.
 disable-model-invocation: true
+metadata: {"internal": "true"}
 ---
 
 # hepos at a glance

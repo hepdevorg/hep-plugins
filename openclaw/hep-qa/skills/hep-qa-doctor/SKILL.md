@@ -1,6 +1,7 @@
 ---
 name: hep-qa-doctor
 description: Diagnose hepos in OpenClaw without making changes. Use for a broken connection, wrong workspace, missing tools or skills, or to check what Setup still needs.
+metadata: {"internal": "true"}
 ---
 
 # Check hepos in OpenClaw
@@ -34,13 +35,13 @@ malformed reports. Use the report's `observed_at` with each `checks[]` item's `i
 `reason`, `source` and any `age_seconds`. Map an `action` only to a known local repair below. A stored
 credential (`cli.session` / `credential_present`) is not proof it still works.
 
-- Unknown command or unsupported flags (usage exit 2): check `hep version --json`. For older hep,
-  use native checks plus the optional legacy reads below. Never drop environment or profile to get a
+- Unknown command or unsupported flags (usage exit 2): hep needs an update
+  (`/skill hep-qa-setup`); go on with the native checks. Never drop environment or profile to get a
   result. Unsupported or absent fields stay unknown. Cancellation (130) is canceled, not a failure.
 - Only for requested live checks, with permission, add `--probe` to the same command. Bound remote
   reads, allow cancellation and stop on timeout. Offline, stale and failed refreshes are not passes;
   do not fall back to cached success or silently retry another way.
-- If older hep or a detail requires it, with the same permission use `hep status --json --env qa`
+- If a detail requires it, with the same permission use `hep status --json --env qa`
   and `hep workspaces list --json --env qa`. Limit status to the matching harness and scope.
   `gateway.session.signed_in` concerns hep's login only; distinguish an error from signed out.
   When the CLI is required and confirmed signed out, suggest `hep login --env qa` in the user's
@@ -49,6 +50,11 @@ credential (`cli.session` / `credential_present`) is not proof it still works.
   needs its owner or admin at `https://app.accounts.qa.hep.dev/workspaces/<id>/products`, not another login.
 
 ## 2. Check the plugin's hepm connection
+
+Nothing of hepos may be there twice. A skill named `hepos-…` without this plugin's prefix, such as
+`hepos-brain`, is a second copy of one of this plugin's: from an earlier hep, `npx skills` or by hand. Name
+each one and its folder. The owner can delete it, or run `hep install` in a terminal, which removes what
+hep put there and names the rest.
 
 Look for the OAuth server `hepm-qa` (https://gw.mcp.qa.hep.dev/) in `openclaw mcp list`. Preserve any
 overrides or disabled entries for review. Never add a duplicate. A CLI stdio bridge or a grant
@@ -91,12 +97,11 @@ which full model ID is selected and whether a turn succeeded. A CLI install rece
 After a CLI workspace switch, reconnect CLI-backed services and refresh the catalog. A scoped key
 has its own binding. Never inspect its value. For setup use `/skill hep-qa-setup`.
 
-For Registry skills, inspect `registry.packages` for this harness and scope. `pending` is
-incomplete, no selection is valid, and installed does not mean loaded. Check for shadowing or drift.
-Every surface of the profile or agent, channels included, can load an installed skill: say so before
-suggesting an install.
-Registry agents are unsupported here; review approved ones through hepm.
-For requested missing installs or a deliberate change of picks, use the `/skill hep-qa-setup` skill.
+Approved skills and agents are optional (`/skill hep-qa-setup`), so none installed is normal.
+`registry.packages` lists the installed ones. `pending` is incomplete, and installed does not mean loaded. Check
+for shadowing or drift. The user repairs, updates or removes them with `hep skills --env qa`
+in their own terminal.
+Every surface of the profile or agent, channels included, can use one of those.
 
 Brain is optional. Check for `.brain.yaml` at the current git root. With `enabled: false` in it Brain is
 turned off there on purpose: report that and skip the rest of this Brain check. Otherwise, with permission, use

@@ -1,6 +1,7 @@
 ---
 name: hepos-todo-implement
 description: Implement tasks of an approved plan on hepos Todo, one pull request each, from claim to done. Use when a person asks to implement, build or continue a plan, a spec or a task tracked on hepos Todo.
+metadata: {"internal": "true"}
 ---
 
 # Implement tasks

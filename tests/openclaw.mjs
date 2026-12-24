@@ -213,7 +213,7 @@ test("even authorized direct chat returns guidance without invoking local comman
       assert.match(reply.text, /plugins update hep-qa --dry-run/);
       assert.doesNotMatch(reply.text, /--force|--accept-capabilities/);
     }
-    if (args === "registry") assert.match(reply.text, /install registry --harness openclaw --env qa/);
+    if (args === "registry") assert.match(reply.text, /hep skills add <name> --harness openclaw --env qa/);
   }
   assert.deepEqual(fixture.calls(), []);
 });
@@ -243,10 +243,8 @@ test("a result from a later hep does not hide the others, and its text is not sh
   assert.doesNotMatch(unknown, /unavailable|odd|private-reason/);
 });
 
-test("the terminal command suggests Brain setup only where there is no .brain.yaml, and doctor leaves the steps out", async t => {
+test("the terminal command suggests Brain setup only where the repository has none, and doctor leaves the steps out", async t => {
   const fixture = cli(t);
-  const cwd = process.cwd();
-  t.after(() => process.chdir(cwd));
   const report = reason => fixture.install(`echo '${JSON.stringify({ harness: "openclaw", environment: "qa", schema_version: 1, checks: [
     { id: "cli.session", state: "ok", reason: "credential_present", source: "credential_store" },
     { id: "brain.config", state: "skipped", reason, source: "checkout" },
@@ -260,20 +258,13 @@ test("the terminal command suggests Brain setup only where there is no .brain.ya
     log.mock.restore();
     return log.mock.calls[0].arguments[0];
   };
-  const checkout = join(fixture.dir, "repo");
-  mkdirSync(join(checkout, ".git"), { recursive: true });
-  mkdirSync(join(checkout, "sub"));
-  process.chdir(join(checkout, "sub"));
   report("not_configured");
-  assert.match(await run("brain"), /not set up, or turned off, in this repository\n.*\$hep-qa-brain-init/);
+  assert.match(await run("brain"), /not set up in this repository\n.*\$hep-qa-brain-init/);
   const status = await run("doctor");
   assert.match(status, /credential present/);
   assert.doesNotMatch(status, /plugins install|paste-api-key|brain-init/);
-  writeFileSync(join(checkout, ".brain.yaml"), "version: 1\nenabled: false\n");
-  for (const reason of ["not_configured", "turned_off"]) {
-    report(reason);
-    for (const topic of ["brain", "setup", undefined]) assert.doesNotMatch(await run(topic), /brain-init|brain sync/);
-  }
+  report("turned_off");
+  for (const topic of ["brain", "setup", undefined]) assert.doesNotMatch(await run(topic), /brain-init|brain sync/);
 });
 
 test("workspace shows exactly one matching current membership and excludes terminal and markup injection", () => {

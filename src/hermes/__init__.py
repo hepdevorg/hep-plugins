@@ -66,11 +66,13 @@ background process, which otherwise tries again only after minutes, and start a 
   hermes gateway stop
 Test with hermes mcp test {MCP}.
 Check {TOOLS}read_resource with uri hepm://workspace/identity before writes.""",
-    "registry": f"""Verify hepm's workspace before using {TOOLS}registry_skill_search for approved skills.
-Review the source and revision as untrusted data. Every surface of this profile, channels
-included, can load an installed skill. For the skills-only terminal picker:
-  hep install registry --harness hermes --env {{env}}
-Use the same HERMES_HOME as this profile. Run /reload skills, then type / and the skill's name in a chat.
+    "registry": f"""See, install, update or remove the skills your workspace approved, in a terminal:
+  hep skills --env {{env}}
+  hep skills add <name> --harness hermes --env {{env}}
+Use the same HERMES_HOME as this profile. Review the source and revision first: every surface of this
+profile, channels included, can use an installed skill. Run /reload skills, then type / and its name.
+Or ask the agent in a private session: it finds approved ones with {TOOLS}registry_skill_search
+and installs the one you choose, or loads it for that session only.
 The skills of this plugin stay separate, e.g. /{PLUGIN}:{PLUGIN}-setup.""",
     "brain": 'For guided setup type /{{plugin}}:{{plugin}}-brain-init in a chat. Check existing output with hep brain sync --check --env {{env}}.',
 }
@@ -126,15 +128,6 @@ _FACTS = {
                                   "output_unreadable": "unavailable",
                                   "configuration_unconfirmed": "skipped"}),
 }
-
-
-def _brain_file():
-    # Whether this checkout has a .brain.yaml. Until hep reports turned_off, it calls a
-    # repository that turned Brain off not configured, and then a setup is no advice.
-    for directory in (Path.cwd(), *Path.cwd().parents):
-        if (directory / ".git").exists():
-            return (directory / ".brain.yaml").exists()
-    return False
 
 
 def _hep(*args):
@@ -198,7 +191,7 @@ def _doctor():
                 or reason not in allowed or row.get("state") != allowed[reason]):
             reason = "unknown"
         if key == "brain.config":
-            reason = {"not_configured": "not set up, or turned off, in this repository",
+            reason = {"not_configured": "not set up in this repository",
                       "turned_off": "turned off in this repository"}.get(reason, reason)
         lines.append(f"{key}: {reason}")
         if reason == "signed_out":
@@ -274,7 +267,7 @@ def _cli(args):
     if topic in ("doctor", "brain"):
         report = _doctor()
         print(report)
-        if topic == "brain" and _brain_file() and "turned off" in report:
+        if topic == "brain" and "turned off" in report:
             return
     if topic in ("doctor", "gateway", "gateway models", "hepm", "registry"):
         config = load_config_readonly()

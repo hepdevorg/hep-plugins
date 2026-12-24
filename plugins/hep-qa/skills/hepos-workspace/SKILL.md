@@ -1,6 +1,7 @@
 ---
 name: hepos-workspace
 description: hepos sign-in, workspaces and product access through the hep command. Use when a hep command needs a sign-in, the person wants another workspace, a hepos product is denied or not enabled, a script or CI needs a scoped workspace key, or a hep exit code needs explaining.
+metadata: {"internal": "true"}
 ---
 
 # hepos sign-in, workspaces and access

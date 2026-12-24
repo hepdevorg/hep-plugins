@@ -2,8 +2,8 @@
 
 This power connects Kiro to hepos, built for hep's `qa` environment. It brings hepm, the hepos MCP
 Gateway, as the MCP server `power-hep-qa-hepm` (https://gw.mcp.qa.hep.dev/), whose tools include Brain's, and skills that teach
-you hepos. Kiro keeps its own models: hep has no hepos Gateway install for Kiro. It has no Registry install
-for Kiro either, but Kiro CLI reads the Registry skills that hep puts in `~/.agents/skills` for other tools.
+you hepos. Kiro keeps its own models: there are no hepos Gateway models for Kiro. Skills and
+agents that the workspace approved come through hepm, when the user asks for one.
 
 ## Where to start
 

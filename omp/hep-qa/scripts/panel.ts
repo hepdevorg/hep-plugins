@@ -48,9 +48,12 @@ export function registerPanel<C extends PanelContext>(host: PanelHost<C>, name: 
     async show({ ui }) {
       const cells = await measure();
       if (!ui.custom) return;
+      // In a Tern pane omp draws an overlay in a sheet of its own, narrower than the width it tells the panel, and cuts
+      // every long line there. Its full page has the width it tells. Tern does not draw what runs inside tmux.
+      const page = process.env.TERN_PANE && !process.env.TMUX;
       return (model, signal) => ui.custom!(view(model, cells, signal), target.harness === "pi"
         ? { signal, overlay: true, overlayOptions: { width: "100%", anchor: "bottom-center" } }
-        : { signal, overlay: true });
+        : { signal, overlay: true, ...(page && { fullscreen: true }) });
     },
   }, extras);
 }

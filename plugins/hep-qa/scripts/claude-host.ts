@@ -5,8 +5,9 @@ import { brainHere, type Checkout } from "./brain-setup.ts";
 import { asksTmux, clipboardTools, remote, type Copied } from "./clipboard.ts";
 import { deferred, type StartHep } from "./hep-tools.ts";
 import { readGateway, readMcp, type Gateways } from "./claude-live.ts";
-import type { Item, Live, Mcp } from "./hub.ts";
-import { hepCommands, hepVersion, installedPlugin, newerPlugin, type Target } from "./panel-state.ts";
+import { blocks, unrefreshed, type Blocked, type Item, type Live, type Mcp } from "./hub.ts";
+import { browsers, firstOpen } from "./openers.ts";
+import { hepCommands, hepVersion, installedPlugin, newerPlugin, terminal, type Target } from "./panel-state.ts";
 import { releases, type Actions, type Control, type Extra } from "./panel-steps.ts";
 import type { Result } from "./report.ts";
 
@@ -124,11 +125,13 @@ export async function brainProject($: EngineInterface, cwd: string): Promise<str
 // hep's own rules: not over SSH, and on Linux only with a screen. A browser that did not refuse within two seconds
 // counts as open. xdg-open can be the browser itself, so it gets no time limit and no signal.
 async function browse($: EngineInterface, address: string): Promise<boolean> {
-  const [client, tty, x, wayland, { platform }] = await Promise.all([$.env.get("SSH_CONNECTION"), $.env.get("SSH_TTY"), $.env.get("DISPLAY"), $.env.get("WAYLAND_DISPLAY"), $.session.info()]);
-  if (client || tty || (platform === "linux" && !x && !wayland)) return false;
-  const argv = platform === "macos" ? ["open", address] : platform === "windows" ? ["rundll32", "url.dll,FileProtocolHandler", address] : ["xdg-open", address];
-  const opened = $.process.run(await apart($, ["--leave"], argv)).then(({ exitCode }) => exitCode === 0, () => false);
-  return Promise.race([opened, after($, 2000).then(() => true)]);
+  const [client, tty, x, wayland, distro, interop, { platform }] = await Promise.all([$.env.get("SSH_CONNECTION"), $.env.get("SSH_TTY"), $.env.get("DISPLAY"), $.env.get("WAYLAND_DISPLAY"),
+    $.env.get("WSL_DISTRO_NAME"), $.env.get("WSL_INTEROP"), $.session.info()]);
+  const list = browsers({ platform: platform === "macos" || platform === "windows" ? platform : "linux", ssh: Boolean(client || tty), wsl: platform === "wsl" || Boolean(distro || interop), screen: Boolean(x || wayland) }, address);
+  return firstOpen(list, async argv => {
+    const opened = $.process.run(await apart($, ["--leave"], argv)).then(({ exitCode }) => exitCode === 0, () => false);
+    return Promise.race([opened, after($, 2000).then(() => true)]);
+  });
 }
 
 // surface is the app that draws the panel. Each but the terminal has its own clipboard, and answers for it.
@@ -177,15 +180,17 @@ async function heposSettings($: EngineInterface, environment: string): Promise<{
   const login = typeof helper === "string" && / gateway token /.test(helper) && helper.includes(` --env ${environment} `) && / --auth login\b/.test(helper) && !env.ANTHROPIC_AUTH_TOKEN && !env.ANTHROPIC_API_KEY;
   return { login, setUp: typeof base === "string" ? base : undefined, models: heposModels(settings) };
 }
-// Runs the session start's refresh of the models: false where hep may not write them or it cannot start here. Otherwise it tells what changed.
+// Runs the session start's refresh of the models: false where it cannot start here, or what in the setup does not allow it. Otherwise it tells what changed.
 // hep writes the settings, and /model follows them without a restart. Neither closing the panel nor a reload ends it.
-async function refreshModels($: EngineInterface, environment: string): Promise<{ added: number; gone: number } | "failed" | false> {
+async function refreshModels($: EngineInterface, environment: string, asked: boolean): Promise<{ added: number; gone: number } | "failed" | Blocked | undefined | false> {
   const known = async () => (await heposSettings($, environment)).models;
   const [{ CLAUDE_PLUGIN_DATA, CLAUDE_PLUGIN_ROOT: root }, before, own, home] = await Promise.all([$.process.hookEnv(), known(), $.env.get("CLAUDE_CONFIG_DIR"), $.env.get("HOME")]);
   // With CLAUDECODE, as in a hook, hep knows that this environment can hold older settings.
-  const argv = ["env", "CLAUDECODE=1", `CLAUDE_PLUGIN_DATA=${CLAUDE_PLUGIN_DATA}`, "sh", `${root}/scripts/session-start`, "claude-code", "models"];
+  const argv = ["env", "CLAUDECODE=1", `CLAUDE_PLUGIN_DATA=${CLAUDE_PLUGIN_DATA}`, "sh", `${root}/scripts/session-start`, "claude-code", "models", ...(asked ? ["asked"] : [])];
   const code = await $.process.run(await apart($, ["--leave"], argv)).then(({ exitCode }) => exitCode, () => undefined);
-  if (code !== 0) return code === 4 && "failed";
+  // Only for a person who asks: the key or the project is their choice, and hep then writes nothing by itself.
+  if (code === 10) return;
+  if (code !== 0) return code === 4 ? "failed" : blocks[(code ?? 0) - 11] ?? false;
   // Claude Code reads a changed file about a second later. Until then /model shows the old ones too.
   const now: string[] = await $.fs.read(`${own || `${home}/.claude`}/settings.json`).then(text => heposModels(JSON.parse(text))).catch(() => before);
   for (let i = 0; i < 20 && String(await known()) !== String(now); i++) await after($, 250);
@@ -205,10 +210,10 @@ export function claudeActions<C extends { placed: boolean }>($: EngineInterface,
   let started = false;
   // A server that has no tools yet still connects, until it was given its time.
   let waited = false;
-  // After a No it starts no other one for a plugin. This says so on the hepm row.
+  // After a No it starts no other one for a plugin. This says so on the MCP row.
   let answered = false, own: string | undefined;
   // What the last refresh changed on the list of hepos models.
-  let news: string | undefined;
+  let news: string | undefined, blocked: Blocked | undefined;
   // Ends when the tools are there, or when Claude Code says how the sign-in went and they are not. A No to its own
   // question ends a sign-in like that, and nothing else tells.
   const outcome = async (signal: AbortSignal): Promise<Mcp> => {
@@ -235,12 +240,14 @@ export function claudeActions<C extends { placed: boolean }>($: EngineInterface,
     can: () => ({ mcp: false, mcpSignIn: true, gatewayRefresh: true, gatewayProbe: true, gatewaySignIn: true, models: false }),
     async live({ placed }): Promise<Live> {
       const [state, model, other, baseUrl, set] = await Promise.all([mcp($, target.plugin), $.session.model(), cloud($), $.env.get("ANTHROPIC_BASE_URL"), heposSettings($, target.environment)]);
-      return { mcp: state.state === "signed_out" ? { ...state, own } : state.state === "unknown" && placed && !waited ? { state: "connecting" } : state, gateway: { ...readGateway({ model, cloud: other, baseUrl, ...set }, target.environment, gateways), news } };
+      return { mcp: state.state === "signed_out" ? { ...state, own } : state.state === "unknown" && placed && !waited ? { state: "connecting" } : state, gateway: { ...readGateway({ model, cloud: other, baseUrl, ...set }, target.environment, gateways), news, blocked } };
     },
-    async refreshModels() {
-      const changed = await refreshModels($, target.environment);
-      news = undefined;
-      if (!changed || changed === "failed") return changed;
+    async refreshModels(_, __, asked) {
+      const changed = await refreshModels($, target.environment, asked);
+      news = blocked = undefined;
+      if (!changed) return changed;
+      if (changed === "failed") return "Could not refresh the hepos models";
+      if (typeof changed === "string") return unrefreshed(blocked = changed, target).brief;
       const { added, gone } = changed, are = (n: number) => n === 1 ? "is" : "are";
       const models = (n: number, word: string) => `${n} ${word}hepos model${n === 1 ? "" : "s"} ${are(n)}`;
       news = added ? `${models(added, "new ")} in /model${gone ? `, ${gone} ${are(gone)} gone` : ""}` : gone ? `${models(gone, "")} gone from /model` : undefined;
@@ -252,7 +259,7 @@ export function claudeActions<C extends { placed: boolean }>($: EngineInterface,
       // Canceled meanwhile: nothing opens any more.
       if (signal.aborted) return { state: "signed_out" };
       if (typeof url !== "string" || !/^https?:$/.test(URL.canParse(url) ? new URL(url).protocol : "")) {
-        own = `${answered ? "You answered No, so " : ""}Claude Code now signs in to hepm only from /mcp.`;
+        own = `${answered ? "You answered No, so " : ""}Claude Code now signs in to MCP only from /mcp.`;
         return { state: "signed_out", own, why: "Sign in from /mcp" };
       }
       // It does not take the browser's word for it: somebody else's account could be on that page.
@@ -337,9 +344,9 @@ export function claudeExtra<C>($: EngineInterface, target: Target & { plugin: st
       if (row !== "brain" || (reason !== "approval_required" && reason !== "configuration_changed")) return;
       return { label: "Allow Brain reads", async run(control, cwd) {
         const effect = "Your agent then reads Brain without asking, and still asks before it writes. hep adds the rules to your Claude Code user settings.";
-        const scope = ["--harness", "claude-code", "--env", target.environment];
-        if (!await control.ask("Allow Brain reads?", [effect, "", "They cover four read tools and hep brain recall, and hold in every project. Project or organization rules can still differ.", `To take them out: hep uninstall brain ${scope.join(" ")}`], "Allow", { effect })) return;
-        const done = await control.run("Brain reads", async (signal, say) => { say("Changing your settings…"); return run(["install", "brain", ...scope, "--yes"], cwd, signal, 30_000).result; });
+        if (!await control.ask("Allow Brain reads?", [effect, "", "They cover four read tools and hep brain recall, and hold in every project. Project or organization rules can still differ.", "To take them out, run in a terminal:", terminal.askBrainReads(target.environment)], "Allow", { effect })) return;
+        const { args, timeout } = hepCommands.brainReads(target.environment);
+        const done = await control.run("Brain reads", async (signal, say) => { say("Changing your settings…"); return run(args, cwd, signal, timeout).result; });
         await control.page(done?.code === 0 ? { title: "Brain reads", tone: "ok", head: "Your agent can read Brain without asking.", lines: ["Claude Code reads its changed settings by itself."] }
           : { title: "Brain reads", tone: "warn", head: "hep did not confirm this.", lines: ["Refresh, then open Brain's details to see what your settings allow."] });
       } };

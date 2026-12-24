@@ -1,6 +1,7 @@
 ---
 name: hep-gateway
 description: hepos Gateway models in coding harnesses through the hep command. Use when a hepos model is missing, fails or should be picked, a harness should run on the workspace's models, the person wants a Claude Code session on their own Anthropic login, or provider credentials (BYOK) need connecting.
+metadata: {"internal": "true"}
 ---
 
 # hepos Gateway

@@ -5,7 +5,7 @@
     "url": "https://github.com/hepdevorg"
   },
   "metadata": {
-    "description": "hepos for GitHub Copilot CLI: models through the hepos Gateway, hepm's tools including Brain, the workspace's Registry, and built-in skills that teach the agent hepos."
+    "description": "hepos for GitHub Copilot CLI: models through the hepos Gateway, hepm's tools including Brain, the skills and agents the workspace approved, and built-in skills that teach the agent hepos."
   },
   "plugins": [
     {

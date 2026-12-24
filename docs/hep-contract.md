@@ -15,8 +15,7 @@ one name, never `all`. Resolve `OMP_PROFILE` when set, otherwise `PI_PROFILE`; t
 `default` when empty. Use the same profile through install, sign-in and verification.
 
 The default read is offline. The human and JSON formats describe the same checks. Exit 0 means
-the report was produced, **not** that setup passed. On usage error (2) with an older binary,
-preserve scope and offer native inspection and the legacy reads below, which may contact services.
+the report was produced, **not** that setup passed. On usage error (2) hep needs an update.
 If hep is missing, native hepm can still work. Cancellation (130) is not a failed check.
 
 Accept `schema_version: 1`, matching `environment`, `harness`, `profile` (omp), RFC 3339
@@ -27,8 +26,7 @@ Within v1 hep may add checks, and reasons to a check: ignore an `id` you do not 
 `reason` you do not know as one without an answer, with what rests on it, and use the rest. Only a known
 reason with a `state`, `source` or value it cannot come with voids the report. `openclaw hep doctor`, and the
 panels of a plugin up to 0.8.0, still drop the whole report for a new reason.
-`brain.config` says `skipped`/`turned_off` where `.brain.yaml` has `enabled: false`, in a hep that has it; older
-ones say `skipped`/`not_configured` there too.
+`brain.config` says `skipped`/`turned_off` where `.brain.yaml` has `enabled: false`.
 Do not print raw subprocess output, credentials, private paths or sign-in links.
 
 - `cli.session` can indicate a credential is present, not that it works. `--probe` requests
@@ -42,12 +40,12 @@ Do not print raw subprocess output, credentials, private paths or sign-in links.
   intended connected server with MCP `resources/read` if available. Expect `workspace_id` in
   the matching JSON resource's text. Compare IDs within one environment, not workspace names.
   Pause conflicting writes. Recheck after a switch and discard late responses from the old scope.
-- `brain.access` (Claude Code; `not_applicable` elsewhere, absent from an older hep) reads user settings
+- `brain.access` (Claude Code; `not_applicable` elsewhere) reads user settings
   only: `ok`/`preapproved`, `skipped`/`approval_required`, `skipped`/`restricted_by_rule` (the person's own
   deny or ask rule), `failed`/`configuration_changed` (rules hep added are gone), `pending`/`install_incomplete`
   or `unavailable`. It does not prove that the plugin is loaded or that project and managed rules agree.
 - Registry receipts and Brain configuration do not prove that the harness loaded their content.
-  Kiro and Antigravity have diagnostics but no Gateway or Registry installer; Cursor CLI has no
+  Kiro and Antigravity have diagnostics but no hepos models from hep; Cursor CLI has no
   Gateway installer.
 
 The panel (`/hep` in Claude Code, omp, Pi and OpenCode) runs `hep doctor` and `hep overview` when it opens, and the
@@ -64,23 +62,24 @@ plugin's data directory has a file `switching-<its process ID>`, for the panel a
 
 ### GitHub Copilot CLI
 
-`hep install gateway --harness copilot --env <env>` owns the elements named `<provider>` and
+`hep install --harness copilot --env <env>` owns the elements named `<provider>` and
 `<provider>-messages` in the arrays `providers` and `models` of Copilot CLI's `providers.json`, and
 nothing else there. The entries run `hep gateway token --harness copilot` per request. Copilot CLI
 reads the file only at start and refuses to start on a duplicate entry or a model without its
-provider, so neither the plugin nor the agent edits it. `--models-only` works as in Claude Code.
-`hep install registry` takes skills and agents for `copilot` and only skills for `cursor`.
+provider, so neither the plugin nor the agent edits it. The model refresh works as in Claude Code.
 
 ### Grok Build
 
-**Not in hep yet.** The plugin needs these for `grok`, with the meaning they have for `copilot`: `hep install`,
-`hep uninstall`, `hep gateway token`, `hep gateway refresh`, `hep doctor`, and an entry with `"harness":"grok"` in
-`hep status --json`. Until then `/hep-setup` says that hep needs an upgrade; hepm and the skills work without it.
+`hep install`, `hep uninstall`, `hep gateway token`, `hep gateway refresh`, `hep doctor` and the entry in `hep status --json`
+mean for `grok` what they mean for `copilot`. `hep skills` installs the shared copy in `~/.agents/skills`; there are no agents.
+hep installs the plugin with `grok plugin install hepdevorg/hep-plugins#grok/<plugin> --trust`. It never runs
+`grok plugin marketplace remove hepos`: Grok shares Claude Code's marketplaces, and Claude Code then loads the plugin no more.
 
 hep owns these tables in `$GROK_HOME/config.toml` (default `~/.grok/config.toml`) and nothing else there: `[auth_provider.<provider>]`,
 `[model_providers.<provider>]` and one `[model."<provider>/<model id>"]` per model. Grok runs `hep gateway token --harness grok` from
 the first, holds no credential itself, and reads the file at start. Grok rewrites the whole file when a person installs or
-disables a plugin: it drops comments and turns inline tables into `[…]` and `[[…]]` blocks. So compare values, never text.
+disables a plugin: it drops comments and turns inline tables into `[…]` and `[[…]]` blocks. So compare values, never text. `/model` saves its choice as `[models] default`; `hep uninstall` removes that when it names a
+hepos model that is gone.
 
 ### Hermes Agent and OpenClaw
 
@@ -101,10 +100,10 @@ Give `hep` 60 s, above its own bound on a refresh, and stop it with SIGTERM only
 a sign-in Accounts has already rotated, and a killed hep loses the person's hepos session. The same
 holds for every plugin; a caller that cannot wait goes on without the answer.
 
-`hep install registry --harness hermes|openclaw` installs skills as real directories: into `skills`
-under `HERMES_HOME` (default `~/.hermes`) and into `~/.openclaw/skills`. It refuses (exit 6) when a
-saved Hermes profile, or `OPENCLAW_STATE_DIR`, `OPENCLAW_CONFIG_PATH`, `OPENCLAW_HOME` or
-`OPENCLAW_PROFILE`, makes the harness read another directory. It installs no agents.
+The plugin uses no `hep install` for Hermes, OpenClaw or Cursor CLI. `hep skills` installs skills
+there: for OpenClaw and Cursor CLI the shared copy in `~/.agents/skills`, for Hermes a copy of its own in `skills` under
+`HERMES_HOME` (default `~/.hermes`), unless its `config.yaml` lists `~/.agents/skills` in `skills.external_dirs`.
+`hep uninstall --harness <harness>` removes them.
 
 ## Finding hep
 
@@ -125,46 +124,59 @@ saved Hermes profile, or `OPENCLAW_STATE_DIR`, `OPENCLAW_CONFIG_PATH`, `OPENCLAW
 | `hep login --env <env>` | `setup`, `brain-init` (every harness, Kiro and Antigravity included) | exists. Device grant: prints the address and code on stderr, waits, then prints `Signed in to …` |
 | `hep workspaces list --json --env <env>` | `setup`, `doctor`, `hermes hep workspace`, `openclaw hep workspace` | exists. `env` (Hermes and OpenClaw refuse another environment's answer); `workspaces[]`: `id`, `name`, `role`, `personal`, `products` (hep's product IDs: `gateway`, `hepm`, `registry`, `brain`, `approvals`, `publish`, `todo`, `flows`, `chat`), `current` (the workspace hep's sign-in uses) |
 | `hep workspaces use <name-or-id> --env <env>` | `setup` | exists. Selects the workspace for every terminal of the environment |
-| `hep install gateway --harness <harness> --env <env> --yes` | `setup`; printed by `doctor` (Claude Code) | exists. For omp, with `--yes` and no `--omp-profile`, hep installs into the profile omp runs: `OMP_PROFILE` when set (even empty), else `PI_PROFILE`, trimmed, else the default profile. For Pi, into `$PI_CODING_AGENT_DIR` or `~/.pi/agent`. For OpenCode (2.1.0 or later, login mode), hep's Gateway plugin into `${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-~/.config}/opencode}/plugins/hepos-gateway-<provider>/`, signed in with `/connect`. For Codex (0.164 or later), the provider `[model_providers.<provider>]` in `$CODEX_HOME/config.toml` with `model_catalog_url` `<gateway>/v1/codex/models`, selected in `$CODEX_HOME/<provider>.config.toml`, which `codex --profile <provider>` runs; Codex 0.166 and later sign in themselves (`gateway_oauth`, in the browser), 0.164 and 0.165 through `hep gateway token` on hep's sign-in |
-| `hep install gateway --harness codex --env <env> --make-default --yes` | `setup` (Codex), when the user makes hepos Codex's default provider | exists. Writes the selection (`model_provider`) into `config.toml` itself instead of the profile |
-| `hep install gateway --harness claude-code\|copilot --env <env> --models-only` | hook (every 6 h), Claude Code panel on open and refresh, `reload-models` (Claude Code); printed by `doctor` | exists |
-| `hep install registry --harness claude-code --env <env> --skill <name>,… --agent <name>,… --yes` | `setup` | exists |
-| `hep install registry --harness omp --env <env> --omp-profile <profile> --agent <name>,… --yes` | `setup` (omp) | exists. Skills do not go into omp (hep's skills tool has no omp), only agents |
-| `hep install registry --harness pi --env <env> --skill <name>,… --yes` | `setup` (Pi) | exists. Agents do not go into Pi (agnthub has no Pi), only skills |
-| `hep install registry --harness opencode --env <env> --skill <name>,… --agent <name>,… --yes` | `setup` (OpenCode) | exists |
-| `hep install registry --harness codex --env <env> --skill <name>,… --agent <name>,… --yes` | `setup` (Codex) | exists. Skills with the skills CLI, agents with agnthub |
-| `hep install registry --harness copilot --env <env> --skill <name>,… --agent <name>,… --yes` | `setup` (Copilot CLI) | exists |
-| `hep install registry --harness cursor\|hermes\|openclaw --env <env> --skill <name>,… --yes` | `setup` (Cursor CLI, Hermes, OpenClaw) | exists. Skills only |
-| `hep install registry --harness <harness> --env <env>` (terminal picker) | printed by `setup` and `doctor` | exists |
-| `hep install brain --harness claude-code --env <env> [--dry-run] [--yes]` | `setup` (Claude Code), after hepm is connected and only on an explicit yes; Claude Code panel, after a question, when `brain.access` is `approval_required` or `configuration_changed` | needs a hep newer than v0.1.11, which exits 2. Adds exactly `mcp__plugin_<plugin>_hepm__` + `brain_recall`, `brain_search`, `brain_related` and `brain_get` to `permissions.allow` in the user's Claude Code settings. Never part of a plain `hep install` |
-| `hep uninstall brain --harness claude-code --env <env>` | named by `setup` | same version. Removes only the rules hep added |
-| `hep install gateway` or `hep install registry` with `--dry-run` instead of `--yes` | `setup` | preview before confirmation, with explicit `--omp-profile <profile>` for omp, including Registry picks |
+| `hep install --harness <harness> --env <env> [--omp-profile <profile>]` | named by `setup` and `doctor`, for the person's own terminal; never run by an agent | It asks before it changes anything. For omp, with `--yes` and no `--omp-profile`, hep installs into the profile omp runs: `OMP_PROFILE` when set (even empty), else `PI_PROFILE`, trimmed, else the default profile. For Pi, into `$PI_CODING_AGENT_DIR` or `~/.pi/agent`. For OpenCode (2.1.0 or later, login mode), hep's Gateway plugin into `${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-~/.config}/opencode}/plugins/hepos-gateway-<provider>/`, signed in with `/connect`. For Codex (0.164 or later), the provider `[model_providers.<provider>]` in `$CODEX_HOME/config.toml` with `model_catalog_url` `<gateway>/v1/codex/models`, selected in `$CODEX_HOME/<provider>.config.toml`, which `codex --profile <provider>` runs; Codex 0.166 and later sign in themselves (`gateway_oauth`, in the browser), 0.164 and 0.165 through `hep gateway token` on hep's sign-in |
+| the same with `--make-default` (Codex), `--auth key` or `--force` | named by `setup` and the panel, for the person | exists. `--make-default` writes the selection (`model_provider`) into `config.toml` itself instead of the profile |
 | `hep todo --env <env>` with `prime`, `ready`, `list`, `claim`, `heartbeat`, `done`, `release`, `show`, `create`, `update`, `link`, `comment`, `ask`, `wait`, `search` | `hepos-todo` | hepdevorg/hep-cli#158, #159 and #160 for `prime`, `list`, `--plan`, `--body`, `--status` on `create`, and the handoff and text file flags; hepdevorg/hep-cli#175 for `--board`, `--kind board` and `board` in new items |
 | `hep brain init --project <slug> --env <env>` | `brain-init` | exists |
 | `hep brain sync --dry-run --env <env>` | `brain-init` | previews changes without writing |
 | `hep brain sync --env <env>` | `brain-init` | exists |
 | `hep brain sync --check --env <env>` | `hepos-brain` | exists. Exit 4: the committed output is out of date |
 | `hep brain context`, `recall`, `scope show /projects/<slug> --json` | `hepos-brain` | exists |
-| `hep overview --env <env> [--project <slug>] --json` | panel, on open and refresh | needs a hep that has it; exit 2 leaves the rows out. One line of `hep.overview/v1`: `spending`, `approvals`, `brain` and `todo`, each with its own `state`. Only `https` addresses under `hep.dev` are opened |
+| `hep overview --env <env> [--project <slug>] --json` | panel, on open and refresh | needs a hep that has it; exit 2 leaves the rows out. One line of `hep.overview/v1`: `spending`, `approvals`, `brain`, `todo` and `registry`, each with its own `state`. `registry` has `skills` and `subagents`, the approved ones (`more`: at least that many), and `url`. Only `https` addresses under `hep.dev` are opened |
+| `hep overview --env <env>` and `hep doctor --harness grok --env <env>` | `/hep` in Grok Build, a skill | exists. The agent shows the text of the first and what the second says needs the person |
 | `hep login --env <env>` | panel, after a question | exists. The panel reads the address and code from stderr (`open … and confirm the code …`) |
-| `hep install gateway --harness omp\|pi\|claude-code\|opencode --env <env> [--omp-profile <profile>] --json --dry-run`, then `--yes` | panel, `--yes` after a question that lists `files` | exists |
 | `hep brain scope tree --json --env <env>` | panel (Brain setup), `brain-init` | exists. `scopes[].path` under `/projects/` are the projects to choose from; exit 5 no access |
-| `hep brain init --env <env>` | printed by `brain-init`, for the person's own terminal | hep v0.1.19 and later ask there for the project and the scopes, write the files and sync. Skipping writes nothing and exits 0 |
+| `hep brain init --env <env>` | printed by `brain-init`, for the person's own terminal | asks there for the project and the scopes, writes the files and syncs. Skipping writes nothing and exits 0 |
 | `hep brain init --project <slug> --env <env>`, then `hep brain sync --env <env>` | panel (Brain setup), after one question | exists. The panel lists what changed from `git status` |
 | `hep brain sync --check --env <env>` | panel (Brain) | exists. Exit 4 offers `hep brain sync` |
-| `hep brain capture --help`, then `hep brain scope show /projects/<slug> --json --env <env>` | omp panel (Lesson) | exists. Before the model turn: help without `--compare` means an older hep; exit 5 no Brain access, 3 no such project |
+| `hep brain capture --help`, then `hep brain scope show /projects/<slug> --json --env <env>` | omp panel (Lesson) | exists. Before the model turn: exit 5 no Brain access, 3 no such project |
 | `hep brain compare --stdin --json --env <env>`, then `hep brain capture --stdin --compare --json --env <env>` | omp panel (Lesson), after the person confirms | exists. Comparing first gives the proof, so a retry after a lost answer is the same request with the same `operation_id`. Exit 4 with `comparison`, `items` and `considered` asks for new classifications; 2, 3 and 5 saved nothing; any other failure is unconfirmed |
 | `hep brain api GET /v1/workspace --json --env <env>` | omp panel (Lesson), before the send question and before every compare, capture and write | exists. `id` is the workspace of the credential those commands use, a stored Brain key included; `hep workspaces list` gives its name. hep has no flag to require a workspace, so a switch between this read and the next command is not noticed |
 | `hep brain write /me/learnings/lesson-<id>.md --idempotency-key <uuid> --json --env <env>` | omp panel (Lesson), private memory | exists. A write without `--if-match` replaces the entry at its path, so the path is unique. It is an argument, so it leaves out the title |
 | `hep brain search` (with `--state`, `--history` and the other filters), `related`, `compare`, `capture`, `promote`, `attest`, `challenge`, `findings`, `resolve-objection`, `activity`, `revert-preview`, `dream-history` | `hepos-brain` | hepdevorg/hep-cli#145, which merges at the Brain open-memory cutover; this plugin release ships with it |
 
-The plugin never runs `hep install hepm`. In Hermes and OpenClaw it ships no server: the person adds
+### One install
+
+`hep install` is one command per tool, without products. The plugin's own calls:
+
+| The plugin does | Command |
+|---|---|
+| refresh the models: hook (every 6 h), Claude Code panel on open and refresh, `reload-models` | `hep gateway refresh --harness claude-code\|copilot --env <env> [--json]` |
+| set hepos models up from the panel, `--yes` after a question that lists `files` | `hep install --harness <harness> --env <env> [--omp-profile <profile>] --no-plugin --json --dry-run`, then `--yes`. `state` `up_to_date` without `files`: already set up |
+| allow Brain reads: Claude Code panel, after a question | `hep brain reads allow --harness claude-code --env <env> --yes [--json]`; `ask` takes hep's rules out. JSON on stdout, an error as JSON on stderr. Exit 4: the person changed hep's rules |
+
+- **Brain reads in Claude Code** are the person's decision: in a terminal, where `hep install --harness claude-code`
+  asks once for everything, or in the Claude Code panel. An agent never turns them on. The rules are
+  `mcp__plugin_<plugin>_hepm__` + `brain_recall`, `brain_search`, `brain_related` and `brain_get`, and
+  `Bash(hep brain recall --env <env> *)`, in `permissions.allow` of the user's settings.
+- **Approved Registry skills and agents** are the person's choice, outside `hep install`: `hep skills` and
+  `hep subagent` (a list to tick in a terminal), each with `list`, `add <name>`, `update` and `remove <name>`,
+  `--harness` and `--env`. Skills go into every tool but Kiro and Antigravity, agents into Claude Code, omp, Codex,
+  OpenCode and Copilot CLI. An agent searches with hepm's `registry_skill_search` and `registry_agent_search`. Only after
+  the person chose and said yes it runs `add <name> --harness <harness> --env <env> --yes` (`setup`), or loads the one for
+  the session with `registry_skill_load` or `registry_agent_load`.
+- **`hep uninstall --harness <harness> --env <env>`** takes out everything hep set up there, the plugin only when hep
+  installed it.
+
+### hepm
+
+In Hermes and OpenClaw the plugin ships no server: the person adds
 hepm ([above](#hermes-agent-and-openclaw)). Elsewhere it ships hepm itself as the HTTP MCP server `hepm`,
 in Claude Code, omp and Codex in the plugin's `.mcp.json`, in Grok Build in its `.mcp.json`, in Copilot CLI and Cursor CLI in its `mcp.json`
 (`https://gw.mcp.hep.dev/` for prod, `https://gw.mcp.qa.hep.dev/` for QA),
 which the harness signs in to with OAuth (`/mcp` in Claude Code, `/mcp reauth <plugin>:hepm` in omp). Pi
 reads no plugin `.mcp.json`: the Pi extension registers `hepm` (`hepm-qa` for QA, the names
-`hep install hepm` gives its stdio server) at the same URLs, signed in with `/mcp login`. Neither does
+hep's own stdio server had) at the same URLs, signed in with `/mcp login`. Neither does
 OpenCode: its plugin adds the remote server `hepm` (`hepm-qa`) at the same URLs, signed in in `/mcps` or
 with `opencode mcp auth`, and preserves any existing same-name server. Codex reads the
 plugin's `.mcp.json` without prefixing its servers, so there it is named `hepm` (`hepm-qa`), signed in
@@ -185,15 +197,14 @@ From hep-cli `docs/commands.md`, "Exit codes" (exists):
 | Code | The plugin reads it as |
 |---|---|
 | 0 | done |
-| 2 | usage, including a hep older than a flag the plugin passes (`--check`, `--models-only`) |
-| 3 | `--models-only`: no Gateway install of that harness for the environment |
+| 2 | usage, also when hep does not know a command or flag the plugin passes |
+| 3 | model refresh: no Gateway install of that harness for the environment |
 | 4 | conflict: preserve manual settings; `brain init` when `.brain.yaml` exists |
 | 5 | missing or refused credentials: check the affected connection before suggesting sign-in |
-| 6 | blocked by a precondition, such as a Registry install the harness would not read: report what hep says to change |
+| 6 | blocked by a precondition: report what hep says to change |
 
-`hep install gateway --harness claude-code|copilot --env <env> --models-only` prints one line on stdout
-and exits 0 whether or not the models changed. When the Gateway does not answer within 3 s it changes
-nothing, prints one line on stderr and still exits 0.
+The model refresh prints its result on stdout and exits 0 whether or not the models changed. When the Gateway does
+not answer within 3 s it changes nothing and still exits 0. With `--json` the result then has `skipped`, the reason.
 
 ## `hep status --json --env <env>`
 
@@ -234,21 +245,13 @@ with exit 0 when offline. The hook also runs it at most once a day.
 
 ## Gaps
 
-- **Registry skills in omp, agents in Pi**: hep installs Registry skills with the skills CLI, which has
-  no omp, and agents with agnthub, which has no Pi, so `setup` offers only agents in omp and only
-  skills in Pi.
-- **hepm's stdio server in OpenCode 2**: `hep install hepm --harness opencode` writes
-  `opencode.json` `mcp.<name>` with `"enabled": true`, OpenCode 1's shape. OpenCode 2.1.3 still
-  decodes it into `mcp.servers.<name>`, so the doctor's "hepm only once" check holds, but hep-cli
-  should write `mcp.servers.<name>` with `disabled` for OpenCode 2.
 - **Codex's own Gateway sign-in**: Codex 0.166 and later keep their Gateway sign-in themselves, and
   `hep status` cannot see it or check `/v1/models` with it, so the doctor reports both checks as not
   run and asks the user.
 - **Grok Build**: it lets no plugin draw a panel, answer a slash command without the model, or ask how a server is
   connected. What a hook says at SessionStart, UserPromptSubmit and SubagentStart does not reach the model in 2.0.25,
   so the Brain line and task recall come with a tool result (`scripts/notes`) or in a subagent's task (`scripts/subagent`).
-- **Cursor CLI**: the older `cursor-agent`; its successor is Grok Build. It has no setting for another model provider, so no hepos models. It reads user
-  agents only in the editor, so no Registry agents. It runs a prompt hook only when the user's or
+- **Cursor CLI**: the older `cursor-agent`; its successor is Grok Build. It has no setting for another model provider, so no hepos models. It runs a prompt hook only when the user's or
   project's own `hooks.json` declares one, so no automatic task recall.
 - **Hermes Agent and OpenClaw**: no automatic task recall or session notices. Hermes 1.0.8 and OpenClaw
   2026.12.17 store the context a hook adds with the conversation and send it again when the
@@ -259,25 +262,17 @@ with exit 0 when offline. The hook also runs it at most once a day.
   others can read. That is an instruction to the model, not an access control.
 - **Update checks in Hermes**: Hermes 1.0.8 keeps no Git data for a plugin from a repository's subdirectory, so
   `hermes plugins check-updates` reports "provenance drift" for both of ours. `hermes plugins update` works.
-- **Kiro and Antigravity**: hep installs neither the Gateway nor Registry artifacts for them, so
-  `setup` offers no installer. Both CLIs read `~/.agents/skills` (Kiro CLI 3.7.1, Antigravity CLI
-  1.5.16), where hep puts the Registry skills of other harnesses, but `hep install registry` takes
-  neither ID (hepdevorg/planning#420). Kiro documents no custom model endpoint.
+- **Kiro**: it documents no custom model endpoint, so no hepos models.
 - **hepos models in Antigravity CLI**: the CLI takes them in Gemini API key mode (`modelProvider`,
   `customModelsConfig`, `GEMINI_API_KEY` and `GOOGLE_GEMINI_BASE_URL`), and the Gateway serves the Gemini
   API since hepdevorg/planning#421. That was run with the CLI 1.6.1 on QA, not on production. The App and
   IDE take no endpoint. hep has no installer for it and `hep doctor --harness antigravity` calls the
   Gateway unsupported, so `setup` and `doctor` guide the person through the settings instead.
-- **Registry picks**: `hep install registry` lists the catalogue only in a terminal picker. `setup`
-  offers the picks from hepm's `registry_skill_search` and `registry_agent_search` when the session
-  has hepm in the same verified workspace. Otherwise offer the picker in the user's own terminal
-  (hepdevorg/planning#420).
 - **Brain scopes**: Brain scopes are `/company`, `/divisions/<slug>`, `/teams/<slug>`,
   `/projects/<slug>`, `/people/<slug>` and `/me`; there is no repository scope since a checkout binds
   to one project (hep-cli #118). `hep brain init` writes the project and `/company` to `.brain.yaml`;
   `brain-init` writes division, team and person scopes to the personal `.brain.local.yaml`.
 - **Brain turned off**: `enabled: false` in `.brain.yaml` (hep-cli #198). `hep brain init` and `sync` then exit 6 and
-  write nothing, and `hep doctor` reports `not_configured`, as without the file. hep v0.1.20 and older call the
-  file invalid. The plugin reads the setting itself: only a row of its own that is not indented (the key may be quoted),
+  write nothing, and `hep doctor` reports `turned_off`. The plugin reads the setting itself: only a row of its own that is not indented (the key may be quoted),
   in a file of up to 16 KB. It also follows a link, which hep refuses (exit 2, nothing written). hep also accepts the
   other YAML spellings, but writes only that row.

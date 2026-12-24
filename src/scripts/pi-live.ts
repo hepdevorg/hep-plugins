@@ -147,7 +147,7 @@ async function override(ctx: PiContext, server: string) {
 }
 
 async function hepm(host: Host, ctx: PiContext, server: string, url: string, conflict: boolean, watch: () => Watched): Promise<Mcp> {
-  if (process.argv.includes("--no-mcp")) return { state: "off", why: "This session started with --no-mcp. Start Pi without it to use hepm." };
+  if (process.argv.includes("--no-mcp")) return { state: "off", why: "This session started with --no-mcp. Start Pi without it to use MCP." };
   if (conflict) return { state: "other" };
   const file = await override(ctx, server).catch(() => null);
   // An mcp.json that cannot be read may still redirect the name.

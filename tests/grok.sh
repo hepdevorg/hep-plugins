@@ -60,11 +60,12 @@ check 'Grok: an unattended run hears no notice and uses none up' eq "$status:$sh
 kind=interactive
 start s1
 check 'Grok: the person reads where to sign in to hepm' \
-  contains "$shown" 'needs one sign-in, for all your folders: type /mcps, press Enter on Plugin: hep, select hepm and press i.'
-check 'Grok: a missing hep is optional, and Setup installs it' \
-  contains "$shown" "is not installed. It is optional: hepm's tools work without it. /hep-setup installs it for hepos models and Brain in repositories."
-check 'Grok: one line for each notice, and nothing for the agent' eq "$(lines "$shown"):$context" '2:'
+  contains "$shown" 'needs one sign-in: type /mcps, press Enter on Plugin: hep, select hepm and press i.'
+check 'Grok: a line past the 256 characters that Grok shows waits, and nothing is for the agent' eq "$(lines "$shown"):$context" '1:'
 start s2
+check 'Grok: a missing hep is optional, and Setup installs it, which the next start says' \
+  contains "$shown" "is not installed. It is optional: hepm's tools work without it. /hep-setup installs it for hepos models and Brain in repositories."
+start s3
 check 'Grok: each notice comes once' eq "$status:$shown" '0:'
 
 new_case grok-models grok/hep-qa
@@ -72,20 +73,24 @@ status_json qa '' > "$case_dir/fake/status-qa.json"
 start s1
 check 'Grok QA: missing models are an offer, with the QA names' \
   contains "$shown" "hepos QA models are not set up in Grok Build. They are optional: hepm's tools work without them. /hep-qa-setup adds them."
-check 'Grok QA: names its own server' contains "$shown" 'Plugin: hep-qa, select hepm-qa'
+check 'Grok QA: names its own server, and both lines fit' \
+  eq "$(contains "$shown" 'Plugin: hep-qa, select hepm-qa' && lines "$shown"):$([ "${#shown}" -le 256 ] && echo short)" 2:short
 status_json qa "$grok_install" | sed 's/"signed_in":true/"signed_in":false/' > "$case_dir/fake/status-qa.json"
 start s2
 ended="hepos QA models in Grok Build do not work: they use hep's sign-in, which has ended. To sign in again, run \`hep login --env qa\` in a terminal."
 check 'Grok: the person reads that the sign-in of the models has ended' eq "$shown" "$ended"
 start s3
 check 'Grok: again at the next start, because nothing answers until then' eq "$shown" "$ended"
-start s3 load
+rm -r "$case_dir/state"
+start s4
+check 'Grok: an ended sign-in goes before a line that does not fit beside it' eq "$shown" "$ended"
+start s4 load
 check 'Grok: nothing when a session is opened again' eq "$status:$shown" '0:'
 
 new_case grok-refresh grok/hep
 status_json prod "$grok_install" > "$case_dir/fake/status-prod.json"
 start s1
-check 'Grok: refreshes the models hep wrote, also while hep-qa is set up' wait_for_calls 1 '^\(install gateway\|gateway refresh\) --harness grok --env prod'
+check 'Grok: refreshes the models hep wrote, also while hep-qa is set up' wait_for_calls 1 '^gateway refresh --harness grok --env prod --json$'
 
 new_case grok-update grok/hep
 status_json prod "$grok_install" > "$case_dir/fake/status-prod.json"
@@ -105,6 +110,7 @@ check 'Grok: a newer release names the command that updates the plugin' eq "$sho
 new_case grok-brain grok/hep
 status_json prod "$grok_install" > "$case_dir/fake/status-prod.json"
 git init -q "$case_dir/project"
+start s0
 start s1
 check 'Grok: offers Brain once, with its own skill' contains "$shown" 'It is optional. /hep-brain-init sets it up.'
 printf 'project: shop\n' > "$case_dir/project/.brain.yaml"
@@ -198,5 +204,23 @@ said a1 retry
 tool a1
 transcript=''
 check 'Grok: and not again with its first tool result, though Grok reports its task as a prompt' eq "$status:$context:$(calls .)" '0::'
+
+# --- Everything once --------------------------------------------------------------------------
+
+new_case grok-twice grok/hep
+status_json prod "$grok_install" > "$case_dir/fake/status-prod.json"
+start s1
+mkdir -p "$case_dir/home/.claude/skills/hepos-brain" "$case_dir/home/.grok"
+: > "$case_dir/home/.claude/skills/hepos-brain/SKILL.md"
+printf '[mcp_servers.hepm]\nurl = "https://gw.mcp.hep.dev/"\n' > "$case_dir/home/.grok/config.toml"
+start s2
+check 'Grok: a copied skill of hepos in a folder of Claude Code, which Grok reads too' eq "$shown" \
+  "Some of hepos is here twice, also from $case_dir/home/.claude/skills. Run \`hep install\` in a terminal: it removes what hep put there and names the rest."
+rm -r "$case_dir/home/.claude"
+start s3
+check "Grok: a server under the plugin's own name for hepm is no second one" eq "$shown" ''
+printf '[mcp_servers.mine]\nurl = "https://gw.mcp.hep.dev/"\n' > "$case_dir/home/.grok/config.toml"
+start s4
+check 'Grok: hepm under another name is' contains "$shown" "also from $case_dir/home/.grok/config.toml."
 
 exit "$failed"

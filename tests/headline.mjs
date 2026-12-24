@@ -23,7 +23,7 @@ const healthy = harness => ({
   overview: { at: now, workspace: { id: acme, name: "Acme" }, spending: { state: "ok", today: 1, month: 2, openToday: false, budgets: [] }, approvals: { state: "ok", waiting: 0, more: false, items: [] },
     brain: { state: "ok", entries: 12, more: false, project: { slug: "launch", exists: true } }, todo: { state: "ok", decisions: 0, more: false, all: true, items: [] } },
 });
-const labels = { spend: "Spend", approvals: "Approvals", todo: "Decisions", brain: "Brain", workspace: "Workspace", gateway: "Gateway", hepm: "hepm", registry: "Registry" };
+const labels = { spend: "Spend", approvals: "Approvals", todo: "Decisions", brain: "Brain", workspace: "Workspace", gateway: "Gateway", hepm: "MCP", registry: "Registry" };
 const mcp = value => s => { s.live.mcp = value; }, gateway = value => s => { Object.assign(s.live.gateway, value); }, check = (id, value) => s => { value ? s.report.checks.set(id, value) : s.report.checks.delete(id); };
 const section = (id, value) => s => { s.overview[id] = value; }, probe = value => s => { gateway({ state: "unchecked" })(s); s.overview.spending = { state: "unsupported" }; check("gateway.session", value)(s); check("gateway.catalog", value)(s); };
 const budgets = (...list) => section("spending", { state: "ok", today: 1, month: 2, budgets: list.map(b => ({ name: "x", least: false, ...b })) });
@@ -110,7 +110,7 @@ for (const harness of Object.keys(targets)) {
   test(`what is wrong comes before what is unknown, and nothing is fine while hep still answers, in ${harness}`, () => {
     const state = healthy(harness);
     mcp({ state: "unknown" })(state); section("approvals", undefined)(state);
-    assert.equal(describe(state).headline, "Not checked: Approvals, hepm");
+    assert.equal(describe(state).headline, "Not checked: Approvals, MCP");
     mcp({ state: "failed" })(state);
     assert.equal(describe(state).headline, "1 thing needs you");
     for (const part of ["report", "overview"]) assert.equal(describe({ ...healthy(harness), [part]: undefined }).headline, "Checking…");
@@ -218,7 +218,7 @@ test("on another computer only what the harness knows there is told, and what it
   assert.equal(items.filter(item => /known there/.test(`${item.value} ${item.detail}`)).length, 1, "one row says it");
   unset(state);
   const { action, command, facts } = describe(state).items.find(item => item.id === "gateway");
-  assert.deepEqual([action, command, facts.slice(-2)], [undefined, undefined, ["To add them, run on that computer:", "hep install gateway --harness opencode --env prod"]]);
+  assert.deepEqual([action, command, facts.slice(-2)], [undefined, undefined, ["To add them, run on that computer:", "hep install --harness opencode --env prod"]]);
   gateway({ state: "unchecked", ours: true, why: "Not known there." })(state);
   assert.equal(describe(state).headline, "Not checked: Gateway");
 });
@@ -271,7 +271,7 @@ test("without its server OpenCode's rows are not known, and ask for nothing", ()
   const state = healthy("opencode");
   state.live = { lost: true, mcp: { state: "unknown" }, gateway: { ...state.live.gateway, state: "unchecked" } };
   const { headline, items } = describe(state), [gatewayRow, hepmRow] = ["gateway", "hepm"].map(id => items.find(item => item.id === id));
-  assert.equal(headline, "Not checked: Gateway, hepm");
+  assert.equal(headline, "Not checked: Gateway, MCP");
   for (const { action, command, detail, tone } of [gatewayRow, hepmRow]) assert.deepEqual([action, command, tone, detail], [undefined, undefined, "off", "OpenCode lost its server and tries to reach it again."]);
   assert.equal(hepmRow.value, "Not known");
 });
@@ -303,7 +303,7 @@ test("nobody waits for ever: what still has no answer after twelve seconds is na
   const state = healthy("pi");
   mcp({ state: "connecting" })(state); gateway({ state: "pending" })(state);
   assert.equal(describe({ ...state, since: now - patience + 1 }).headline, "Checking…");
-  assert.equal(describe({ ...state, since: now - patience }).headline, "Not checked: Gateway, hepm");
+  assert.equal(describe({ ...state, since: now - patience }).headline, "Not checked: Gateway, MCP");
   assert.notEqual(describe({ ...healthy("pi"), overview: undefined, since: now - patience }).headline, "Checking…");
 });
 test("an answer of hep keeps what it leaves open: a project it could not look up, an own budget without a share", () => {
@@ -320,7 +320,7 @@ test("changed settings say so, with the command that puts them back", () => {
     gateway({ state: "unchecked" })(state); check("gateway.session", { state: "skipped", reason: "configuration_unconfirmed" })(state); check("gateway.config", bad("configuration_changed"))(state);
     const row = () => describe(state).items.find(i => i.id === "gateway");
     assert.match(row().detail, /settings changed since hep installed them/);
-    assert.match(row().facts.join("\n"), new RegExp(`hep install gateway --harness ${harness} --env prod.* --force`));
+    assert.match(row().facts.join("\n"), new RegExp(`hep install --harness ${harness} --env prod.* --force`));
     state.overview.spending = { state: "unsupported" };
     assert.match(row().detail, /--force/);
   }

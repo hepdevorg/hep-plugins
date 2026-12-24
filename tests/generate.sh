@@ -78,21 +78,21 @@ for plugin_dir in plugins/hep plugins/hep-qa omp/hep omp/hep-qa pi/hep pi/hep-qa
     contains "$doctor" '{"uri":"hepm://workspace/identity"}'
   case $harness in
     kiro | antigravity)
-      check "$plugin_dir: Setup offers no Gateway or Registry installer" lacks "$setup" 'hep install '
+      check "$plugin_dir: Setup offers no installer" lacks "$setup$doctor" 'hep install '
       ;;
     cursor)
       check "$plugin_dir: Setup and Doctor offer no Gateway install, which Cursor CLI cannot use" \
-        lacks "$setup$doctor" 'hep install gateway'
-      check "$plugin_dir: Registry picker targets this harness and scope" \
-        contains "$setup" "\`hep install registry --harness cursor --env $env\`"
-      check "$plugin_dir: Registry installs skills" contains "$setup" "--env $env --skill <name>,… --yes"
-      check "$plugin_dir: no Registry agents, which Cursor CLI does not load" lacks "$setup" '--agent <name>'
+        lacks "$setup$doctor" 'hep install --'
+      check "$plugin_dir: it can install skills, and Cursor CLI takes no agents" \
+        eq "$(contains "$setup" "hep skills add <name> --harness cursor --env $env" && lacks "$setup$doctor" 'hep subagent' && echo ok)" ok
       ;;
     grok)
       check "$plugin_dir: the user sets models up in their own terminal, for this harness and scope" \
         contains "$setup" "
 hep install --harness grok --env $env
 "
+      check "$plugin_dir: it can install skills, and Grok takes no agents" \
+        eq "$(contains "$setup" "hep skills add <name> --harness grok --env $env" && lacks "$setup$doctor" 'hep subagent' && echo ok)" ok
       check "$plugin_dir: Setup signs hepm in where Grok does it, and offers no other hep installer" \
         eq "$(contains "$setup" "select \`$server\` and press \`i\`" && printf '%s' "$setup" | grep -c 'hep install [a-z]')" 0
       ;;
@@ -100,12 +100,11 @@ hep install --harness grok --env $env
       check "$plugin_dir: Setup requests native OAuth for its own endpoint" \
         contains "$setup" "$mcp --auth oauth"
       check "$plugin_dir: Doctor targets the matching server" contains "$doctor" "$harness mcp login $server"
-      check "$plugin_dir: Registry picker targets this harness and scope" \
-        contains "$setup" "\`hep install registry --harness $harness --env $env\`"
-      check "$plugin_dir: Registry installs skills, not agents" \
-        eq "$(printf '%s' "$setup" | grep -c -e '--skill <name>,… --yes') $(printf '%s' "$setup" | grep -c -e '--agent <name>')" '1 0'
-      check "$plugin_dir: Setup says channels can load an installed skill" contains "$setup" 'channels included'
-      check "$plugin_dir: Doctor says so too" contains "$doctor" 'channels included'
+      check "$plugin_dir: Setup and Doctor offer no hep install, which is not for this harness" lacks "$setup$doctor" 'hep install --'
+      check "$plugin_dir: names the command for skills, not agents, and says that channels can use them" \
+        eq "$(contains "$setup" "hep skills add <name> --harness $harness --env $env" && lacks "$setup$doctor" 'hep subagent' && contains "$setup" 'channels included' && echo ok)" ok
+      check "$plugin_dir: approved skills only for the owner in private" contains "$setup" 'only for the owner in a private session'
+      check "$plugin_dir: Doctor says that channels can use an installed skill" contains "$doctor" 'channels included'
       check "$plugin_dir: the Brain skill recalls unasked in private and on the owner's request elsewhere" \
         contains "$(cat "$dir/skills/${prefix}brain/SKILL.md")" 'recall without being asked. Where others can read the session, use Brain only when the owner asks.'
       check "$plugin_dir: no automatic recall, which these hosts could show to others" \
@@ -123,12 +122,13 @@ hep install --harness grok --env $env
             contains "$setup" "\`/$plugin:$plugin-brain-init\`"
           ;;
       esac
-      check "$plugin_dir: Gateway install targets this harness and scope" \
-        contains "$setup" "hep install gateway --harness $harness --env $env$profile --yes"
-      check "$plugin_dir: offers native hepm sign-in before the Registry picker" \
-        contains "${setup%%hep install registry*}" "$login"
-      check "$plugin_dir: Registry picker targets this harness and scope" \
-        contains "$setup" "\`hep install registry --harness $harness --env $env$profile\`"
+      check "$plugin_dir: the user's own hep install targets this harness and scope" \
+        contains "$setup" "hep install --harness $harness --env $env$profile"
+      check "$plugin_dir: the agent installs a skill in this harness, environment and profile" \
+        contains "$setup" "hep skills add <name> --harness $harness --env $env$profile --yes"
+      check "$plugin_dir: and never without a yes" contains "$setup" 'install none without their yes in this conversation'
+      check "$plugin_dir: the agent is never told to answer its confirmation" eq "$(printf '%s' "$setup" | grep -c 'hep install.*--yes')" 0
+      check "$plugin_dir: offers native hepm sign-in" contains "$setup" "$login"
       ;;
   esac
   case $plugin_dir in
@@ -203,16 +203,12 @@ check 'omp/hep: skills are named hep-<name>, the Built-in hepos-brain hep-brain,
   eq "$(skills_of omp/hep)" "$(skill_names hep-)"
 check 'omp/hep-qa: skills are named hep-qa-<name>' eq "$(skills_of omp/hep-qa)" "$(skill_names hep-qa-)"
 check 'pi/hep: skills are named hep-<name>, without reload-models' eq "$(skills_of pi/hep)" "$(skill_names hep-)"
-check 'pi/hep-qa: the skills pass hep the qa environment and the pi harness, and install Registry skills' \
-  contains "$(cat "$tree/pi/hep-qa/skills/hep-qa-setup/SKILL.md")" 'hep install registry --harness pi --env qa --skill <name>,… --yes'
 check 'package.json: the repository root is the prod Pi package, loading pi/hep with the release version' \
   eq "$(json_field "$tree/package.json" '(j["pi"], j["version"])')" \
   "({'extensions': ['./pi/hep/hep.ts'], 'skills': ['./pi/hep/skills']}, '$(json_field "$tree/src/plugin.json" 'j["version"]')')"
 check 'pi/hep-qa: its package.json is a Pi package root of its own (the pi-qa branch), without a version' \
   eq "$(json_field "$tree/pi/hep-qa/package.json" '(j["pi"], "version" in j)')" "({'extensions': ['./hep-qa.ts'], 'skills': ['./skills']}, False)"
 check 'opencode/hep: skills are named hep-<name>, without reload-models' eq "$(skills_of opencode/hep)" "$(skill_names hep-)"
-check 'opencode/hep-qa: the skills pass hep the qa environment and the opencode harness, and install Registry skills and agents' \
-  contains "$(cat "$tree/opencode/hep-qa/skills/hep-qa-setup/SKILL.md")" 'hep install registry --harness opencode --env qa --skill <name>,… --agent <name>,… --yes'
 check 'opencode/hep-qa: a skill names the other skills as OpenCode starts them' \
   contains "$(cat "$tree/opencode/hep-qa/skills/hep-qa-setup/SKILL.md")" '`@hep-qa-brain-init` skill'
 check 'opencode/hep: its package.json loads server.ts as the server part and tui.ts as the terminal part, with the release version' \
@@ -227,15 +223,6 @@ check 'omp/hep-qa: a skill names the other skills as omp starts them' \
   contains "$(cat "$tree/omp/hep-qa/skills/hep-qa-setup/SKILL.md")" '`/skill:hep-qa-brain-init` skill'
 check 'plugins/hep-qa: a skill names the other skills as Claude Code starts them' \
   contains "$(cat "$tree/plugins/hep-qa/skills/setup/SKILL.md")" '`/hep-qa:brain-init` skill'
-for plugin in hep hep-qa; do
-  env=$(cat "$tree/omp/$plugin/env")
-  setup=$(cat "$tree/omp/$plugin/skills/$plugin-setup/SKILL.md")
-  check "omp/$plugin: Gateway changes stay in the running profile" \
-    contains "$setup" "hep install gateway --harness omp --env $env --omp-profile \"<profile>\" --yes"
-  check "omp/$plugin: selected agents stay in the running profile" \
-    contains "$setup" "hep install registry --harness omp --env $env --omp-profile \"<profile>\" --agent <name>,… --yes"
-done
-
 check 'omp/hep: package.json loads the extension named after the plugin, with the release version' \
   eq "$(json_field "$tree/omp/hep/package.json" '(j["omp"]["extensions"], j["version"])')" "(['./hep.ts'], '$(json_field "$tree/src/plugin.json" 'j["version"]')')"
 check 'omp/hep-qa: package.json loads hep-qa.ts, with the release version and -qa' \
@@ -253,8 +240,6 @@ check 'codex/hep: skills keep their names, as Codex prefixes them with the plugi
   eq "$(skills_of codex/hep)" "$(skill_names '' keep)"
 check 'codex/hep-qa: a skill names the other skills as Codex mentions them' \
   contains "$(cat "$tree/codex/hep-qa/skills/setup/SKILL.md")" '`$hep-qa:brain-init` skill'
-check 'codex/hep-qa: the skills pass hep the qa environment and the codex harness, and install Registry skills and agents' \
-  contains "$(cat "$tree/codex/hep-qa/skills/setup/SKILL.md")" 'hep install registry --harness codex --env qa --skill <name>,… --agent <name>,… --yes'
 check 'codex/hep-qa: setup names the QA provider'"'"'s profile' \
   contains "$(cat "$tree/codex/hep-qa/skills/setup/SKILL.md")" 'codex --profile hep-qa-infra'
 check 'codex/hep: a Brain decline goes to the data directory Codex gives the hook' \
@@ -295,9 +280,6 @@ for target in kiro antigravity; do
   check "$target/hep-qa: skills are named hep-qa-<name>" eq "$(skills_of "$target/hep-qa")" "$(skill_names hep-qa-)"
   for plugin in hep hep-qa; do
     setup=$(cat "$tree/$target/$plugin/skills/$plugin-setup/SKILL.md")
-    check "$target/$plugin: setup runs no hep install gateway, as hep has no Gateway install for it" lacks "$setup" 'hep install gateway'
-    check "$target/$plugin: setup runs no hep install registry, as hep has no Registry install for it" lacks "$setup" 'hep install registry'
-    check "$target/$plugin: setup says why it skips the Registry" contains "$setup" 'hep has no Registry install for'
     check "$target/$plugin: doctor checks no Gateway or Registry install" \
       lacks "$(cat "$tree/$target/$plugin/skills/$plugin-doctor/SKILL.md")" 'gateway.installs'
     check "$target/$plugin: a Brain decline goes to the state directory the session start reads" \
@@ -350,10 +332,13 @@ done
 
 # --- generate --check -----------------------------------------------------------------
 
-setup_order() { grep -oE 'hep install brain .*--yes|For hepm only, finish here' "$1" | cut -d ' ' -f 1-3 | tr '\n' ';'; }
-check 'Setup: someone who wants hepm only also hears the offer to allow Brain reads' \
-  eq "$(setup_order "$tree/plugins/hep/skills/setup/SKILL.md")" 'hep install brain;For hepm only,;'
-check 'Setup: other harnesses have no such offer' eq "$(setup_order "$tree/codex/hep/skills/setup/SKILL.md")" 'For hepm only,;'
+setup_order() { grep -oE 'the user can allow it|For hepm only, finish here' "$1" | tr '\n' ';'; }
+check 'Setup: someone who wants hepm only also hears how to allow Brain reads, which the agent never does' \
+  eq "$(setup_order "$tree/plugins/hep/skills/setup/SKILL.md")" 'the user can allow it;For hepm only, finish here;'
+check 'Setup: other harnesses hear nothing of it' eq "$(setup_order "$tree/codex/hep/skills/setup/SKILL.md")" 'For hepm only, finish here;'
+check 'own texts name no hep install or uninstall per product' \
+  eq "$(cd "$tree/src" && grep -rE 'hep (un)?install (gateway|hepm|registry|brain)' hermes openclaw kiro-instructions.md skills | grep -v '^skills/hepos-')" \
+  ''
 
 check 'generate --check: passes on fresh outputs' "$tree/scripts/generate" --check
 

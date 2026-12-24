@@ -60,11 +60,30 @@ export function wrap(value: string, width: number, cells: Cells) {
   return lines;
 }
 
+// A line of a page. A command that does not fit goes on after a backslash, so that a copy of its rows still runs.
+export function broken(line: string, width: number, cells: Cells): string[] {
+  if (cells(line) <= width || !/^(?:hep|claude) [a-z].* --/.test(line)) return wrap(line, width, cells);
+  const rows = wrap(line, width - 2, cells);
+  return rows.map((row, i) => i < rows.length - 1 ? `${row} \\` : row);
+}
+
 // The only other hep commands a panel runs, and how long it waits for each.
 export const hepCommands = {
   list: (env: string) => ({ args: ["workspaces", "list", "--json", "--env", env], timeout: 5000 }),
   use: (env: string, id: string) => ({ args: ["workspaces", "use", id, "--env", env], timeout: 6000 }),
   version: { args: ["version", "--json", "--check"], timeout: 5000 },
+  // Only the models: the plugin is the one that runs here.
+  install: (target: Scope) => ({ args: ["install", ...scoped(target), "--no-plugin", "--json"], timeout: 60_000 }),
+  // Claude Code's rules for reading Brain without asking.
+  brainReads: (env: string) => ({ args: ["brain", "reads", "allow", "--harness", "claude-code", "--env", env, "--yes", "--json"], timeout: 30_000 }),
+};
+// What a person runs in a terminal.
+export const terminal = {
+  install: (target: Scope) => `hep install ${flags(target)}`,
+  uninstall: (target: Scope) => `hep uninstall ${flags(target)}`,
+  // The approved skills and agents, for each kind that this harness takes. hep asks there which ones and for which tools.
+  registry: ({ harness, environment }: Scope) => ["skills", ...(harness === "pi" ? [] : ["subagent"])].map(kind => `hep ${kind} --env ${environment}`),
+  askBrainReads: (env: string) => `hep brain reads ask --harness claude-code --env ${env}`,
 };
 
 export function directory(stdout: string, environment: string): Workspace[] | undefined {
@@ -110,9 +129,9 @@ export function installedPlugin(stdout: string, id: string, loaded: string): str
 export const switchTitle = (env: string) => `Switch CLI workspace · ${env.toUpperCase()}`;
 // The other harnesses have a sign-in of their own for the Gateway. Claude Code asks hep for a token every ten minutes.
 const kept = (harness: Scope["harness"], report?: Report) => {
-  if (harness !== "claude-code") return "Gateway and hepm keep their grants.";
+  if (harness !== "claude-code") return "Gateway and MCP keep their grants.";
   const reason = report?.checks.get("gateway.session")?.reason, follows = "Claude Code's Gateway follows within 10 minutes";
-  return `${reason === "uses_cli_session" ? `${follows}. ` : reason === "authenticated" ? `${follows}, unless it uses a workspace key. ` : reason === "key_present" ? "The Gateway keeps its key's workspace. " : ""}hepm keeps its own workspace.`;
+  return `${reason === "uses_cli_session" ? `${follows}. ` : reason === "authenticated" ? `${follows}, unless it uses a workspace key. ` : reason === "key_present" ? "The Gateway keeps its key's workspace. " : ""}MCP keeps its own workspace.`;
 };
 export const switchDetail = (env: string, from: Workspace, to: Workspace, harness: Scope["harness"], report?: Report) => [
   `From ${from.name} (${from.id})`, `To ${to.name} (${to.id})`,
@@ -153,5 +172,6 @@ export function sameChoice(before: Workspace[], fresh: Workspace[] | undefined, 
 }
 
 export function flags(scope: Scope) {
-  return `--harness ${scope.harness} --env ${scope.environment}` + (scope.profile ? ` --omp-profile ${scope.profile}` : "");
+  return scoped(scope).join(" ");
 }
+const scoped = ({ harness, environment, profile }: Scope) => ["--harness", harness, "--env", environment, ...(profile ? ["--omp-profile", profile] : [])];

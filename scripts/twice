@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""Usage: scripts/twice [--tools [--beside <skill folder>]] [<repository>]
+
+Fails when something of hepos is there twice (README "Everything once"). It reads the generated
+packages: skills, hepm, hooks, catalogs, and what the repository's root offers. With --tools it also
+installs hep and hep-qa in each coding tool found on PATH, in a home of its own and without a network,
+beside a Registry skill, and reads the tool's own lists. --beside adds a copy of another skill, to see
+that a second one is found.
+"""
+import argparse, collections, glob, json, os, re, shutil, subprocess, sys, tempfile
+
+TOOLS = {  # package directory: where the package names its MCP servers
+    "plugins": ".mcp.json", "omp": ".mcp.json", "codex": ".mcp.json", "copilot": "mcp.json", "cursor": "mcp.json",
+    "grok": ".mcp.json",    "kiro": "mcp.json", "antigravity": "mcp_config.json", "pi": "*.ts", "opencode": "server.ts",
+    "hermes": None, "openclaw": None,  # there the person adds hepm
+}
+SERVERS = re.compile(r"registerMcpServer\?\.\(|editor\.set\(")
+PREFIXED = ("plugins", "codex")  # these two put the plugin's name before a skill's themselves
+problems = []
+
+
+def twice(where, items):
+    for item, count in collections.Counter(items).items():
+        if count > 1:
+            problems.append(f"{where}: {item} is there {count} times")
+
+
+def read(path):
+    with open(path, encoding="utf-8") as file:
+        return file.read()
+
+
+def load(path):
+    return json.loads(read(path))
+
+
+def field(skill, name):
+    found = re.search(rf"^{name}: *(.*)$", read(skill).split("\n---\n", 1)[0], re.M)
+    return found and found[1]
+
+
+def servers(package, pattern):
+    """The MCP servers a package adds, one entry for each place that adds one."""
+    found = []
+    for path in glob.glob(f"{package}/{pattern}") if pattern else []:
+        if path.endswith(".json"):
+            found += load(path)["mcpServers"]
+        else:
+            found += ["hepm"] * len(SERVERS.findall(read(path)))
+    for name in (".mcp.json", "mcp.json", "mcp_config.json"):
+        if name != pattern and os.path.exists(f"{package}/{name}"):
+            found += load(f"{package}/{name}")["mcpServers"]
+    for path in glob.glob(f"{package}/.*-plugin/plugin.json") + glob.glob(f"{package}/plugin.json"):
+        listed = load(path).get("mcpServers")
+        found += listed if isinstance(listed, dict) else []
+    return found
+
+
+def npx_copies(where, skills, root):
+    for skill in skills:
+        if '"internal": "true"' not in (field(skill, "metadata") or ""):
+            problems.append(f"{where}: `npx skills` would copy {os.path.relpath(skill, root)}, as it is not internal")
+
+
+def packages(root):
+    npx_copies("src", glob.glob(f"{root}/src/skills/*/SKILL.md"), root)
+    for tool, pattern in TOOLS.items():
+        listed = []
+        for plugin in ("hep", "hep-qa"):
+            package = f"{root}/{tool}/{plugin}"
+            where = f"{tool}/{plugin}"
+            skills = glob.glob(f"{package}/**/SKILL.md", recursive=True)
+            if not skills:
+                problems.append(f"{where}: no skills")
+            for name in ("name", "description"):
+                twice(f"{where} skills, {name}", [field(skill, name) for skill in skills])
+            listed += [f"{plugin}:{field(s, 'name')}" if tool in PREFIXED else field(s, "name") for s in skills]
+            npx_copies(where, skills, package)
+            added = servers(package, pattern)
+            if len(added) != (1 if pattern else 0):
+                problems.append(f"{where}: hepm is added {len(added)} times")
+            hooks = glob.glob(f"{package}/**/hooks.json", recursive=True)
+            if len(hooks) > 1:
+                problems.append(f"{where}: {len(hooks)} hooks.json files")
+            for path in hooks:
+                events = load(path)
+                events = events.get("hooks") or next(iter(events.values()))
+                for event, entries in events.items():
+                    twice(f"{where} hooks, {event}", [json.dumps(entry, sort_keys=True) for entry in entries])
+        twice(f"{tool}, hep beside hep-qa", listed)
+    for path in glob.glob(f"{root}/.*/**/marketplace.json", recursive=True):
+        if "/.git/" not in path:
+            twice(os.path.relpath(path, root), [plugin["name"] for plugin in load(path)["plugins"]])
+    # A tool that takes the repository itself for a package would find these beside the packages'.
+    for name in ("skills", "commands", "agents", "hooks", ".mcp.json", "mcp.json", ".claude/skills", ".agents/skills", ".github/skills"):
+        if os.path.exists(f"{root}/{name}"):
+            problems.append(f"the repository's root has {name}, which a tool can load beside a package's")
+
+
+def tool_lists(root, beside):
+    with tempfile.TemporaryDirectory(prefix="hep-twice.") as work:
+        path = f"{work}/bin"
+        os.mkdir(path)
+        # Not the folder a tool is in: hep can be there too, and no hook may find it.
+        for name in ("claude", "omp", "codex", "copilot", "grok", "pi", "node"):
+            if shutil.which(name):
+                os.symlink(shutil.which(name), f"{path}/{name}")
+        for tool, lists in LISTS.items():
+            if not os.path.exists(f"{path}/{tool}"):
+                print(f"{tool}: not installed, skipped")
+                continue
+            home, project = f"{work}/{tool}", f"{work}/{tool}/project"
+            os.makedirs(project)
+            shared = f"{home}/.agents/skills/team-notes"
+            os.makedirs(shared)
+            with open(f"{shared}/SKILL.md", "w", encoding="utf-8") as file:
+                file.write("---\nname: team-notes\ndescription: An approved Registry skill.\n---\n\nNotes.\n")
+            os.makedirs(f"{home}/.claude/skills")
+            os.symlink("../../.agents/skills/team-notes", f"{home}/.claude/skills/team-notes")
+            if beside:
+                for folder in (".agents", ".claude"):
+                    shutil.copytree(beside, f"{home}/{folder}/skills/{os.path.basename(os.path.abspath(beside))}")
+            dead = "http://127.0.0.1:9"
+            env = {"HOME": home, "PATH": f"{path}:/usr/bin:/bin", "LANG": "C.UTF-8", "TERM": "dumb", "GIT_CONFIG_GLOBAL": "/dev/null",
+                   "HTTPS_PROXY": dead, "HTTP_PROXY": dead, "https_proxy": dead, "http_proxy": dead, "NO_PROXY": "127.0.0.1",
+                   "ANTHROPIC_BASE_URL": dead, "ANTHROPIC_API_KEY": "none", "CLAUDE_CODE_MAX_RETRIES": "0", "DISABLE_AUTOUPDATER": "1",
+                   "COPILOT_AUTO_UPDATE": "false", "GROK_DISABLE_AUTOUPDATER": "1"}
+
+            def run(*command, send=""):
+                try:
+                    done = subprocess.run(command, env=env, cwd=project, input=send, capture_output=True, text=True, timeout=60)
+                except subprocess.TimeoutExpired:
+                    return ""
+                return done.stdout
+
+            names = lists(run, root)
+            names = [re.sub(r"^skill:", "", name) for name in names if re.match(r"(skill:)?(hep\b|hep-|hepos-|hep:|hep-qa:|team-notes)", name)]
+            # A skill named like the plugin itself, as in Grok, is not in skills below: neither are commands of that name.
+            folders = [os.path.basename(folder) for folder in glob.glob(f"{root}/{PACKAGES[tool]}/hep/skills/*")]
+            expected = 2 * len([folder for folder in folders if folder != "hep"]) + 1
+            skills = [name for name in names if not re.fullmatch(r"hep(-qa)?", name)]
+            if len(set(skills)) < expected:
+                problems.append(f"{tool}: lists {len(set(skills))} of the {expected} skills, so this proves nothing")
+            twice(f"{tool}'s own list", names)
+            # The same skill under its own name and under the plugin's.
+            for skill in names:
+                bare = re.sub(r"^hepos-", "", skill)
+                if skill.startswith("hepos-") and {f"hep-{bare}", f"hep:hepos-{bare}"} & set(names):
+                    problems.append(f"{tool}'s own list: {skill} is there beside the plugin's")
+            print(f"{tool}: {len(names)} names read")
+
+
+def marketplace(tool):
+    def install(run, root):
+        run(tool, "plugin", "marketplace", "add", root)
+        for plugin in ("hep", "hep-qa"):
+            run(tool, "plugin", "add" if tool == "codex" else "install", f"{plugin}@hepos")
+    return install
+
+
+def claude(run, root):
+    marketplace("claude")(run, root)
+    for line in run("claude", "-p", "hi", "--output-format", "stream-json", "--verbose").splitlines():
+        event = json.loads(line)
+        if event.get("subtype") == "init":
+            return event["skills"]
+    return []
+
+
+def omp(run, root):
+    marketplace("omp")(run, root)
+    return [skill["name"] for skill in json.loads(run("omp", "skill", "list", "--json") or '{"skills": []}')["skills"]]
+
+
+def codex(run, root):
+    marketplace("codex")(run, root)
+    return re.findall(r"(?:\\n|^)- ([\w:-]+): ", run("codex", "debug", "prompt-input", "hi"))
+
+
+def copilot(run, root):
+    marketplace("copilot")(run, root)
+    return [skill["name"] for skill in json.loads(run("copilot", "skill", "list", "--json") or "[]")]
+
+
+def pi(run, root):
+    for plugin in ("hep", "hep-qa"):
+        run("pi", "install", f"{root}/pi/{plugin}")
+    for line in run("pi", "--mode", "rpc", send='{"id":"1","type":"get_commands"}\n').splitlines():
+        reply = json.loads(line)
+        if reply.get("command") == "get_commands":
+            return [command["name"] for command in reply["data"]["commands"]]
+    return []
+
+
+def grok(run, root):
+    """Beside Claude Code's plugins, which Grok loads too: there they have to be empty."""
+    if shutil.which("claude"):
+        marketplace("claude")(run, root)
+    for plugin in ("hep", "hep-qa"):
+        run("grok", "plugin", "install", f"{root}/grok/{plugin}", "--trust")
+    report = json.loads(run("grok", "inspect", "--json") or '{"skills": [], "mcpServers": []}')
+    if len(report["mcpServers"]) != 2:
+        problems.append(f"grok's own list: {len(report['mcpServers'])} servers for hepm and hepm-qa")
+    return [skill["name"] for skill in report["skills"]]
+
+
+LISTS = {"claude": claude, "omp": omp, "codex": codex, "copilot": copilot, "grok": grok, "pi": pi}
+PACKAGES = {"claude": "plugins", "omp": "omp", "codex": "codex", "copilot": "copilot", "grok": "grok", "pi": "pi"}
+
+parser = argparse.ArgumentParser(usage=__doc__.splitlines()[0].removeprefix("Usage: "))
+parser.add_argument("--tools", action="store_true")
+parser.add_argument("--beside")
+parser.add_argument("repository", nargs="?", default=f"{os.path.dirname(os.path.abspath(__file__))}/..")
+arguments = parser.parse_args()
+repository = os.path.abspath(arguments.repository)
+packages(repository)
+if arguments.tools:
+    tool_lists(repository, arguments.beside)
+for problem in problems:
+    print(f"twice: {problem}", file=sys.stderr)
+sys.exit(1 if problems else 0)
