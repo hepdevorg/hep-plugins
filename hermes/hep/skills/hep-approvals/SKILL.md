@@ -16,7 +16,7 @@ QA (the `hep-qa` plugin, or the person says so) pass `--env qa` to every `hep` c
 Settle this first: it decides which previews you build.
 
 - **Approval** (`--after`): one design, the one you would ship.
-- **Choice** (`--options`): two to six designs a reviewer could reasonably pick between. The person asked
+- **Choice** (`--option A`, `--option B`, ...): two to six designs a reviewer could reasonably pick between. The person asked
   for alternatives, or a tradeoff they can see is theirs to settle, such as placement, density or the
   number of taps.
 
@@ -56,20 +56,21 @@ hep approvals propose ./approval-bundle --pr <number> --json
 
 Add the mockups with `--mockup-before <dir>` and `--mockup-after <dir>`.
 
-For a choice, replace `--after` and `--mockup-after` with `--options options.json`:
+For a choice, start each design with `--option` and its letter. The flags after it describe that design:
 
-```json
-[
-  {"id": "shared-row", "label": "Buttons in one row", "description": "Recommended: leaves the most room for the page",
-   "after": "http://127.0.0.1:4318/review?design=shared-row", "mockup_after": "mockups/shared-row"},
-  {"id": "own-row", "label": "Approve on its own row", "description": "Harder to tap by mistake, 50 px less room",
-   "after": "http://127.0.0.1:4318/review?design=own-row", "mockup_after": "mockups/own-row"}
-]
+```sh
+hep approvals capture ... --before http://127.0.0.1:<port>/<page> \
+  --option A --label "Buttons in one row" --description "Recommended: leaves the most room for the page" \
+    --after "http://127.0.0.1:4318/review?design=one-row" --mockup-after ./mockups/one-row \
+  --option B --label "Approve on its own row" --description "Harder to tap by mistake, 50 px less room" \
+    --after "http://127.0.0.1:4318/review?design=own-row" --mockup-after ./mockups/own-row
 ```
 
-- `label` names the design in words a reviewer would use: it is on the button they press.
-- `description` says what they gain and give up. Put your recommendation there, on one option.
-- `mockup_after` is that option's [mockup](#mockups) directory, relative to the JSON file.
+- The letters go in order from A to F. Reviewers see the same ones.
+- `--option` needs hep 0.1.27 or later. On `unknown flag: --option`, upgrade hep.
+- `--label` names the design in words a reviewer would use: it is on the button they press.
+- `--description` says what they gain and give up. Put your recommendation there, on one option.
+- `--mockup-after` is that design's [mockup](#mockups) directory.
 - The summary says what they are choosing and why, and what is the same in every option.
 
 `capture` renders desktop and mobile, light and dark, locally; nothing is uploaded until `propose`. It
@@ -127,9 +128,9 @@ Every commit that touches a covered path after approval makes it stale: capture 
 
 ## 5. After a choice
 
-1. Read the winner from `winning_option_id` in `hep approvals status <id> --json`.
+1. Read the winner from `winning_option_id` in `hep approvals status <id> --json`: `a` is A, `b` is B.
 2. Implement it, and remove the other designs and whatever switched between them.
-3. Capture it with the same `--id` and `--after` in place of `--options`, propose that revision, and wait
+3. Capture it with the same `--id` and `--after` in place of the options, propose that revision, and wait
    for its approval as in step 4.
 
 ## Other commands
