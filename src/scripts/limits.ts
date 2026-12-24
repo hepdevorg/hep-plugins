@@ -75,7 +75,8 @@ export function moment(at: number, from: number, utc = false): string {
   return at - from < 6 * day * 1000 ? `${when.toLocaleDateString("en", { weekday: "short" })} ${clock}` : when.toLocaleDateString("en", { month: "short", day: "numeric", ...(utc && { timeZone: "UTC" }) });
 }
 const families: Record<string, string | undefined> = { opus: "Opus", sonnet: "Sonnet", fable: "Fable", other: "other models" };
-const family = ({ models }: Limit) => models && Object.hasOwn(families, models) ? families[models] : undefined;
+// The models that a limit is for, when it is not for all of them.
+const family = ({ models }: Limit) => !models || models === "all" ? undefined : (Object.hasOwn(families, models) && families[models]) || "some models";
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 // What the least that is left is a share of: "5 h", "the week".
@@ -94,18 +95,24 @@ function tightest(source: Source, at: number, counts = (_: Limit) => true): Limi
 }
 // More than a day old, a figure may be far off. Used up stays true until the reset.
 const stale = (source: Source, limit: Limit, at: number) => at - (limit.read ?? source.read ?? at) > day * 1000 && !(limit.reached && limit.resets !== undefined);
-// One entry for each subscription or key of the person's own that has a figure, the least left first. Each has a
-// shorter way to say it. An old figure is only there when there is no other, and says how old it is.
-export interface Left { text: [string, string]; low: boolean }
+// One entry for each subscription or key of the person's own that has a figure, the least left first, in words from the
+// longest to the shortest. An old figure is only there when there is no other, and says how old it is.
+export interface Left { text: string[]; low: boolean }
 export function least(sources: readonly Source[] | undefined, at: number): Left[] {
-  const find = (old: boolean) => (sources ?? []).filter(source => !source.hepos).flatMap(source => { const limit = tightest(source, at, limit => stale(source, limit, at) === old); return limit ? [{ source, limit }] : []; });
+  const find = (old: boolean) => (sources ?? []).filter(source => !source.hepos).flatMap(source => {
+    const counts = (limit: Limit) => stale(source, limit, at) === old;
+    // Used up for every model says more than used up for some, whichever is back first.
+    const limit = tightest(source, at, limit => counts(limit) && limit.reached && !family(limit)) ?? tightest(source, at, counts);
+    return limit ? [{ source, limit }] : [];
+  });
   const fresh = find(false), found = fresh.length ? fresh : find(true);
   const left = ({ limit }: (typeof found)[number]) => limit.reached ? -1 : limit.left!;
   return found.sort((a, b) => left(a) - left(b)).slice(0, fresh.length || 1).map(({ source, limit }) => {
     const { name } = source, age = fresh.length ? "" : `, read ${ago((limit.read ?? source.read)!, at)}`;
     const scarce = limit.reached || limit.left! < low, back = scarce && limit.resets !== undefined ? `, back ${/^\d/.test(moment(limit.resets, at)) ? "at " : ""}${moment(limit.resets, at)}` : "";
-    const figure = limit.reached ? "used up" : `${limit.left}%`, of = span(limit);
-    return { text: [`${name} ${figure}${back || (of && !limit.reached ? ` of ${of}` : "")}${age}`, `${name} ${figure}${age}`], low: scarce };
+    const figure = limit.reached ? "used up" : `${limit.left}%`, of = span(limit), models = family(limit);
+    const brief = `${name}${models ? ` ${models}` : ""} ${figure}`;
+    return { text: [`${name} ${figure}${back || limit.reached || !of ? "" : ` of ${of}`}${models ? ` for ${models}` : ""}${back}${age}`, ...(models && back ? [`${brief}${back}${age}`] : []), `${brief}${age}`], low: scarce };
   });
 }
 // The subscription that answers this model through hepos, when it is used up for it: its name, and when it is back.
@@ -114,7 +121,7 @@ export function exhausted(sources: readonly Source[] | undefined, model: string,
   const source = provider && sources?.find(source => !source.hepos && source.provider === provider);
   if (!source) return;
   const limit = tightest(source, at, limit => limit.reached && !stale(source, limit, at)
-    && (!limit.models || limit.models === "all" || (limit.models !== "other" && model.toLowerCase().includes(limit.models))));
+    && (!limit.models || limit.models === "all" || (Object.hasOwn(families, limit.models) && limit.models !== "other" && model.toLowerCase().includes(limit.models))));
   if (!limit) return;
   return `${source.name}${family(limit) ? ` ${family(limit)}` : ""} is used up${limit.resets === undefined ? "" : ` until ${moment(limit.resets, at)}`}`;
 }

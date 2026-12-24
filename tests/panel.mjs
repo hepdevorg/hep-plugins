@@ -1059,7 +1059,8 @@ test("an older answer never replaces a newer one, and its hep is stopped", async
   await sleep(50); f.type("o"); await f.until(/› ◆ Notion/);
   rmSync(join(f.root, "../list-n-.hold")); await sleep(100);
   assert.doesNotMatch(f.shown(), /Nope/);
-  assert.equal(readFileSync(join(f.root, "../stopped"), "utf8"), "n\n");
+  // On a busy computer the first list can have answered and still be ending when it is stopped too: an empty line.
+  assert.equal(readFileSync(join(f.root, "../stopped"), "utf8").trim(), "n");
   // Back to the words from before, while an answer is on its way.
   f.put("list-nox-.hold", ""); f.type("x"); await sleep(20); f.press("\x7f"); await f.until(/› ◆ Notion[^]*⏎ Connect/);
   f.press("esc", "esc"); await f.done;

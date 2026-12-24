@@ -26,6 +26,23 @@ test("the first screen gets the least that is left on each subscription, the sca
   assert.deepEqual(said(read(source("hepos", [limit({ kind: "quota", period: "week", left_percent: 1 })]))), [], "hepos has its own line");
 });
 
+test("a limit for some models never speaks for the whole subscription", () => {
+  const out = { left_percent: 0, reached: true }, both = limits => least(read(source("anthropic", limits)), now).map(({ text }) => text)[0];
+  assert.deepEqual(both([hours5({ left_percent: 62 }), week({ ...out, models: "opus" }), week({ left_percent: 9, models: "sonnet" })]), ["Claude used up for Opus, back Sun 13:00", "Claude Opus used up, back Sun 13:00", "Claude Opus used up"]);
+  assert.deepEqual(both([hours5({ left_percent: 62 }), week({ left_percent: 9, models: "sonnet" })]), ["Claude 9% for Sonnet, back Sun 13:00", "Claude Sonnet 9%, back Sun 13:00", "Claude Sonnet 9%"]);
+  assert.deepEqual(both([hours5({ left_percent: 62 }), week({ left_percent: 41, models: "opus" })]), ["Claude 41% of the week for Opus", "Claude Opus 41%"]);
+  assert.deepEqual(both([week({ ...out, models: "other" })]), ["Claude used up for other models, back Sun 13:00", "Claude other models used up, back Sun 13:00", "Claude other models used up"]);
+  assert.deepEqual(both([week({ ...out, models: "future" })]), ["Claude used up for some models, back Sun 13:00", "Claude some models used up, back Sun 13:00", "Claude some models used up"]);
+  // For every model until this afternoon, and for Opus until Sunday.
+  const used = [hours5(out), week({ ...out, models: "opus" })];
+  assert.deepEqual(both(used), ["Claude used up, back at 18:00", "Claude used up"]);
+  // The headline is about the model of this session alone.
+  const news = (limits, model) => exhausted(read(source("anthropic", limits)), model, now);
+  assert.equal(news(used, "claude-opus-5.5"), "Claude Opus is used up until Sun 13:00"); assert.equal(news(used, "claude-sonnet-5.5"), "Claude is used up until 18:00");
+  assert.equal(news([hours5({ left_percent: 62 }), week({ ...out, models: "opus" })], "claude-sonnet-5.5"), undefined);
+  assert.equal(news([week({ ...out, models: "future" })], "claude-future-1"), undefined);
+});
+
 test("what nobody knows is no figure, no zero and not used up", () => {
   for (const [what, provider, limits, more, words] of [
     ["never read", "anthropic", [hours5({ reading: "never", read_at: null, resets_at: null })], {}, /No answer yet: it shows after your next request with it$/],
