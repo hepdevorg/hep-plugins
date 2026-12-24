@@ -161,7 +161,7 @@ test("/hep-qa and the palette open it with spending first, and nothing goes to a
   assert.ok(shown.indexOf("Spend") < shown.indexOf("need you") && shown.indexOf("need you") < shown.indexOf("At a glance"));
   assert.match(shown, /› ▲ +MCP +Signed out +⏎ Sign in/);
   assert.match(shown, /Gateway +Big Pickle · other, not hepos/);
-  assert.deepEqual(f.log().sort(), ["repo: doctor --harness opencode --env qa --json", "repo: overview --env qa --project launch --json"]);
+  assert.deepEqual(f.log().sort(), ["repo: doctor --harness opencode --env qa --json", "repo: overview --env qa --project launch --json", "repo: usage --env qa --json"]);
   assert.deepEqual([f.app.toasts, f.app.calls, f.box().focused], [[], [], true]);
   assert.deepEqual(readdirSync(join(f.dir, "tmp")), [], "the file that finds the computer is gone");
   await f.key("escape");

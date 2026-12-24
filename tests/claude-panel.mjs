@@ -209,7 +209,7 @@ test("/hep-qa shows spending first and one repair, and sends nothing to a model"
   assert.match(shown, /Today +hepos +\$1\.23 +🔑 BYOK +~\$4\.75/);
   assert.match(shown, /› ▲ +MCP +Signed out +⏎ Sign in/);
   assert.match(shown, /claude-opus-5-5 · Anthropic, not hepos/);
-  assert.deepEqual(f.log().trim().split("\n").sort(), ["doctor --harness claude-code --env qa --json", "overview --env qa --project launch --json", "version --json --check"]);
+  assert.deepEqual(f.log().trim().split("\n").sort(), ["doctor --harness claude-code --env qa --json", "overview --env qa --project launch --json", "usage --env qa --json", "version --json --check"]);
   await f.key("r");
   await sleep(200);
   assert.deepEqual([f.logs, f.debug, f.ran, f.opened], [[], [], [], []]);

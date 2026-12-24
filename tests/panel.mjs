@@ -63,6 +63,7 @@ case "$1 $2" in
  [ "$3" = --check ] && { [ -f $d/drift ] && exit 4; exit 0; }
  [ -f $d/syncfail ] && { read -r code said < $d/syncfail; echo "hep: $said" >&2; echo 'hep: warning: something else' >&2; exit \${code:-1}; }
  echo x >> AGENTS.md; echo x >> CLAUDE.local.md; [ -f $d/moves ] && echo ${beta} > $d/current;;
+"usage "*) [ -f $d/late ] && while [ -f $d/late ]; do sleep .05; done; cat $d/usage 2>/dev/null || exit 2; echo;;
 "install --harness") [ -f $d/refuses ] && exit 4; case " $* " in *" --dry-run "*) cat $d/plan 2>/dev/null || echo '{"harnesses":[{"state":"new","files":["~/.omp/agent/extensions/x/index.ts"]}]}';; *) echo '{}';; esac;;
 esac
 exit 0
@@ -109,6 +110,53 @@ test("in a Tern pane omp draws the panel as a full page, whose width is the one 
     await f.until(/Connections/); f.press("esc"); await done;
     assert.deepEqual(f.drawn, [options], JSON.stringify(env));
   }
+});
+
+const soon = hours => new Date(Date.now() + hours * 3600e3).toISOString();
+const connection = (provider, ...limits) => ({ provider, name: { anthropic: "Claude", openai: "ChatGPT" }[provider] ?? "OpenRouter", status: "active", plan: "Pro", account: { email: "private@example.com" }, limits: limits.map(([hours, left_percent, back, more]) => ({ kind: "window", window_seconds: hours * 3600, models: "all", reading: "read", left_percent, reached: left_percent === 0, resets_at: soon(back), ...more })) });
+const scarce = [connection("anthropic", [5, 62, 1], [168, 71, 72]), connection("openai", [5, 4, 30]), connection("openrouter", [5, null, 1, { kind: "key_limit", reading: "never" }])];
+const withLimits = (limits = scarce) => { const all = overview(); return { ...all, spending: { ...all.spending, today_usd: "1.23", budgets: [], limits } }; };
+
+test("one line under the spending says what is left, and it goes before what needs the person on a short screen", async t => {
+  const f = fixture(t, { answer: withLimits(), live: { ...connected, mcp: { state: "signed_out" } }, actions: { session: () => session } }), done = f.open();
+  await f.until(/Month +charged by hepos \$45\.60 *\n +Left +ChatGPT 4%, back \w{3} \d\d:\d\d {3}Claude 62% of 5 h *\n +Session/);
+  assert.match(f.shown(), /2 things need you/, "news, not a repair");
+  f.size(48, 40); assert.match(f.shown(), /\n +Left +ChatGPT 4%(?:, back \w{3} [\d:]+)? {3}Claude 62%(?: of 5 h)? *\n/);
+  let gone = false;
+  for (let rows = 40; rows >= 9; rows--) {
+    f.size(80, rows);
+    const shown = f.shown(), left = / Left +ChatGPT/.test(shown);
+    assert.match(shown, /Today +charged[^]*Month +charged[^]*\$45\.60/, `${rows}: never the spending`);
+    if (left) assert.ok(!gone && /MCP +Signed out[^]*Approvals +2/.test(shown), `${rows}: not in the place of what needs the person`);
+    gone ||= !left;
+  }
+  assert.ok(gone);
+  f.press("esc"); await done;
+  const none = fixture(t, { answer: withLimits([connection("openrouter", [5, null, 1, { reading: "never" }])]) }), ended = none.open();
+  await none.until(/Month +charged/); assert.doesNotMatch(none.shown(), / Left /);
+  none.press("esc"); await ended;
+});
+
+test("the page of the spending begins with what is left, follows what hep says while it is open, and r reads it again", async t => {
+  const f = fixture(t, { answer: withLimits() }), days = [{ day: "2026-12-20", requests: 7 }], usage = limits => JSON.stringify({ schema: "hep.usage/v1", env: "qa", state: "ok", limits, activity: { from: "2025-12-25", to: "2026-12-24", recorded_from: "2026-12-10", days } });
+  f.put("usage", usage([...scarce, { provider: "hepos", name: "hepos", status: "active", limits: [{ kind: "quota", period: "week", reading: "read", left_percent: 45, unknown_charges: 0, resets_at: soon(200) }] }])); f.put("late", "");
+  const done = f.open();
+  f.size(80, 60);
+  await f.until(/Left +ChatGPT/); await f.focus("Spend"); f.press("enter");
+  const first = await f.until(/What you have left/);
+  assert.match(first, /Claude {2}Pro plan *\n +5 hours +[#-]{10} {2}62% left +resets [^]*ChatGPT {2}Pro plan[^]*OpenRouter[^]*No answer yet[^]*Today +[^]*\$1\.23/);
+  assert.doesNotMatch(first, /Your last year|weekly quota/);
+  rmSync(join(f.root, "../late"));
+  await f.until(/Your weekly quota +[#-]{10} {2}45% left[^]*Your last year {2}7 requests on 1 day · since Dec 10/);
+  assert.match(f.shown(), /Open in the browser/);
+  f.size(80, 26); assert.doesNotMatch(f.shown(), /Your last year/); f.size(80, 18); assert.match(f.shown(), /PgDn More/);
+  f.press("\x1b[6~", "\x1b[6~", "\x1b[6~", "\x1b[6~"); assert.match(f.shown(), /\$45\.60/, "the rest scrolls into view"); assert.doesNotMatch(f.shown(), /What you have left/);
+  f.press("esc"); await f.until(/At a glance/);
+  f.put("usage", usage([connection("anthropic", [5, 11, 1])])); f.press("r"); await f.until(/^(?![^]*Refreshing)/);
+  f.size(80, 60); await f.focus("Spend"); f.press("enter"); await f.until(/5 hours +[#-]{10} {2}11% left/);
+  assert.equal(f.log().match(/^usage --env qa --json$/gm).length, 2, "when it opens and with r, and never by itself");
+  assert.doesNotMatch(JSON.stringify([f.shown(), f.notices]), /private@/);
+  f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
 });
 
 test("the panel paints before hep answers, then fills in, and closing stops the reads", async t => {

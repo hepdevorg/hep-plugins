@@ -1,6 +1,7 @@
 // Lays out the spending: three lines on the first screen, and a table behind Enter. It only places text; ink colors it.
 import type { Ink, Line, Role, Span } from "./ink.ts";
 import { signs } from "./ink.ts";
+import { limitLines, yearLines, yearWidth, type Left, type Source, type Year } from "./limits.ts";
 import { fit, type Cells } from "./panel-state.ts";
 
 // What two payers paid, side by side. Nothing here adds them up. An absent amount was not used or not told.
@@ -16,6 +17,12 @@ export interface Spending {
   models: (Costs & { name: string; tokens: number; amount: string })[];
   budgets: Budget[];
   notes: string[];
+  // What is left on the person's own subscriptions, for the first screen, and on everything, for the page.
+  left?: Left[];
+  limits?: { sources: Source[]; at: number };
+  year?: Year;
+  // The color of the row is about a subscription, not about the budget.
+  calm?: boolean;
 }
 
 const start = (s: string, width: number, cells: Cells) => s + " ".repeat(Math.max(0, width - cells(s)));
@@ -35,8 +42,8 @@ const amount = (s: string, role: Role): Span => s.trim() === unknown || s.trim()
 
 // The label column of the first screen's lines.
 const label = 8;
-export function summary({ today, total, partial, budgets: [budget] }: Spending, tone: Role, session: string[] | undefined, room: number, cells: Cells, ink: Pick<Ink, "sign">): Line[] {
-  const lines: Line[] = [];
+export function summary({ today, total, partial, budgets: [budget], left, calm }: Spending, told: Role, session: string[] | undefined, room: number, cells: Cells, ink: Pick<Ink, "sign">): Line[] {
+  const lines: Line[] = [], tone = calm ? "ok" : told;
   const costs: [string, Costs | undefined][] = [["Today", today], ...(budget ? [] : [["Month", total] as [string, Costs | undefined]])];
   const known = costs.filter(([, c]) => c?.hepos || c?.byok).map(([name, c]): [string, Costs] => [name, { hepos: hang(c!.hepos, costs.map(([, c]) => c?.hepos)), byok: hang(c!.byok, costs.map(([, c]) => c?.byok)) }]);
   // Without the day, the month is all there is to say.
@@ -54,11 +61,22 @@ export function summary({ today, total, partial, budgets: [budget] }: Spending, 
     const { percent } = budget, left = budget.label.split(" ")[0]!, words = budget.text.find(s => label + (percent === undefined ? 0 : 12) + cells(s) <= room) ?? budget.text.at(-1)!;
     lines.push([[left.padEnd(label), "quiet"], ...(percent === undefined ? [] : [[`${bar(percent)}  `, tone === "ok" ? "hepos" : tone]] as Line), [words, tone === "ok" ? undefined : tone, tone !== "ok"]]);
   }
+  if (left?.length) {
+    // As many as fit, the least left first. Then each says more, in the same order, while there is room.
+    const size = (list: string[]) => label + list.reduce((sum, s) => sum + cells(s) + 3, -3);
+    let said = left.map(({ text }) => text[1]);
+    while (said.length > 1 && size(said) > room) said = said.slice(0, -1);
+    for (const i of said.keys()) { const more = said.with(i, left[i]!.text[0]); if (size(more) <= room) said = more; }
+    lines.push([["Left".padEnd(label), "quiet"], ...said.flatMap((s, i): Line => [...(i ? [["   "]] as Line : []), [s, left[i]!.low ? "warn" : undefined, left[i]!.low]])]);
+  }
   if (session) lines.push([["Session".padEnd(label), "quiet"], [session.find(s => label + cells(s) <= room) ?? session.at(-1)!, "quiet"]]);
   return lines;
 }
 
-export function table({ today, total, models, budgets, notes }: Spending, tone: Role, room: number, cells: Cells, ink: Pick<Ink, "sign">): Line[] {
+// height is that of the screen: the year is only for one with room to spare.
+export function table({ today, total, models, budgets: all, notes, limits, year, calm }: Spending, told: Role, room: number, height: number, cells: Cells, ink: Pick<Ink, "sign">): Line[] {
+  // What is left at hepos says the same as the budgets, and more.
+  const budgets = limits?.sources.some(({ hepos, limits }) => hepos && limits.some(({ kind }) => kind === "quota" || kind === "budget")) ? [] : all, tone = calm ? "ok" : told;
   const rows = [today, total, ...models];
   const paid = rows.map(r => r?.hepos), other = rows.map(r => r?.byok);
   const mark = ink.sign(signs.company!) || "* ";
@@ -69,14 +87,15 @@ export function table({ today, total, models, budgets, notes }: Spending, tone: 
   const size = widest(models.map(m => m.amount), cells);
   const names = widest(models.map(m => m.name), cells);
   const apart = names + 2 + size + 3 + first + (second && second + 3) <= room ? 3 : 2, gutter = " ".repeat(apart);
-  const left = room - first - (second && second + apart) - apart;
+  const free = room - first - (second && second + apart) - apart;
   // Bars only where the names stay whole.
-  const bars = names + 2 + 10 + 2 + size <= left ? 10 : 0;
-  const name = Math.min(names, left - size - 2 - (bars && bars + 2));
+  const bars = names + 2 + 10 + 2 + size <= free ? 10 : 0;
+  const name = Math.min(names, free - size - 2 - (bars && bars + 2));
   // The amounts stay beside what they are for, not at the far edge.
-  const wide = Math.min(left, Math.max(name + 2 + (bars && bars + 2) + size, widest([today, total].map(c => c?.load && `Today  ${c.load[0]}`), cells)));
+  const wide = Math.min(free, Math.max(name + 2 + (bars && bars + 2) + size, widest([today, total].map(c => c?.load && `Today  ${c.load[0]}`), cells)));
   const costs = (c: Costs | undefined): Line => [[gutter], amount(end(hang(c?.hepos, paid) ?? "", first, cells), "hepos"), ...(second ? [[gutter], amount(end(cost(c) ?? "", second, cells), "byok")] as Line : [])];
-  const lines: Line[] = [[[" ".repeat(wide + apart)], [end(hang(heads.hepos, paid)!, first, cells)], ...(second ? [[gutter], [end(hang(heads.byok, other)!, second, cells), "byok"]] as Line : [])]];
+  const left = limits?.sources.length ? [[["What you have left", undefined, true]] as Line, ...limitLines(limits.sources, limits.at, room, cells, ink), []] : [];
+  const lines: Line[] = !rows.some(Boolean) ? left.slice(0, -1) : [...left, [[" ".repeat(wide + apart)], [end(hang(heads.hepos, paid)!, first, cells)], ...(second ? [[gutter], [end(hang(heads.byok, other)!, second, cells), "byok"]] as Line : [])]];
   for (const [title, c] of [["Today", today], ["Month", total]] as const) {
     if (c) lines.push([[start(title, 7, cells), undefined, true], [start(fit(c.load?.find(s => cells(s) <= wide - 7) ?? c.load?.at(-1) ?? "", wide - 7, cells), wide - 7, cells), "quiet"], ...costs(c)]);
   }
@@ -109,5 +128,6 @@ export function table({ today, total, models, budgets, notes }: Spending, tone: 
     note += `${note && " · "}${s}`;
   }
   if (note) lines.push([[note, "quiet"]]);
+  if (year && height >= 24 && room >= yearWidth) lines.push([], ...yearLines(year, room, ink));
   return lines;
 }

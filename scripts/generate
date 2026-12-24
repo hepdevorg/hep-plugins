@@ -473,14 +473,14 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
     copy_executable("$src/scripts/apart", "$out/scripts/apart");
     spew("$out/hooks/panel.ts", render(slurp("$src/hooks/panel.ts"), \%vars, \%conditions, \%skills, 'src/hooks/panel.ts'));
     # What the panel shares with omp and Pi, without the parts that need Node.js.
-    spew("$out/scripts/$_.ts", slurp("$src/scripts/$_.ts")) for qw(brain-file brain-setup claude-host claude-live clipboard hep-tools hub ink openers panel-layout panel-state panel-steps report session-usage spend-view);
+    spew("$out/scripts/$_.ts", slurp("$src/scripts/$_.ts")) for qw(brain-file brain-setup claude-host claude-live clipboard hep-tools hub ink limits openers panel-layout panel-state panel-steps report session-usage spend-view);
   } else {
     spew("$out/package.json", package_json(package_fields($harness, $env, '.')));
     # OpenCode finds the parts of a local plugin directory by these names when it does not read package.json.
     my ($module, $file) = $harness eq 'opencode' ? ('opencode.ts', 'server.ts') : ('extension.ts', "$plugin.ts");
     spew("$out/$file", render(slurp("$src/$module"), \%vars, \%conditions, \%skills, "src/$module"));
     spew("$out/tui.ts", render(slurp("$src/opencode-tui.ts"), \%vars, \%conditions, \%skills, 'src/opencode-tui.ts')) if $harness eq 'opencode';
-    for my $part (qw(brain-file brain-setup browser checkout clipboard diagnostics hep-tools hub ink openers panel panel-layout panel-state panel-steps panel-view report session-usage spend-view), $harness eq 'omp' ? 'lesson' : (), "$harness-live") {
+    for my $part (qw(brain-file brain-setup browser checkout clipboard diagnostics hep-tools hub ink limits openers panel panel-layout panel-state panel-steps panel-view report session-usage spend-view), $harness eq 'omp' ? 'lesson' : (), "$harness-live") {
       spew("$out/scripts/$part.ts", slurp("$src/scripts/$part.ts"));
     }
   }

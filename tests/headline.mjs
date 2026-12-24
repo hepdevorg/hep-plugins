@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { describe, gatewayStates, mcpStates, patience, readOverview, sectionStates } from "../src/scripts/hub.ts";
+import { readSources } from "../src/scripts/limits.ts";
 import { facts, readReport } from "../src/scripts/report.ts";
 
 const acme = "99999999-1111-2222-3333-aaaaaaaaaaaa", beta = "99999999-1111-2222-3333-bbbbbbbbbbbb", hour = 3_600_000, now = 100 * hour;
@@ -27,6 +28,12 @@ const labels = { spend: "Spend", approvals: "Approvals", todo: "Decisions", brai
 const mcp = value => s => { s.live.mcp = value; }, gateway = value => s => { Object.assign(s.live.gateway, value); }, check = (id, value) => s => { value ? s.report.checks.set(id, value) : s.report.checks.delete(id); };
 const section = (id, value) => s => { s.overview[id] = value; }, probe = value => s => { gateway({ state: "unchecked" })(s); s.overview.spending = { state: "unsupported" }; check("gateway.session", value)(s); check("gateway.catalog", value)(s); };
 const budgets = (...list) => section("spending", { state: "ok", today: 1, month: 2, budgets: list.map(b => ({ name: "x", least: false, ...b })) });
+// This session's model, and what hepos says is left on the subscription for it and on others.
+const soon = new Date(now + 2 * hour).toISOString(), clock = new Date(now + 2 * hour).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const left = (provider, more, set = {}) => s => {
+  Object.assign(s.live.gateway, { id: "claude-opus-5.5", model: "claude-opus-5.5", ...set });
+  s.overview.spending = { state: "ok", today: 1, month: 2, budgets: [], limits: readSources([{ provider, name: { anthropic: "Claude" }[provider] ?? "ChatGPT", status: "active", limits: [{ kind: "window", window_seconds: 18000, models: "all", reading: "read", left_percent: 0, reached: true, resets_at: soon, ...more }] }]), ...(set.payer && { usage: { models: [{ model: "claude-opus-5.5", payer: set.payer }] } }) };
+};
 const changedSettings = s => { gateway({ state: "unchecked" })(s); check("gateway.config", bad("configuration_changed"))(s); check("gateway.session", { state: "skipped", reason: "configuration_unconfirmed" })(s); };
 const none = value => gateway({ id: undefined, model: undefined, provider: undefined, ours: false, ...value }), stuck = other => ({ omp: "needs", pi: "needs", opencode: "needs", "claude-code": other });
 const elsewhere = [undefined, "unavailable", "signed_out", "unsupported"];
@@ -74,7 +81,13 @@ const table = [
   ["spend", "only requests without a price", section("spending", { state: "ok", budgets: [], unpriced: 3 }), "fine"], ["spend", "some requests without a price", section("spending", { state: "ok", budgets: [], month: 2, unpriced: 3 }), "fine"],
   ["spend", "an own budget with unknown use", budgets({ own: true, limit: 100 }), "fine"], ["spend", "a shared budget at 99%", budgets({ own: false, used: 99 }), "fine"],
   ["spend", "a shared budget used up", budgets({ own: false, used: 100 }, { own: true, used: 45 }), "fine", "A shared budget is used up"],
-  ["spend", "an own budget used up", budgets({ own: false, used: 100 }, { own: true, used: 100 }), "fine", "Your limit is reached"], ["spend", "close to an own budget", budgets({ own: true, used: 80 }), "fine", "Close to your limit"],
+  ["spend", "an own budget used up", budgets({ own: false, used: 100 }, { own: true, used: 100 }), "fine", "Your limit is reached"], ["spend", "this session's subscription used up", left("anthropic"), "fine", `Claude is used up until ${clock}`], ["spend", "used up, and paid with it before", left("anthropic", {}, { payer: "own_connection" }), "fine", `Claude is used up until ${clock}`],
+  // A subscription comes back by itself, so it is news. Only the one that this session's model is paid with is any.
+  ["spend", "used up, but hepos pays this model", left("anthropic", {}, { payer: "hepos" }), "fine"], ["spend", "used up, but this session does not use hepos", left("anthropic", {}, { ours: false }), "fine"],
+  ["spend", "another subscription used up", left("openai"), "fine"], ["spend", "used up for another model", left("anthropic", { models: "sonnet" }), "fine"],
+  ["spend", "a subscription nearly used up", left("anthropic", { left_percent: 1, reached: false }), "fine"], ["spend", "one that was never read", left("anthropic", { reading: "never", left_percent: null, reached: false, resets_at: null }), "fine"],
+  ["spend", "one that was reset since", left("anthropic", { resets_at: new Date(now - hour).toISOString() }), "fine"],
+  ["spend", "close to an own budget", budgets({ own: true, used: 80 }), "fine", "Close to your limit"],
   // The person changed what hep wrote. With an answer over it that is a fact on the row.
   ["gateway", "changed settings, no answer", s => { probe({ state: "skipped", reason: "configuration_unconfirmed" })(s); check("gateway.config", bad("configuration_changed"))(s); }, "unchecked"],
   // Spending answers to hep's own sign-in. Only the harness can still say that the Gateway uses that one, and no key.
