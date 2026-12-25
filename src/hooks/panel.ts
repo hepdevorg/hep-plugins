@@ -5,7 +5,7 @@ import type { EngineInterface, EventOf, On, RenderSurface } from "claude-code";
 import { after, brainProject, claudeActions, claudeCheckout, claudeExtra, copy, startHep, unfinished, type Session } from "../scripts/claude-host.ts";
 import { deferred, hepTools } from "../scripts/hep-tools.ts";
 import { brandName, inks, type Role, type Span } from "../scripts/ink.ts";
-import { choose, layout, matching, move, picksModel, retype, wording, type Address, type Layout, type Model, type Page, type Row } from "../scripts/panel-layout.ts";
+import { choose, layout, matching, move, picksModel, retype, safely, wording, type Address, type Layout, type Model, type Page, type Row } from "../scripts/panel-layout.ts";
 import { graphemes, sections } from "../scripts/panel-state.ts";
 import { createPanel, type PanelContext } from "../scripts/panel-steps.ts";
 
@@ -405,5 +405,8 @@ export function register(on: On) {
     ] });
   });
 
-  on("ui.render", { component: "Pane" }, ($, e, next) => e.requestId === PANE && shown ? draw($, e, shown) : next(e));
+  on("ui.render", { component: "Pane" }, ($, e, next) => {
+    const now = e.requestId === PANE ? shown : undefined;
+    return (now && safely(now.model, () => draw($, e, now), undefined)) ?? next(e);
+  });
 }

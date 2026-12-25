@@ -1,6 +1,6 @@
 // Turns keys into choices, and draws the omp and Pi panel in the harness's own theme.
 import { inks, type Ink, type Theme } from "./ink.ts";
-import { choose, layout, matching, move, picksModel, retype, type Model, type Page, type Row } from "./panel-layout.ts";
+import { choose, layout, matching, move, picksModel, retype, safely, type Model, type Page, type Row } from "./panel-layout.ts";
 import { fit, graphemes, text, type Cells } from "./panel-state.ts";
 
 export { matching };
@@ -123,11 +123,13 @@ export function view(model: Model, cells: Cells, signal: AbortSignal): Factory {
     return {
       invalidate() {},
       dispose() { signal.removeEventListener("abort", close); model.render = () => {}; },
-      handleInput: data => key(chord(data), data),
+      handleInput: data => safely(model, () => key(chord(data), data), undefined),
       render(cols) {
         if (cols < 28) return [fit("Widen the panel · Esc Close", cols, cells)];
-        const tall = terminal.size?.().rows ?? terminal.terminal?.rows ?? 24;
-        return rows(Math.min(cols - 2, 96), Math.max(5, tall - 3, Math.min(tall, 8))).map(({ line, on }) => ` ${on ? ink.selected(ink.line(line)) : ink.line(line)}`);
+        return safely(model, () => {
+          const tall = terminal.size?.().rows ?? terminal.terminal?.rows ?? 24;
+          return rows(Math.min(cols - 2, 96), Math.max(5, tall - 3, Math.min(tall, 8))).map(({ line, on }) => ` ${on ? ink.selected(ink.line(line)) : ink.line(line)}`);
+        }, [""]);
       },
     };
   };

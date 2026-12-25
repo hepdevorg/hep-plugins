@@ -75,7 +75,7 @@ esac`);
   const api = {
     // Not every field is there, so this one is not strict.
     get location() { return Object.assign(Object.create(null), { directory: app.folder }); },
-    theme: { surface: () => ({ text: { base: "base", muted: "muted", faint: "faint", feedback: { success: state("success"), warning: state("warning"), error: state("error"), info: state("info") } }, hue: { accent: { 200: color("accent") } }, background: { raised: { high: "raised" } } }) },
+    theme: { surface: () => app.broken ? undefined : ({ text: { base: "base", muted: "muted", faint: "faint", feedback: { success: state("success"), warning: state("warning"), error: state("error"), info: state("info") } }, hue: { accent: { 200: color("accent") } }, background: { raised: { high: "raised" } } }) },
     get themeMode() { return app.mode; },
     renderer: { get width() { return app.width; }, get height() { return app.height; }, on: (_, run) => resize.push(run), off: (_, run) => { resize = resize.filter(r => r !== run); }, getSelection: () => null, copyToClipboardOSC52(text) { app.calls.push(["osc52", text]); return true; } },
     client: {
@@ -170,6 +170,15 @@ test("/hep-qa and the palette open it with spending first, and nothing goes to a
   assert.deepEqual(readdirSync(join(f.dir, "tmp")), [], "the file that finds the computer is gone");
   await f.key("escape");
   assert.deepEqual([f.isOpen(), f.resizes()], [false, 0]);
+});
+
+test("a panel that cannot be drawn closes with one sentence, and OpenCode goes on", async t => {
+  const f = await fixture(t);
+  await f.ready();
+  f.app.broken = true;
+  await f.key("down");
+  for (let i = 0; i < 100 && f.isOpen(); i++) await sleep(10);
+  assert.deepEqual([f.isOpen(), f.app.toasts], [false, ["The hepos panel closed, because it could not be drawn. In a terminal: hep doctor --harness opencode --env qa"]]);
 });
 
 test("only the os of hepos and what it charged are green, in each mode, and NO_COLOR draws words alone", async t => {

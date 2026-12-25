@@ -172,7 +172,17 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
       // Every open page and step ends with the panel.
       const closed = deferred<undefined>();
       signal.addEventListener("abort", () => closed.resolve(undefined), { once: true });
-      const model: Model = { hub: describe(state), focus: "", render: none, act: none, more: none, refresh: none, close: none };
+      const model: Model = { hub: describe(state), focus: "", render: none, act: none, more: none, refresh: none, close: none, fail: none };
+      let failed = false;
+      model.fail = () => {
+        if (failed) return;
+        failed = true;
+        // Not in the middle of drawing.
+        void Promise.resolve().then(() => {
+          controller.abort();
+          ui.notify(`The hepos panel closed, because it could not be drawn. In a terminal: hep doctor ${flags(target)}`, "warning");
+        });
+      };
       // The person's own focus wins over a repair that turns up while the panel loads.
       let moved = reloaded || (section !== "doctor" && section !== "setup"), chosen = reloaded ? "gateway" : moved ? section : model.hub.start;
       model.focus = chosen;

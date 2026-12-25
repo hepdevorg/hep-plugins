@@ -78,7 +78,7 @@ test("no page throws at any width, and none is wider than the screen", () => {
       assert.ok(cells(shown) <= width, `${at} at ${width}x${height}: ${shown}`);
     }
   };
-  // SWEEP=all takes every state at every width, which takes minutes.
+  // SWEEP=all takes every state at every width, which takes about a minute.
   const all = process.env.SWEEP === "all";
   for (let width = 20; width <= 120; width++) {
     for (const [i, page] of pages.entries()) if (all || width <= 48 || (width + i) % 5 === 0) check(states[(width + i) % states.length], page, width, page.title.slice(0, 20));

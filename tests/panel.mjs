@@ -120,6 +120,21 @@ const connection = (provider, ...limits) => ({ provider, name: { anthropic: "Cla
 const scarce = [connection("anthropic", [5, 62, 1], [168, 71, 72]), connection("openai", [5, 4, 30]), connection("openrouter", [5, null, 1, { kind: "key_limit", reading: "never" }])];
 const withLimits = (limits = scarce) => { const all = overview(); return { ...all, spending: { ...all.spending, today_usd: "1.23", budgets: [], limits } }; };
 
+test("a panel that cannot be drawn closes with one sentence, and the harness goes on", async t => {
+  const pi = { harness: "pi", environment: "qa", provider: "hep-qa-infra", server: "hepm-qa" };
+  for (const [target, doctor] of [[omp, "hep doctor --harness omp --env qa --omp-profile fallback"], [pi, "hep doctor --harness pi --env qa"]]) {
+    let broken = false;
+    const f = fixture(t, { target, terminal: { size() { if (broken) throw new Error("private"); return { cols: 80, rows: 24 }; } } }), done = f.open();
+    await f.until(/At a glance/);
+    broken = true;
+    assert.doesNotThrow(() => { f.shown(); f.shown(); f.press("down"); });
+    await done;
+    assert.deepEqual([f.isOpen(), f.notices], [false, [`The hepos panel closed, because it could not be drawn. In a terminal: ${doctor}`]]);
+    broken = false;
+    const again = f.open(); await f.until(/At a glance/); f.press("esc"); await again;
+  }
+});
+
 test("one line under the spending says what is left, and it goes before what needs the person on a short screen", async t => {
   const f = fixture(t, { answer: withLimits(), live: { ...connected, mcp: { state: "signed_out" } }, actions: { session: () => session } }), done = f.open();
   await f.until(/Month +charged by hepos \$45\.60 *\n +Left +ChatGPT 4%, back \w{3} \d\d:\d\d {3}Claude 62% of 5 h *\n +Session/);

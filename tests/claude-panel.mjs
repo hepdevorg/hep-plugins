@@ -129,7 +129,7 @@ esac
     ui: {
       async focus({ requestId, key }) { assert.equal(requestId, plugin); if ([...nodes(draw())].some(n => n.key === key)) field = true; return {}; },
       log(line, { to } = {}) { (to === "debug" ? debug : logs).push(line); }, invalidate() {}, toast: text => logs.push(text),
-      resolve: () => Object.fromEntries(["Box", "Button", "Input", "Link", "Text"].map(type => [type, props => ({ type, ...props })])),
+      resolve: () => behave.broken ? undefined : Object.fromEntries(["Box", "Button", "Input", "Link", "Text"].map(type => [type, props => ({ type, ...props })])),
       async open(pane) { assert.equal(pane.focus, true); if (behave.unopened) throw new Error("no pane"); if (behave.hidden) return { isPlaced: false }; if (!interactive && surface === "terminal") return { isPlaced: false }; open = true; if (!box) focused++; if (!box && !answering) keyed = true; rows = pane.rows; ring = undefined; if (pane.placement === "full" && !behave.noWindow) placement = "full"; return { isPlaced: true }; },
       async close() { open = false; placement = "inline"; },
       async copy({ text, surface }) { asked.push([surface, text]); return behave.uncopied ? { isCopied: false, reason: "no-clipboard" } : { isCopied: true }; },
@@ -249,6 +249,15 @@ test("/hep-qa shows spending first and one repair, and sends nothing to a model"
   assert.deepEqual([f.logs, f.debug, f.ran, f.opened], [[], [], [], []]);
   await f.escape();
   assert.equal(f.isOpen(), false);
+});
+
+test("a panel that cannot be drawn closes with one sentence", async t => {
+  const f = await fixture(t);
+  await f.ready();
+  f.behave.broken = true;
+  assert.equal(f.shown(), "");
+  await sleep(20);
+  assert.deepEqual([f.isOpen(), f.logs], [false, ["The hepos panel closed, because it could not be drawn. In a terminal: hep doctor --harness claude-code --env qa"]]);
 });
 
 test("the green of the brand is only in hepos, and colors are Claude Code's own", async t => {

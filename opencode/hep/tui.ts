@@ -9,7 +9,7 @@ import { brainHere } from "./scripts/brain-setup.ts";
 import { brandName, colored, inks, type Role, type Span } from "./scripts/ink.ts";
 import { near, openCodeActions, type OpenCode, type OpenCodeContext } from "./scripts/opencode-live.ts";
 import { copy, local as computer } from "./scripts/panel.ts";
-import { choose, type Model, type Row } from "./scripts/panel-layout.ts";
+import { choose, safely, type Model, type Row } from "./scripts/panel-layout.ts";
 import { createPanel } from "./scripts/panel-steps.ts";
 import { screen, type Terminal } from "./scripts/panel-view.ts";
 
@@ -87,9 +87,9 @@ export default {
 
     function draw(model: Model, signal: AbortSignal, close: () => void) {
       const body = new TextRenderable(renderer, { wrapMode: "none" });
-      const box = new BoxRenderable(renderer, { focusable: true, paddingBottom: 1, onKeyDown: ({ name, sequence, ctrl, meta, shift }: Key) =>
-        key(ctrl || meta ? `${ctrl ? "ctrl" : "meta"}+${name}` : keys[name] ?? (/^[^\p{Cc}]$/u.test(sequence) ? sequence : shift && name.length === 1 ? name.toUpperCase() : name), sequence) });
-      const terminal: Terminal = { requestRender: () => paint(), async suspend(work) {
+      const box = new BoxRenderable(renderer, { focusable: true, paddingBottom: 1, onKeyDown: ({ name, sequence, ctrl, meta, shift }: Key) => safely(model, () =>
+        key(ctrl || meta ? `${ctrl ? "ctrl" : "meta"}+${name}` : keys[name] ?? (/^[^\p{Cc}]$/u.test(sequence) ? sequence : shift && name.length === 1 ? name.toUpperCase() : name), sequence), undefined) });
+      const terminal: Terminal = { requestRender: () => model.render(), async suspend(work) {
         await renderer.suspend();
         try { return await work(); } finally { await renderer.resume(); }
       } };
@@ -110,7 +110,8 @@ export default {
         }] : []);
         body.content = new StyledText(drawn.flatMap(({ line, on }, i) => [...(i ? [{ __isChunk: true, text: "\n" }] : []), ...line.flatMap(part => span(part, on))]));
       }
-      model.render = paint;
+      const show = () => safely(model, paint, undefined);
+      model.render = show;
       // A press on a row does what Enter does there. After a selection it is only the end of that.
       body.onMouseUp = ({ y }: { y: number }) => {
         const id = drawn[y - body.y]?.id;
@@ -126,7 +127,7 @@ export default {
         model.page.done();
       } }] }));
       // Also draws again with another theme.
-      createEffect(paint);
+      createEffect(show);
       createEffect(() => { if (place() !== at) queueMicrotask(again); });
       queueMicrotask(() => box.focus());
       return box;

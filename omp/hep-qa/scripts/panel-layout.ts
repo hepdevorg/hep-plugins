@@ -63,6 +63,14 @@ export interface Model {
   more(id: string): void;
   refresh(): void;
   close(): void;
+  // Closes the panel and says so.
+  fail(): void;
+}
+
+// Every harness draws and hands on keys through this. In omp and Pi an error there can end the whole harness, so here
+// it only ends the panel.
+export function safely<T>(model: Model, work: () => T, instead: T): T {
+  try { return work(); } catch { model.fail(); return instead; }
 }
 
 // A line of the screen. id is the row or the choice that a press on it takes; on is where the keys act.
