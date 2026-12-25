@@ -67,12 +67,12 @@ const now = (source: Source, limit: Limit, at: number): Limit => source.signedOu
 
 const day = 86_400, hour = 3600;
 const low = 10;
-// "18:40", "Mon 18:40" or "Jan 3", in the person's own time. hepos counts in UTC days, and its dates are those everywhere.
-export function moment(at: number, from: number, utc = false): string {
+// "18:40", "Mon 18:40" or "Jan 3", in the person's own time.
+export function moment(at: number, from: number): string {
   const when = new Date(at), today = new Date(from);
   const clock = when.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   if (when.toDateString() === today.toDateString()) return clock;
-  return at - from < 6 * day * 1000 ? `${when.toLocaleDateString("en", { weekday: "short" })} ${clock}` : when.toLocaleDateString("en", { month: "short", day: "numeric", ...(utc && { timeZone: "UTC" }) });
+  return at - from < 6 * day * 1000 ? `${when.toLocaleDateString("en", { weekday: "short" })} ${clock}` : when.toLocaleDateString("en", { month: "short", day: "numeric" });
 }
 const families: Record<string, string | undefined> = { opus: "Opus", sonnet: "Sonnet", fable: "Fable", other: "other models" };
 // The models that a limit is for, when it is not for all of them.
@@ -181,7 +181,7 @@ export function limitLines(sources: readonly Source[], at: number, room: number,
   const plain = !ink.sign("▰"), full = plain ? "#" : "▰", empty = plain ? "-" : "▱";
   const rows = sources.map(source => ({ source, limits: source.limits.map(old => {
     const limit = now(source, old, at), { said, role } = state(source, limit), figure = limit.reading === "read" && (limit.reached || limit.left !== undefined);
-    const resets = !figure ? [] : limit.resets !== undefined ? [`resets ${moment(limit.resets, at, source.hepos)}`, moment(limit.resets, at, source.hepos)]
+    const resets = !figure ? [] : limit.resets !== undefined ? [`resets ${moment(limit.resets, at)}`, moment(limit.resets, at)]
       // Only a window always resets.
       : limit.kind === "window" ? ["reset not known", "not known"] : [];
     return { name: title(source, limit), said, role, resets, notes: figure ? notes(source, limit, at) : [], bar: figure ? limit.reached ? 0 : limit.left! : undefined };

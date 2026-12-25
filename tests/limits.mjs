@@ -80,7 +80,7 @@ test("only the subscription that pays this model, and only for this model, is us
   assert.equal(exhausted(used([hours5({ left_percent: 0 })]), "claude-opus-5.5", now), undefined, "0 alone is not used up");
 });
 
-test("the page names every limit in the console's words, and hepos counts in UTC days", () => {
+test("the page names every limit in the console's words, and every reset in the person's own time", () => {
   const sources = read(source("anthropic", [hours5({ left_percent: 62 }), week({ left_percent: 9, models: "opus" }), week({ left_percent: 0, reached: true, models: "sonnet" })], { status: "failing", read_at: at(-1) }),
     source("hepos", [limit({ kind: "quota", period: "week", name: "Mine", left_percent: 45, unknown_charges: 2, resets_at: at(90) }), limit({ kind: "budget", period: "month", left_percent: 0, rounded: true, resets_at: "2027-01-01T00:00:00Z" }), limit({ kind: "credits", reading: "available" })], { plan: undefined }));
   assert.deepEqual(draw(sources), [
@@ -90,9 +90,9 @@ test("the page names every limit in the console's words, and hepos counts in UTC
     "  7 days, Sonnet            ▱▱▱▱▱▱▱▱▱▱  Used up           resets Sun 13:00",
     "hepos",
     "  Your weekly quota         ▰▰▰▰▰▱▱▱▱▱  At most 45% left  resets Mon 09:00",
-    "  Workspace monthly budget  ▱▱▱▱▱▱▱▱▱▱  Under 5% left     resets Jan 1",
+    "  Workspace monthly budget  ▱▱▱▱▱▱▱▱▱▱  Under 5% left     resets Dec 31",
     "  hepos credits             Available"]);
-  assert.deepEqual(draw(sources, 44).slice(5), ["  Weekly quota    ▰▰▱▱  Max 45%   Mon 09:00", "  Monthly budget  ▱▱▱▱  Under 5%  Jan 1", "  Credits         Available"]);
+  assert.deepEqual(draw(sources, 44).slice(5), ["  Weekly quota    ▰▰▱▱  Max 45%   Mon 09:00", "  Monthly budget  ▱▱▱▱  Under 5%  Dec 31", "  Credits         Available"]);
   assert.match(draw(sources, 76, ascii)[1], /^ {2}5 hours +######---- {2}62% left/);
   for (const [more, words] of [[{ reading: "never_funded" }, "None added"], [{ left_percent: 0, reached: true }, "None left"], [{ left_percent: 0 }, "0% left"], [{}, "Some charges are not known"]]) assert.match(draw(read(source("hepos", [limit({ kind: "credits", ...more })])))[1], new RegExp(`${words}$`));
   const two = draw(read(source("hepos", [limit({ kind: "quota", period: "day", name: "A", left_percent: 5 }), limit({ kind: "quota", period: "day", name: "B", left_percent: 6 })])));
@@ -126,7 +126,7 @@ test("the examples of hep's contract read as it says, by the clock of the Gatewa
     "OpenRouter  read 3 h ago",
     "  Key credit limit        ▰▰▰▰▰▰▰▱▱▱  74% left",
     "hepos",
-    "  Your monthly quota      ▰▰▰▰▰▰▰▱▱▱  At most 68% left  resets Jan 1",
+    "  Your monthly quota      ▰▰▰▰▰▰▰▱▱▱  At most 68% left  resets Dec 31",
     "  Workspace daily budget  ▰▰▰▰▰▱▱▱▱▱  45% left          resets 21:00",
     "  hepos credits           Available"]);
   assert.deepEqual(said(usage.limits, answered), ["Claude 62% of 5 h", "OpenRouter 74% of the key's limit"]);
@@ -137,7 +137,7 @@ test("the examples of hep's contract read as it says, by the clock of the Gatewa
 
 test("a used-up quota that moves requests to another model does not say that it stops them", () => {
   const quota = (action, more) => limit({ kind: "quota", period: "month", left_percent: 0, reached: true, action, resets_at: "2027-01-01T00:00:00Z", ...more }), hepos = (...limits) => read(source("hepos", limits));
-  assert.deepEqual(draw(hepos(quota("fallback"))), ["hepos", "  Your monthly quota  ▱▱▱▱▱▱▱▱▱▱  Used up  resets Jan 1", "                      Another model answers if one fits"]);
+  assert.deepEqual(draw(hepos(quota("fallback"))), ["hepos", "  Your monthly quota  ▱▱▱▱▱▱▱▱▱▱  Used up  resets Dec 31", "                      Another model answers if one fits"]);
   assert.deepEqual(draw(hepos(quota("hard"))).length, 2);
   const roles = action => limitLines(hepos(quota(action)), now, 76, cells, utf).flat().map(([, role]) => role);
   assert.ok(roles("hard").includes("bad") && !roles("fallback").includes("bad"));
@@ -183,7 +183,7 @@ test("no email leaves the reader, wherever it stands", () => {
 });
 
 test("a reset is told in the person's own time, as short as it can be", () => {
-  assert.deepEqual([moment(Date.parse(at(3)), now), moment(Date.parse(at(12)), now), moment(Date.parse(at(24 * 9)), now), moment(Date.parse("2027-01-01T00:00:00Z"), now), moment(Date.parse("2027-01-01T00:00:00Z"), now, true)], ["18:00", "Fri 03:00", "Jan 2", "Dec 31", "Jan 1"]);
+  assert.deepEqual([moment(Date.parse(at(3)), now), moment(Date.parse(at(12)), now), moment(Date.parse(at(24 * 9)), now), moment(Date.parse("2027-01-01T00:00:00Z"), now)], ["18:00", "Fri 03:00", "Jan 2", "Dec 31"]);
 });
 
 test("the last year is a quiet block: a day without a record has no mark, and one without requests is no unknown", () => {

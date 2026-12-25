@@ -1,7 +1,7 @@
 // What the panel says, in every harness. Facts come in, rows go out: nothing here runs or draws anything.
 import { ago, brainOff, terminal, text, type Target, type Workspace } from "./panel-state.ts";
 import type { Report } from "./report.ts";
-import { exhausted, least, moves, readSources, type Source, type Usage as Left } from "./limits.ts";
+import { exhausted, least, moment, moves, readSources, type Source, type Usage as Left } from "./limits.ts";
 import type { SessionUsage } from "./session-usage.ts";
 import type { Budget, Costs, Spending } from "./spend-view.ts";
 
@@ -187,9 +187,9 @@ export function readOverview(stdout: string, env: string, now: number): Overview
         // Without a share, nobody knows what the requests cost. The person's own limit is still worth showing.
         const own = b?.kind === "own", used = typeof b?.used_percent === "number" && b.used_percent >= 0 ? Math.round(b.used_percent) : undefined;
         if (!b || !words(b.name) || (used === undefined && !own)) continue;
-        const resets = new Date(typeof b.resets_at === "string" ? b.resets_at : NaN);
+        const resets = Date.parse(typeof b.resets_at === "string" ? b.resets_at : "");
         budgets.push({ name: words(b.name, 40), own, period: periods[words(b.period)], used, least: !!count(b.unpriced_requests), limit: own ? usd(b.limit_usd) : undefined,
-          resets: Number.isFinite(resets.getTime()) ? resets.toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" }) : undefined });
+          resets: Number.isFinite(resets) ? moment(resets, now) : undefined });
       }
       return { today: usd(s.today_usd), month: usd(s.month_usd), unpriced: count(s.unpriced_requests), openToday: !!count(s.today_unpriced_requests), budgets, url: link(s.url), limits: readSources(s.limits), usage: s.usage && {
         since: typeof s.usage.since === "string" ? s.usage.since : undefined, today: s.usage.today && usage(s.usage.today), month: s.usage.month && usage(s.usage.month),

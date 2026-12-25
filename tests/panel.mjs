@@ -219,7 +219,7 @@ test("spending is always the first row, and focus starts on what needs the perso
   await f.until(/› ▲ MCP/);
   const lines = (await f.until(/\$45\.60/)).split("\n");
   assert.ok(lines.findIndex(l => / Spend /.test(l)) < lines.findIndex(l => /need you/.test(l)));
-  assert.match(lines.join("\n"), /Budget +▰+▱+ +45% of \$100\.00 monthly · resets Jan 1\n +Session 182k in · 9\.4k out · \$0\.42 · not hepos\n/);
+  assert.match(lines.join("\n"), /Budget +▰+▱+ +45% of \$100\.00 monthly · resets \w{3} [\d:]+\n +Session 182k in · 9\.4k out · \$0\.42 · not hepos\n/);
   f.press("esc"); await done;
 });
 
@@ -1659,7 +1659,7 @@ test("the details hold for unknown payers and prices, a late start, budgets and 
   const text = page(sections, 80, { rows: 40 }).join("\n");
   assert.match(text, /claude-opus-5\.5 [^\n]*not known/);
   assert.match(text, /new +12\.2M *\n/, "no amount without a payer");
-  assert.match(text, /Budget +▰+▱+ +45% of \$100\.00 monthly · resets Jan 1 *\n +Shared budget +▰+▱+ +60% weekly/);
+  assert.match(text, /Budget +▰+▱+ +45% of \$100\.00 monthly · resets \w{3} [\d:]+ *\n +Shared budget +▰+▱+ +60% weekly/);
   assert.match(text, /models since Dec 10/);
   for (const [cols, rows] of [[80, 24], [48, 14], [30, 24], [80, 6]]) {
     const lines = page(sections, cols, { rows });
@@ -1718,6 +1718,13 @@ test("the page of the spending draws amounts wider than the screen, and a long m
     assert.ok(cols < 21 || wide === undefined, `${cols}x${height}: ${wide}`);
   }
   assert.match(text(step({ hub: { env: "QA" } }, page, 34, 40).rows)[0], /› 💰 Spend +September$/); assert.doesNotMatch(text(step({ hub: { env: "QA" } }, page, 30, 40).rows)[0], /September/);
+});
+
+test("a budget says its reset in the person's own time, as the page and hep do", () => {
+  const { TZ } = process.env, resets = (at, zone) => { process.env.TZ = zone; return readOverview(JSON.stringify(overview({ spending: { state: "ok", budgets: [{ name: "x", kind: "own", used_percent: 1, resets_at: "2027-01-01T00:00:00Z" }] } })), "qa", Date.parse(at)).spending.budgets[0].resets; };
+  try {
+    assert.deepEqual([resets("2026-12-20T12:00:00Z", "America/Sao_Paulo"), resets("2026-12-30T12:00:00Z", "America/Sao_Paulo"), resets("2026-12-31T12:00:00Z", "America/Sao_Paulo"), resets("2026-12-20T12:00:00Z", "UTC")], ["Dec 31", "Thu 21:00", "21:00", "Jan 1"]);
+  } finally { if (TZ === undefined) delete process.env.TZ; else process.env.TZ = TZ; }
 });
 
 test("color and emoji change no width and no word, on the first screen and in the table", t => {
