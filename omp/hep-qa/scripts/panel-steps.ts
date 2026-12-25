@@ -317,7 +317,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
       };
 
       // Each reading replaces what an older one said, and only while it is the newest.
-      let reading = 0;
+      let reading = 0, answering: Promise<unknown> | undefined;
       // Until then the rows keep what they said. Only a switch makes that wrong, and clears it itself.
       const readHep = async (probe = false) => {
         if (away) return;
@@ -333,7 +333,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         update({ since: Date.now() });
         void delay(patience).then(() => { if (turn === reading) update(); }).catch(none);
         void readBrain().then(off => { if (newest()) update({ brainOff: off }); }, none);
-        const overview = askOverview();
+        const overview = answering = askOverview();
         void overview.then(value => {
           if (!newest()) return;
           // Another terminal can switch too. The newer answer wins.
@@ -721,7 +721,8 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         refreshing = true;
         const busy = "Refreshing…";
         update({ notice: busy, lesson: receipt ?? lesson?.row(ctx), session: actions.session?.(ctx) });
-        void Promise.all([readHep(), readExtra(), readLive().then(() => listable() ? refreshModels(true) : undefined)])
+        // The overview can answer after the report. Until it did, another refresh would only ask twice.
+        void Promise.all([readHep().then(() => answering), readExtra(), readLive().then(() => listable() ? refreshModels(true) : undefined)])
           .then(() => state.live.lost ? `${app}'s server does not answer` : undefined, () => "That did not work. Try again")
           .then(notice => { refreshing = false; if (notice || state.notice === busy) update({ notice }); });
       };

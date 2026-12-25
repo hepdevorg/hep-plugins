@@ -942,6 +942,7 @@ test("every row works while a slow service holds up a refresh", async t => {
   f.press("r"); await f.until(/Refreshing/);
   f.press("enter"); await f.until(/hepos\n +Month +\$45\.60/);
   f.press("esc"); await f.until(/At a glance/);
+  await sleep(300); // The report has answered long ago. Only the overview is still missing.
   f.press("r"); // Still the same refresh.
   rmSync(join(f.root, "../held")); await f.until(/^(?![^]*Refreshing)/);
   assert.equal(f.log().match(/^overview/gm).length, 2);
