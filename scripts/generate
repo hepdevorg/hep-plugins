@@ -15,6 +15,7 @@
 # OpenClaw. Codex, like Claude Code, namespaces a plugin's
 # skills itself; elsewhere a skill is named <plugin>-<name>, a skill hepos-<name>
 # <plugin>-<name>.
+# openbot/<plugin> is no plugin but what somebody hands to a CopilotKit OpenBot (see generate_openbot).
 # --check generates into a scratch directory and fails when a committed output
 # differs from it. --paths prints the paths it writes, one per line.
 use strict;
@@ -25,11 +26,12 @@ use File::Copy qw(copy);
 use File::Find qw(find);
 use File::Path qw(make_path remove_tree);
 use File::Temp qw(tempdir);
+use IO::Compress::Zip qw(:constants $ZipError);
 use JSON::PP;
 
 my $root = abs_path(dirname(__FILE__) . '/..');
 my $src = "$root/src";
-my @managed = qw(plugins omp .omp-plugin pi opencode codex .agents/plugins copilot .github/plugin cursor .cursor-plugin grok .grok-plugin kiro antigravity hermes openclaw package.json .antigravity-plugin mcp_config.json hooks.json);
+my @managed = qw(plugins omp .omp-plugin pi opencode codex .agents/plugins copilot .github/plugin cursor .cursor-plugin grok .grok-plugin kiro antigravity hermes openclaw openbot package.json .antigravity-plugin mcp_config.json hooks.json);
 
 my %plugin_of = (prod => 'hep', qa => 'hep-qa');
 my %hepm_url = (prod => 'https://gw.mcp.hep.dev/', qa => 'https://gw.mcp.qa.hep.dev/');
@@ -621,6 +623,40 @@ sub generate_grok_root {
   spew("$out_root/.grok-plugin/plugin.json", json_text($root_manifest));
 }
 
+# OpenBot runs on somebody's server and its Bots have no terminal of the person's: it gets skills of its own, written for
+# a chat (src/openbot/skills), beside the zip of them that OpenBot takes, and setup.py with the connector and its rules.
+sub generate_openbot { # generate_openbot <output root> <env>
+  my ($out_root, $env) = @_;
+  my $plugin = $plugin_of{$env};
+  my $out = "$out_root/openbot/$plugin";
+  my %vars = (
+    plugin => $plugin,
+    harness_name => 'OpenBot',
+    connector => $env eq 'prod' ? 'hepos' : 'hepos QA',
+    hepm_url => $hepm_url{$env},
+  );
+  my @packed;
+  for my $file (sort glob("$src/openbot/skills/*/SKILL.md")) {
+    my $name = basename(dirname($file));
+    my $folder = $name eq 'hep' ? $plugin : "$plugin-$name";
+    my $text = render(slurp($file), \%vars, {}, {}, $file);
+    frontmatter_field($text, 'name') eq $folder or fail("$file: its name is not $folder, which OpenBot refuses");
+    spew("$out/skills/$folder/SKILL.md", $text);
+    push @packed, ["$folder/SKILL.md", $text];
+  }
+  # Stored and dated the same for everybody, so --check can compare the zip.
+  local $ENV{TZ} = 'UTC';
+  my $zip;
+  for my $entry (@packed) {
+    my @entry = (Name => $entry->[0], Time => 315532800, ExtAttr => 0100644 << 16, Method => ZIP_CM_STORE, Minimal => 1, Stream => 0);
+    $zip ? $zip->newStream(@entry) : ($zip = IO::Compress::Zip->new("$out/$plugin-skills.zip", @entry)) or fail("$plugin-skills.zip: $ZipError");
+    $zip->print($entry->[1]);
+  }
+  $zip->close or fail("$plugin-skills.zip: $ZipError");
+  spew("$out/setup.json", render(slurp("$src/openbot/setup.json"), \%vars, {}, {}, 'setup.json'));
+  copy_executable("$src/openbot/setup.py", "$out/setup.py");
+}
+
 sub generate_omp_catalog {
   my ($out_root) = @_;
   for my $entry (@{ $omp_catalog->{plugins} }) {
@@ -636,6 +672,7 @@ sub generate {
   for my $harness (sort keys %harnesses) {
     generate_plugin($out_root, $harness, $_) for qw(prod qa);
   }
+  generate_openbot($out_root, $_) for qw(prod qa);
   generate_codex_catalog($out_root);
   generate_cli_catalog($out_root, 'copilot', '.github/plugin');
   generate_cli_catalog($out_root, 'cursor', '.cursor-plugin');
