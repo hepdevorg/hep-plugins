@@ -74,7 +74,7 @@ export function table({ today, total, models, budgets, notes }: Spending, tone: 
   const bars = names + 2 + 10 + 2 + size <= left ? 10 : 0;
   const name = Math.min(names, left - size - 2 - (bars && bars + 2));
   // The amounts stay beside what they are for, not at the far edge.
-  const wide = Math.min(left, Math.max(name + 2 + (bars && bars + 2) + size, widest([today, total].map(c => c?.load && `Today  ${c.load[0]}`), cells)));
+  const wide = Math.max(0, Math.min(left, Math.max(name + 2 + (bars && bars + 2) + size, widest([today, total].map(c => c?.load && `Today  ${c.load[0]}`), cells))));
   const costs = (c: Costs | undefined): Line => [[gutter], amount(end(hang(c?.hepos, paid) ?? "", first, cells), "hepos"), ...(second ? [[gutter], amount(end(cost(c) ?? "", second, cells), "byok")] as Line : [])];
   const lines: Line[] = [[[" ".repeat(wide + apart)], [end(hang(heads.hepos, paid)!, first, cells)], ...(second ? [[gutter], [end(hang(heads.byok, other)!, second, cells), "byok"]] as Line : [])]];
   for (const [title, c] of [["Today", today], ["Month", total]] as const) {

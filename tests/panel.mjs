@@ -1642,3 +1642,15 @@ test("Brain setup stops at a file that turned Brain off while the panel was open
   assert.doesNotMatch(f.log(), /brain (?:scope|init|sync)/);
   f.press("esc", "esc"); await done;
 });
+
+test("the page of the spending draws amounts wider than the screen, and a long month gives way", () => {
+  const costs = { hepos: "$1,234.56", byok: "~$1,234.56+" }, load = ["12.1M in · 96k out", "12.1M in"], long = "claude-opus-5.5-with-a-longer-name";
+  const spending = { month: "September", today: { ...costs, load }, total: { ...costs, load }, partial: false, budgets: [], notes: ["~ estimate at list prices, not a bill"],
+    models: [{ name: long, tokens: 9, amount: "12.1M+", ...costs, workspace: true }, { name: "b", tokens: 0, amount: "" }] };
+  const page = { title: "Spend", spending, options: [], done() {} }, { step, pane } = layout(width, { sign: s => `${s} ` }), text = rows => rows.map(({ line }) => line.map(([s]) => s).join(""));
+  for (let cols = 16; cols <= 100; cols++) for (const height of [3, 12, 40]) for (const rows of [step({ hub: { env: "QA" } }, page, cols, height).rows, pane({ hub: { env: "QA" }, page }, cols, height)]) {
+    const wide = text(rows).find(line => width(line) > cols);
+    assert.ok(cols < 21 || wide === undefined, `${cols}x${height}: ${wide}`);
+  }
+  assert.match(text(step({ hub: { env: "QA" } }, page, 34, 40).rows)[0], /› 💰 Spend +September$/); assert.doesNotMatch(text(step({ hub: { env: "QA" } }, page, 30, 40).rows)[0], /September/);
+});

@@ -193,8 +193,11 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
   // scroll is the first fact to show; the answer holds the one shown and the last there is.
   const crumb = (model: Model, page: Page, width: number): Row => {
     const from = `hepos · ${model.hub.env} › `;
-    const month = page.spending?.month ?? "", about = topics.find(([words]) => words.test(page.title))?.[1];
-    const title = fit(`${about ? ink.sign(about) : ""}${page.title}`, width - cells(from) - (month ? cells(month) + 2 : 0), cells);
+    const about = topics.find(([words]) => words.test(page.title))?.[1], name = `${about ? ink.sign(about) : ""}${page.title}`;
+    const beside = page.spending?.month ?? "";
+    // The month gives way to the title.
+    const month = cells(from) + Math.min(8, cells(name)) + 2 + cells(beside) <= width ? beside : "";
+    const title = fit(name, width - cells(from) - (month ? cells(month) + 2 : 0), cells);
     return plain([muted(from), [title, undefined, true], ...(month ? [[" ".repeat(width - cells(from) - cells(title) - cells(month))], muted(month)] as Line : [])]);
   };
   const step = (model: Model, page: Page, width: number, height: number, scroll = 0) => {
