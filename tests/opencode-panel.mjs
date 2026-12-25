@@ -238,6 +238,11 @@ test("Enter on a connected MCP searches, a press takes a server, and a server on
   await f.until(/MCP servers +Acme\n[^]*› ● Alpha +Connected/);
   await f.key("tab", "home", "right");
   assert.match(f.shown(), /Search ▏/, "the name of a key is no text");
+  f.box().onPaste({ bytes: new TextEncoder().encode("no\r\nsuch") });
+  await f.until(/Search no such▏ *\n/);
+  assert.equal(f.log().filter(line => line.includes("mcp list")).at(-1), "repo: mcp list --env qa --json --limit 20 -- no such");
+  for (let i = 0; i < 7; i++) await f.key("backspace");
+  await f.key("escape"); await f.key("return"); await f.until(/Search ▏[^]*› ● Alpha +Connected/);
   await f.key("n", "o");
   await f.until(/Search no▏ *\n[^]*› ◆ Notion[^]*⏎ Connect/);
   f.box().child.onMouseUp({ y: 3 + f.shown().split("\n").findIndex(line => line.includes("Notion")) });

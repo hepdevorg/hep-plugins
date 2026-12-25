@@ -88,12 +88,13 @@ export default {
     function draw(model: Model, signal: AbortSignal, close: () => void) {
       const body = new TextRenderable(renderer, { wrapMode: "none" });
       const box = new BoxRenderable(renderer, { focusable: true, paddingBottom: 1, onKeyDown: ({ name, sequence, ctrl, meta, shift }: Key) => safely(model, () =>
-        key(ctrl || meta ? `${ctrl ? "ctrl" : "meta"}+${name}` : keys[name] ?? (/^[^\p{Cc}]$/u.test(sequence) ? sequence : shift && name.length === 1 ? name.toUpperCase() : name), sequence), undefined) });
+        key(ctrl || meta ? `${ctrl ? "ctrl" : "meta"}+${name}` : keys[name] ?? (/^[^\p{Cc}]$/u.test(sequence) ? sequence : shift && name.length === 1 ? name.toUpperCase() : name), sequence), undefined),
+        onPaste: ({ bytes }: { bytes: Uint8Array }) => safely(model, () => paste(new TextDecoder().decode(bytes)), undefined) });
       const terminal: Terminal = { requestRender: () => model.render(), async suspend(work) {
         await renderer.suspend();
         try { return await work(); } finally { await renderer.resume(); }
       } };
-      const { key, rows } = screen(model, cells, ink, terminal, close, signal);
+      const { key, paste, rows } = screen(model, cells, ink, terminal, close, signal);
       let drawn: Row[] = [];
       function paint() {
         const { width, height } = renderer, pad = width < 60 ? 1 : 2;

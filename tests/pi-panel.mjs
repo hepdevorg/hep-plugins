@@ -216,6 +216,7 @@ test("Enter on a connected MCP searches its servers and opens the page of one", 
   const done = f.open();
   await f.until(/MCP +14 tools, connected just now/); await f.focus("MCP");
   f.press("enter"); await f.until(/MCP servers +Acme\n[^]*› ● Alpha/);
+  f.press("\x1b[200~x\ny\x1b[201~"); await f.until(/Search x y▏/); f.press("\x7f", "\x7f", "\x7f");
   f.press("n", "o"); await f.until(/Search no▏ *\n[^]*› ◆ Notion/);
   f.press("enter"); await f.until(/MCP servers[^]*Opening Notion in your browser · address copied/);
   assert.deepEqual([f.read("opened"), f.read("clipboard"), f.state.prompts], ["https://app.mcp.qa.hep.dev/catalog/notion\n", "https://app.mcp.qa.hep.dev/catalog/notion", []]);

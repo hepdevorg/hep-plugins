@@ -1064,6 +1064,8 @@ test("typing asks hep once it stops, with the words as one argument, and keeps t
   // An arrow or a chord is no text, and a paste is.
   f.press("\x1b[D", "right", "\x01"); assert.match(f.shown(), /Search -google drive ▏/);
   f.press("\x1b[200~ x\x1b[201~"); assert.match(f.shown(), /Search -google drive {2}x▏/);
+  // Several lines are one, and an Enter among them chooses nothing.
+  f.press("\x1b[200~\r\ny\r\n\tz\n\x1b[201~", "a\rb"); assert.match(f.shown(), /Search -google drive {2}xy za b▏/); assert.deepEqual(f.opened, []);
   f.press("esc", "esc"); await f.done;
 });
 

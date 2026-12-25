@@ -287,7 +287,7 @@ test("text that arrives at once goes into the search or nowhere, never into Clau
   await f.type("Be"); assert.match(f.shown(), /Search +Be▏/);
   await f.key("t"); await f.type("a"); assert.match(f.shown(), /Search +Beta▏/);
   await f.key("backspace"); await f.type("a", { enter: true }); assert.match(f.shown(), /Search +Beta▏/, "Enter among them chooses nothing");
-  await f.type("\nof\tmine\n"); assert.match(f.shown(), /Search +Beta of mine ▏/); nothing();
+  await f.type(" of\nmine\n"); assert.match(f.shown(), /Search +Beta of mine▏/); nothing();
   await f.key("escape"); await f.key("return"); await f.until(/Search/);
   await f.type("Ac"); assert.match(f.shown(), /Search +Ac▏/, "nothing of before");
   await f.key("escape", "escape"); await f.until(/At a glance/).catch(() => {});
@@ -295,6 +295,19 @@ test("text that arrives at once goes into the search or nowhere, never into Clau
   // It is the person's again.
   await f.type("hello", { enter: true });
   assert.deepEqual(f.sent, ["hello"]);
+});
+
+test("text that arrives at once is searched for, whichever way it came", async t => {
+  const f = await fixture(t, { tools: ["brain_recall", "todo_list"] });
+  f.put("list--", listing([server("alpha")])); f.put("list-notion-", listing([server("notion")])); f.put("list-notion x-", listing([server("zed")]));
+  await f.ready();
+  await f.to("MCP"); await f.key("return"); await f.until(/› ● Alpha/);
+  await f.type("no\n"); await f.type("tion"); await f.until(/Search notion▏ *\n[^]*› ● Notion/);
+  f.unfocus();
+  await f.type(" x", { enter: true });
+  await f.until(/Search notion x▏ *\n[^]*› ● Zed/);
+  assert.deepEqual([f.log().match(/^mcp .*/gm).at(-1), f.opened, f.prompt(), f.sent], ["mcp list --env qa --json --limit 20 -- notion x", [], "", []]);
+  await f.key("escape", "escape");
 });
 
 test("where the panel's field has not got the keys, the prompt still takes and sends nothing", async t => {
@@ -350,6 +363,17 @@ test("a draft is never lost: not by a reload, a dialog, an older prompt or what 
   await f.reload(); await sleep(20);
   assert.equal(f.prompt(), "typed meanwhile\nmy own draft\ndictated", "and only once");
   assert.deepEqual(f.sent, []);
+});
+
+test("a long paste, which Claude Code puts into its prompt as one word, never comes back into it", async t => {
+  const f = await fixture(t), word = "[Pasted text #1 +39 lines]";
+  await f.ready();
+  // Right after the panel opened it can be the draft that Claude Code had put aside.
+  await f.recall(`${word} and my words`, "engine"); assert.equal(f.prompt(), "");
+  await sleep(1000);
+  await f.recall(word, "engine"); assert.equal(f.prompt(), "");
+  await f.close(); await sleep(20);
+  assert.equal(f.prompt(), `${word} and my words`);
 });
 
 test("with a phone or an app on the same session, text goes where it was typed and the terminal still sends nothing by itself", async t => {

@@ -2,7 +2,7 @@
 // terminal, and Claude Code's panel turns it into its own elements.
 import type { Hub, Item, Notice, Tone } from "./hub.ts";
 import { signs, type Ink, type Line, type Role, type Span } from "./ink.ts";
-import { broken, fit, text, wrap, type Cells } from "./panel-state.ts";
+import { broken, fit, oneLine, text, wrap, type Cells } from "./panel-state.ts";
 import { clip, length, summary, table, type Spending } from "./spend-view.ts";
 
 // keep leaves things as they are: a search never finds it.
@@ -106,6 +106,12 @@ export function retype(page: Page, words: string) {
   page.filter = words.slice(0, 80);
   page.index = 0;
   page.search?.typed();
+}
+// Text that arrived at once. It only goes into a search, and an Enter in it chooses nothing.
+export function insert(page: Page | undefined, words: string): boolean {
+  const line = page?.filter === undefined || page.busy ? "" : oneLine(words);
+  if (line) page!.filter += line;
+  return line !== "";
 }
 export function choose(page: Page, id = matching(page)[page.index ?? 0]?.id) {
   if (page.search) page.search.enter(id);

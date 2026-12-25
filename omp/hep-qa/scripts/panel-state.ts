@@ -14,6 +14,8 @@ const sequences = /(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?|(?:\x1b\
 export function text(s: string) {
   return s.replace(sequences, "").replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, " ").trim();
 }
+// What somebody pasted or typed, as one line. Its own spaces stay, because more can follow.
+export const oneLine = (s: string) => s.replace(sequences, "").replace(/^[\p{Cc}\p{Zl}\p{Zp}]+|[\p{Cc}\p{Zl}\p{Zp}]+$/gu, "").replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]+/gu, " ");
 
 // The repository's own .brain.yaml can turn Brain off. Nobody is then asked to set it up or repair it.
 export const brainOff = { value: "Off in this repository", detail: ".brain.yaml turns Brain off here; remove enabled: false from it to turn it on again." };
