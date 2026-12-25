@@ -31,7 +31,7 @@ let loads = 0;
 const problems = [];
 afterEach(() => assert.deepEqual(problems.splice(0), []));
 
-async function fixture(t, { plugin = "hep-qa", env: more = {}, settings = {}, version = "2.1.353", interactive = true, surface = "terminal", taken = false, repo = true, project = "launch", caches = {}, tools = ["authenticate", "complete_authentication"] } = {}) {
+async function fixture(t, { plugin = "hep-qa", env: more = {}, settings = {}, version = "2.1.353", interactive = true, surface = "terminal", platform = "linux", taken = false, repo = true, project = "launch", caches = {}, tools = ["authenticate", "complete_authentication"] } = {}) {
   const environment = plugin === "hep" ? "prod" : "qa", prefix = `mcp__plugin_${plugin}_hepm__`;
   const dir = mkdtempSync(join(tmpdir(), "hep-claude-")), root = join(dir, "repo"), bin = join(dir, "bin"), data = join(dir, "data");
   for (const path of [root, bin, data, join(dir, "home")]) mkdirSync(path);
@@ -49,33 +49,35 @@ case "$1 $2" in
 "overview "*) [ -f $d/overview ] || exit 2; cat $d/overview; echo; [ -f $d/linger ] && exec sleep 3; exit 0;;
 "doctor "*) echo '{"schema_version":1,"observed_at":"'$(date -u +%FT%TZ)'","harness":"claude-code","environment":"${environment}","checks":['"$(case " $* " in *--probe*) cat $d/probe 2>/dev/null || cat $d/checks;; *) cat $d/checks;; esac)"']}';;
 "workspaces list") list=''; for w in ${acme}:Acme ${beta}:Beta; do id=\${w%%:*}; now=false; [ $id = $current ] && now=true; list="$list\${list:+,}{\\"id\\":\\"$id\\",\\"name\\":\\"\${w#*:}\\",\\"current\\":$now}"; done; echo "{\\"env\\":\\"${environment}\\",\\"workspaces\\":[$list]}";;
-"workspaces use") if [ -f $d/stuck ]; then trap 'echo TERM >> $d/signals; sleep 1.2; echo '$3' > $d/current; echo stored >> $d/signals; exit 1' TERM; trap 'echo HUP >> $d/signals' HUP; sleep 9 > /dev/null 2>&1 & wait; fi; echo $3 > $d/current;;
+"workspaces use") if [ -f $d/stuck ]; then trap 'echo TERM >> $d/signals; sleep 1.2; echo '$3' > $d/current; echo stored >> $d/signals; exit 1' TERM; trap 'echo HUP >> $d/signals' HUP; : > $d/trapped; sleep 9 > /dev/null 2>&1 & wait; fi; echo $3 > $d/current;;
 "login "*) say() { printf 'To sign hep in, open\\n  https://id.qa.hep.dev/device\\nand confirm the code ABCD-EFGH.\\n' >&2; }
  [ -f $d/late ] && { trap 'echo TERM >> $d/signals; say; echo stored >> $d/signals; exit 1' TERM; sleep 9 > /dev/null 2>&1 & wait; }
- trap 'echo TERM >> $d/signals; sleep 0.4; echo stored >> $d/signals; exit 1' TERM; printf 'To sign hep in, open\\n  https://id.qa.hep.dev/device\\nand confirm the code ABCD-EFGH.\\n' >&2; sleep 9 > /dev/null 2>&1 & wait;;
+ trap 'echo TERM >> $d/signals; sleep 0.4; echo stored >> $d/signals; exit 1' TERM; printf 'To sign hep in, open\\n  https://id.qa.hep.dev/device\\nand confirm the code ABCD-EFGH.\\n' >&2; [ -f $d/late-in ] && { while [ ! -f $d/approve ]; do sleep 0.05; done; exit 0; }; sleep 9 > /dev/null 2>&1 & wait;;
 "brain scope") echo '{"scopes":[{"path":"/projects/accounts"},{"path":"/projects/repo"}]}';;
 "brain api") echo '{"id":"'$current'"}';;
 "brain init") echo "project: $4" > .brain.yaml;;
 "brain sync") [ "$3" = --help ] && exit 0; [ "$3" = --check ] && exit 0; echo x >> AGENTS.md;;
 "status "*) cat "$d/status-$4" 2>/dev/null;;
-"install gateway") case " $* " in *" --models-only "*) trap 'echo TERM >> $d/signals' TERM; echo "hook $CLAUDECODE" >> $d/refresh; [ -f $d/slow-models ] && { sleep 1; echo done >> $d/refresh; }; [ -f $d/models ] && cp $d/models $d/home/.claude/settings.json; [ -f $d/refused ] && exit 4; echo current;; *" --dry-run "*) echo '{"harnesses":[{"files":["~/.claude/settings.json"]}]}';; *) echo '{}';; esac;;
+"gateway refresh") trap 'echo TERM >> $d/signals' TERM; echo "hook $CLAUDECODE" >> $d/refresh; [ -f $d/slow-models ] && { sleep 1; echo done >> $d/refresh; }; [ -f $d/models ] && cp $d/models $d/home/.claude/settings.json; [ -f $d/refused ] && exit 4; echo '{"mapped":{},"rows":1,"changed":true}';;
+"install --harness") case " $* " in *" --dry-run "*) echo '{"harnesses":[{"files":["~/.claude/settings.json"]}]}';; *) echo '{}';; esac;;
 esac
 `, { mode: 0o700 });
   writeFileSync(join(bin, "claude"), `#!/bin/sh\necho "claude $@" >> '${dir}/log'\ncase "$2" in list) cat '${dir}/plugins';; esac\n`, { mode: 0o700 });
   put("plugins", '[{"id":"hep-qa@hepos","version":"99.9.9"},{"id":"hep@hepos","version":"99.0.1"}]');
   writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$1" >> '${dir}/opened'\n[ ! -f '${dir}/browser' ] || { trap 'echo TERM >> ${dir}/browser' TERM; sleep 4; echo closed >> '${dir}/browser'; }\n`, { mode: 0o700 });
+  writeFileSync(join(bin, "gio"), `#!/bin/sh\necho "$2" >> '${dir}/opened'\n`, { mode: 0o700 });
   writeFileSync(join(bin, "xclip"), `#!/bin/sh\n[ ! -f '${dir}/noclip' ] || exit 1\necho "$*" >> '${dir}/clip'\ncat > '${dir}/copy'\nsleep 3 &\n`, { mode: 0o700 });
   const env = { HOME: join(dir, "home"), PATH: `${bin}:/usr/bin:/bin`, LANG: "C.UTF-8", TERM: "xterm", DISPLAY: ":77", ANTHROPIC_BASE_URL: "https://api.anthropic.com", ...more };
   let hooks = {};
-  const timers = new Set(), logs = [], debug = [], ran = [], signals = [], children = new Map(), runs = new Set(), asked = [], behave = {};
-  let open = false, focused = 0, listed = tools, scrolls = 0, ring, rows, placement = "inline";
+  const timers = new Set(), logs = [], debug = [], ran = [], signals = [], kept = {}, children = new Map(), runs = new Set(), asked = [], behave = {};
+  let box = "", held = "", drawn = "", field = false, open = false, focused = 0, listed = tools, scrolls = 0, ring, rows, placement = "inline";
   const start = (argv, cwd) => new Promise((resolve, reject) => {
     const child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: "pipe" });
     child.on("error", error => reject(new Error(`failed to start: ${error.code}`)));
     child.on("spawn", () => resolve(child));
   });
   const api = {
-    session: { version: async () => ({ version }), model: async () => "claude-opus-5-5", cwd: async () => root, info: async () => ({ platform: "linux" }), usage: async () => ({ cost: { usd: 1.129 } }) },
+    session: { version: async () => ({ version }), model: async () => "claude-opus-5-5", cwd: async () => root, info: async () => ({ platform }), surfaces: async () => behave.surfaces ?? [surface], usage: async () => ({ cost: { usd: 1.129 } }) },
     env: { get: async name => env[name] },
     settings: { read: async ({ source }) => { assert.equal(source, "user"); return behave.settings ?? settings; } },
     config: { list: async () => [{ key: "theme", value: "dark" }] },
@@ -118,10 +120,15 @@ esac
       async register(spec) { if (taken) throw new Error("taken"); assert.deepEqual([spec.name, spec.immediate], [plugin, interactive || undefined]); },
       async run({ command, args }) { ran.push(`/${command}${args ? ` ${args}` : ""}`); await behave.command; },
     },
+    // The prompt under the panel. Claude Code tells of a change that nobody typed.
+    prompt: { read: async () => ({ text: box, cursor: box.length }), async fill({ text, mode }) { if (behave.dialog) return { isFilled: false, refusal: "dialog", text: box, cursor: 0 }; box = mode === "append" ? box + text : text; await (hooks["prompt.change"] ?? passes)($, { text: box, cursor: box.length, origin: { kind: "plugin", name: plugin } }, async e => e); return { isFilled: true, text: box, cursor: box.length }; } },
+    // Claude Code keeps it over a reload.
+    state: { get: async ({ key }) => ({ value: kept[key], version: 0 }), async set({ plugin: owner, key }, value) { assert.equal(owner, plugin); kept[key] = value; return { isSet: true, version: 1 }; } },
     ui: {
+      async focus({ requestId, key }) { assert.equal(requestId, plugin); if ([...nodes(draw())].some(n => n.key === key)) field = true; return {}; },
       log(line, { to } = {}) { (to === "debug" ? debug : logs).push(line); }, invalidate() {}, toast: text => logs.push(text),
       resolve: () => Object.fromEntries(["Box", "Button", "Input", "Link", "Text"].map(type => [type, props => ({ type, ...props })])),
-      async open(pane) { assert.equal(pane.focus, true); if (!interactive && surface === "terminal") return { isPlaced: false }; open = true; focused++; rows = pane.rows; ring = undefined; if (pane.placement === "full" && !behave.noWindow) placement = "full"; return { isPlaced: true }; },
+      async open(pane) { assert.equal(pane.focus, true); if (behave.unopened) throw new Error("no pane"); if (behave.hidden) return { isPlaced: false }; if (!interactive && surface === "terminal") return { isPlaced: false }; open = true; if (!box) focused++; rows = pane.rows; ring = undefined; if (pane.placement === "full" && !behave.noWindow) placement = "full"; return { isPlaced: true }; },
       async close() { open = false; placement = "inline"; },
       async copy({ text, surface }) { asked.push([surface, text]); return behave.uncopied ? { isCopied: false, reason: "no-clipboard" } : { isCopied: true }; },
       async scroll({ in: id, to }) { assert.deepEqual([id, to], [plugin, "start"]); scrolls++; return {}; },
@@ -138,6 +145,7 @@ esac
     register((name, ...rest) => {
       if (name === "ui.render" && rest[0].component === "AbovePrompt") (hooks[name] ??= (...args) => hooks[name].pane(...args)).band = rest.at(-1);
       else if (name === "ui.render") (hooks[name] ??= (...args) => hooks[name].pane(...args)).pane = rest.at(-1);
+      else if (name === "command.run" && rest.length === 1) hooks["any command"] = rest[0];
       else hooks[name] = rest.at(-1);
       return { catch() {} };
     });
@@ -155,7 +163,31 @@ esac
     const keys = stops().map(n => n.key), at = keys.indexOf(ring);
     return hooks["ui.focus"]($, { component: "Pane", requestId: plugin, element: keys.at(at < 0 ? (by > 0 ? 0 : -1) : (at + by) % keys.length), origin: { kind: "person" } }, ({ element }) => { ring = element; return {}; });
   };
+  // What a terminal gives at once: a paste, and keys that Claude Code reads together. They go to the field that has the
+  // keys, or else to the prompt. Enter sends what stands there, and a refused text goes back into the prompt.
+  const sent = [], input = () => placement !== "full" && open && field && [...nodes(draw())].find(n => n.type === "Input" && n.key === "text");
+  const composer = { kind: "composer" }, passes = (_, e, next) => next(e);
+  async function type(typed, { enter = false, origin = composer } = {}) {
+    const at = input();
+    // It keeps its text until it is drawn with another.
+    if (at) { if (at.value !== drawn) held = drawn = at.value; at.onInput(held += typed); if (enter) at.onSubmit(held); return sleep(5); }
+    const before = box, edited = await (hooks["prompt.edit"] ?? passes)($, { origin: composer, text: box, cursor: box.length, start: box.length, end: box.length, inputText: typed }, async e => ({ text: e.text + e.inputText, cursor: 0 }));
+    box = edited.text;
+    if (!enter) return sleep(5);
+    const text = before + typed;
+    box = "";
+    if (text.startsWith("/")) { const told = await (hooks["any command"] ?? passes)($, { command: text.slice(1), args: "", origin }, async () => { sent.push(text); return {}; }); if (told.text) logs.push(told.text); return sleep(5); }
+    const answer = await (hooks["prompt.submit"] ?? passes)($, { text, wait: false, origin }, async e => { sent.push(e.text); return { text: e.text }; });
+    if (answer.drop) { box = text; await (hooks["prompt.change"] ?? passes)($, { text, cursor: text.length, origin: { kind: "engine" } }, async e => e); }
+    await sleep(5);
+  }
   const f = {
+    type, sent, prompt: () => box, draft(text) { box = text; },
+    // A command that waited until Claude had finished, and a prompt that the history puts back.
+    async waited(command) { await hooks["any command"]($, { command, args: "", origin: composer }, async () => { sent.push(`/${command}`); return {}; }); },
+    async recall(text, kind = "history") { box = text; await hooks["prompt.change"]($, { text, cursor: 0, origin: { kind } }, async e => e); await sleep(5); },
+    // Another surface of the same session draws the panel too.
+    async drawnOn(other) { behave.surfaces = [surface, other]; await hooks["ui.render"]($, { component: "Pane", surface: other, requestId: plugin, props: { placement, bodyColumns: 90, scroll: { offset: 0, bodyRows: 30 } } }, () => undefined); }, unfocus() { field = false; }, hasField: () => Boolean(input()),
     // Claude Code's own handling of Tab and Enter, for a key the panel does not take, and for keys that arrive at
     // once, which it never shows the panel.
     async tab(shift, together = false) { if (together || await hooks["ui.key"]($, { component: "Pane", requestId: plugin, key: "tab", ...(shift && { shift }) }, () => "claude") === "claude") await move(shift ? -1 : 1); await sleep(5); },
@@ -175,6 +207,8 @@ esac
     },
     async reload() { await f.end(); open = false; await load(); },
     dir, root, put, logs, debug, get opened() { try { return readFileSync(join(dir, "opened"), "utf8").trim().split("\n"); } catch { return []; } }, ran, signals, size, settings, env,
+    // The stuck hep can now take a signal: before that, one ends it at once.
+    async trapped() { for (let i = 0; i < 500 && !f.has("trapped"); i++) await sleep(10); assert.ok(f.has("trapped")); },
     has: name => existsSync(join(dir, name)), log: () => { try { return readFileSync(join(dir, "log"), "utf8"); } catch { return ""; } },
     shown: () => lines(draw()).join("\n"), nodes: () => [...nodes(draw())], isOpen: () => open, focused: () => focused, scrolls: () => scrolls, rows: () => rows, connect() { listed = ["brain_recall", "todo_list"]; },
     run: (args = "") => hooks["command.run"]($, { args }),
@@ -203,7 +237,7 @@ test("/hep-qa shows spending first and one repair, and sends nothing to a model"
   assert.match(shown, /hepos · QA · Claude Code/);
   assert.ok(shown.indexOf("Spend") < shown.indexOf("need you"));
   assert.match(shown, /Today +hepos +\$1\.23 +🔑 BYOK +~\$4\.75/);
-  assert.match(shown, /› ▲ +hepm +Signed out +⏎ Sign in/);
+  assert.match(shown, /› ▲ +MCP +Signed out +⏎ Sign in/);
   assert.match(shown, /claude-opus-5-5 · Anthropic, not hepos/);
   assert.deepEqual(f.log().trim().split("\n").sort(), ["doctor --harness claude-code --env qa --json", "overview --env qa --project launch --json", "version --json --check"]);
   await f.key("r");
@@ -222,11 +256,140 @@ test("the green of the brand is only in hepos, and colors are Claude Code's own"
   await f.escape();
 });
 
+test("text that arrives at once goes into the search or nowhere, never into Claude's prompt", async t => {
+  const f = await fixture(t);
+  await f.ready();
+  assert.ok(f.hasField());
+  const nothing = () => assert.deepEqual([f.prompt(), f.sent, f.ran], ["", [], []]);
+  // The panel's first screen, a question and an open page: no key, no choice, no text.
+  for (const [typed, enter] of [["pasted words"], ["rm"], ["not this", true], ["!touch x", true], ["/clear", true]]) await f.type(typed, { enter });
+  nothing();
+  assert.match(f.shown(), /At a glance/);
+  await f.key("return");
+  await f.until(/Sign in to MCP\?/);
+  await f.type("yes\nyes\n", { enter: true });
+  assert.match(f.shown(), /› +(?:\[ )?Cancel/); nothing();
+  await f.key("escape");
+  await f.to("Workspace"); await f.key("return"); await f.until(/Search/);
+  await f.type("Be"); assert.match(f.shown(), /Search +Be▏/);
+  await f.key("t"); await f.type("a"); assert.match(f.shown(), /Search +Beta▏/);
+  await f.key("backspace"); await f.type("a", { enter: true }); assert.match(f.shown(), /Search +Beta▏/, "Enter among them chooses nothing");
+  await f.type("\nof\tmine\n"); assert.match(f.shown(), /Search +Beta of mine ▏/); nothing();
+  await f.key("escape"); await f.key("return"); await f.until(/Search/);
+  await f.type("Ac"); assert.match(f.shown(), /Search +Ac▏/, "nothing of before");
+  await f.key("escape", "escape"); await f.until(/At a glance/).catch(() => {});
+  if (f.isOpen()) await f.close();
+  // It is the person's again.
+  await f.type("hello", { enter: true });
+  assert.deepEqual(f.sent, ["hello"]);
+});
+
+test("where the panel's field has not got the keys, the prompt still takes and sends nothing", async t => {
+  const f = await fixture(t);
+  await f.ready();
+  await f.to("Workspace"); await f.key("return"); await f.until(/Search/);
+  f.unfocus();
+  const before = f.focused();
+  await f.type("Be"); assert.match(f.shown(), /Search +Be▏/);
+  assert.equal(f.focused(), before + 1, "and the panel gets the keys back");
+  await f.type("ta", { enter: true }); assert.match(f.shown(), /Search +Beta▏/);
+  await f.type("/clear", { enter: true });
+  assert.deepEqual([f.prompt(), f.sent, f.logs.splice(0)], ["", [], ["/clear was not run, because the hepos panel is open."]]);
+  // One that was typed before the panel opened and waited for Claude to finish still runs.
+  await sleep(600);
+  await f.waited("compact");
+  assert.deepEqual([f.sent.splice(0), f.logs], [["/compact"], []]);
+  // What does not come from this keyboard is not the panel's.
+  await f.type("from a phone", { enter: true, origin: { kind: "bridge" } });
+  assert.deepEqual(f.sent, ["from a phone"]);
+  await f.close();
+  assert.equal(f.prompt(), "", "refused text does not come back");
+});
+
+test("a draft of the person's own waits while the panel is open, and comes back", async t => {
+  const f = await fixture(t);
+  f.draft("my own draft");
+  await f.ready();
+  assert.equal(f.prompt(), "");
+  await f.escape();
+  await sleep(10);
+  assert.deepEqual([f.isOpen(), f.prompt(), f.sent], [false, "my own draft", []]);
+});
+
+test("a draft is never lost: not by a reload, a dialog, an older prompt or what is typed meanwhile", async t => {
+  const f = await fixture(t);
+  f.draft("my own draft");
+  await f.ready();
+  assert.equal(f.prompt(), "");
+  // An older prompt from the history does not take its place, and another text joins it.
+  await f.recall("an old prompt"); assert.equal(f.prompt(), "");
+  await f.recall("dictated", "engine"); assert.equal(f.prompt(), "");
+  await f.reload(); await sleep(20);
+  assert.equal(f.prompt(), "my own draft\ndictated", "after a reload");
+  await f.ready(); await sleep(20); assert.equal(f.prompt(), "");
+  f.behave.dialog = true;
+  await f.close(); await sleep(20);
+  assert.equal(f.prompt(), "", "Claude Code asks something and takes no text");
+  f.draft("typed meanwhile"); f.behave.dialog = false;
+  await sleep(700);
+  assert.equal(f.prompt(), "typed meanwhile\nmy own draft\ndictated");
+  await f.reload(); await sleep(20);
+  assert.equal(f.prompt(), "typed meanwhile\nmy own draft\ndictated", "and only once");
+  assert.deepEqual(f.sent, []);
+});
+
+test("with a phone or an app on the same session, text goes where it was typed and the terminal still sends nothing by itself", async t => {
+  const f = await fixture(t);
+  await f.ready();
+  await f.drawnOn("desktop");
+  f.unfocus();
+  // Nobody can tell which of the two prompts this is.
+  await f.type("on the phone"); assert.equal(f.prompt(), "on the phone");
+  await f.type(" or here", { enter: true });
+  assert.deepEqual([f.sent, f.prompt(), f.isOpen()], [[], "on the phone or here", false], "refused, not lost, and free to send");
+  await f.type("", { enter: true }); assert.deepEqual(f.sent, ["on the phone or here"]);
+});
+
+test("a panel that Claude Code does not show gives the prompt back", async t => {
+  const f = await fixture(t);
+  await f.ready();
+  f.unfocus(); f.behave.hidden = true;
+  await f.type("for Claude");
+  assert.deepEqual([f.prompt(), f.isOpen()], ["for Claude", false]);
+  f.behave.hidden = false;
+  await f.type(" now", { enter: true }); assert.deepEqual(f.sent, ["for Claude now"]);
+});
+
+test("what is sent while the panel is still opening waits too, and never longer than two seconds", async t => {
+  const f = await fixture(t);
+  const opened = f.run();
+  await f.type("early", { enter: true });
+  assert.deepEqual(f.sent, []);
+  await opened; await f.until(/At a glance/);
+  await f.close(); await sleep(10);
+  assert.equal(f.prompt(), "early");
+  const stuck = await fixture(t);
+  stuck.behave.unopened = true;
+  await stuck.run().catch(() => {});
+  await stuck.type("first", { enter: true }); assert.deepEqual(stuck.sent, []);
+  await sleep(2100);
+  stuck.draft(""); await stuck.type("second", { enter: true }); assert.deepEqual(stuck.sent, ["second"]);
+});
+
+test("another app has its own prompt beside the panel, and the panel leaves that alone", async t => {
+  const f = await fixture(t, { surface: "desktop" });
+  await f.ready();
+  assert.ok(!f.hasField());
+  await f.type("hello", { enter: true });
+  assert.deepEqual(f.sent, ["hello"]);
+  await f.close();
+});
+
 test("every question starts on Cancel, and a second Enter agrees to nothing", async t => {
   const f = await fixture(t);
   await f.ready();
   const quiet = () => f.log().split("\n").filter(line => /use |--yes|claude |brain init/.test(line));
-  for (const [row, open, question] of [["hepm", [], /Sign in to hepm\?/], ["Gateway", [], /Set up hepos models\?/], ["Brain", ["right", "down"], /Allow Brain reads\?/], ["Workspace", [], /Search/]]) {
+  for (const [row, open, question] of [["MCP", [], /Sign in to MCP\?/], ["Gateway", [], /Set up hepos models\?/], ["Brain", ["right", "down"], /Allow Brain reads\?/], ["Workspace", [], /Search/]]) {
     await f.to(row);
     await f.key(...open, "return");
     await f.until(question);
@@ -261,7 +424,7 @@ test("hepm signs in from the panel, and its address is only in the clipboard", a
   const before = f.focused();
   f.connect();
   await f.until(/2 tools ready/);
-  assert.match(f.shown(), /hepm is connected/);
+  assert.match(f.shown(), /MCP is connected/);
   assert.equal(f.focused(), before + 1, "its own question took the keys");
   assert.deepEqual([f.logs, f.debug, f.ran], [[], [], []]);
   await f.key("return");
@@ -274,7 +437,7 @@ test("a shows the address under the frame as one text, and only there", async t 
   await f.ready();
   assert.equal(await f.below(), undefined);
   await f.key("return");
-  await f.until(/Sign in to hepm\?/);
+  await f.until(/Sign in to MCP\?/);
   assert.deepEqual([f.copied(), f.asked], ["", []], "nothing is copied before a yes");
   await f.key("up", "return");
   await f.until(/Nothing opened\?/);
@@ -300,7 +463,7 @@ test("without room below, a shows the address alone in the window, never in the 
   const f = await fixture(t);
   await f.ready();
   await f.key("return");
-  await f.until(/Sign in to hepm\?/);
+  await f.until(/Sign in to MCP\?/);
   await f.key("up", "return");
   await f.until(/Nothing opened\?/);
   const alone = async () => { for (let i = 0; i < 100 && f.placement() !== "full"; i++) await sleep(10); assert.equal(f.placement(), "full"); };
@@ -341,7 +504,7 @@ test("without room below, a shows the address alone in the window, never in the 
   await f.key("a");
   await alone();
   f.connect();
-  await f.until(/hepm is connected\n \nEsc Back/);
+  await f.until(/MCP is connected\n \nEsc Back/);
   f.leave();
   await f.until(/2 tools ready/);
   await f.escape();
@@ -368,7 +531,7 @@ test("Esc keeps the clipboard as it is, whatever address comes later", async t =
 });
 
 test("a copy is claimed only when a program took it, and other apps answer for their own clipboard", async t => {
-  const signIn_ = async (f, key) => { await f.run(); await f.until(/Brain +128 entries/); await f.to("hepm"); await f.key("return"); await f.until(/Sign in to hepm\?/); await f.key("up", "return"); return text(await f.until(/Nothing opened\?/)); };
+  const signIn_ = async (f, key) => { await f.run(); await f.until(/Brain +128 entries/); await f.to("MCP"); await f.key("return"); await f.until(/Sign in to MCP\?/); await f.key("up", "return"); return text(await f.until(/Nothing opened\?/)); };
   for (const [what, options, prepare, says, asked] of [
     ["over SSH", { env: { SSH_CONNECTION: "10.0.0.1 1 10.0.0.2 22" } }, () => {}, /The address was sent to your terminal's clipboard: paste it/, "terminal"],
     ["in a tmux that started here and is now used over SSH", { env: { TMUX: "x" } }, f => writeFileSync(join(f.dir, "bin", "tmux"), "#!/bin/sh\necho 'SSH_CONNECTION=10.0.0.1 1 10.0.0.2 22'\n", { mode: 0o700 }), /The address was sent to your terminal's clipboard: paste it/, "terminal"],
@@ -402,7 +565,7 @@ test("a switch waits for hep to end after its one SIGTERM, also when the panel i
   assert.match(text(await f.until(/Switch CLI workspace · QA\?/)), new RegExp(`To Beta \\(${beta}\\)`));
   await f.key("up", "return");
   await f.until(/Switching to Beta/);
-  await sleep(150);
+  await f.trapped();
   await f.escape();
   await f.until(/Finishing the switch/);
   assert.doesNotMatch(f.shown(), /Acme|Beta|\$1\.23|128 entries/, "nothing the old workspace said");
@@ -428,6 +591,32 @@ test("the panel runs Claude Code's own commands instead of leaving them in the p
   await f.key("return");
   await sleep(20);
   assert.deepEqual([f.ran, f.isOpen()], [["/model"], false]);
+  // m does the same from another row, once.
+  await f.ready();
+  await f.to("Approvals");
+  assert.match(f.shown(), /r Refresh +m Model +Esc Close/);
+  await Promise.all([f.key("m"), f.key("m")]);
+  await sleep(20);
+  assert.deepEqual([f.ran, f.isOpen()], [["/model", "/model"], false]);
+});
+
+test("m is a letter in a search, and Claude Code's where the Gateway row has no step", async t => {
+  const f = await fixture(t);
+  await f.ready("workspace");
+  await f.key("return");
+  await f.until(/Search/);
+  await f.key("m");
+  await f.until(/Search m/);
+  await f.key("escape");
+  await f.until(/At a glance/);
+  await f.key("m");
+  await f.until(/Set up hepos models\?/);
+  await f.key("escape"); await f.escape();
+  const other = await fixture(t, { env: { ANTHROPIC_BASE_URL: gateways.prod } });
+  await other.ready();
+  assert.doesNotMatch(other.shown(), /m Model/);
+  assert.equal(await other.key("m"), "claude");
+  await other.escape();
 });
 
 test("Brain is set up in a repository from the panel, by hep, after one question", async t => {
@@ -454,10 +643,10 @@ test("a choice of its own lets the agent read Brain without asking", async t => 
   await f.key("right");
   assert.match(text(await f.until(/Allow Brain reads/)), /asks before each Brain read, unless a project or organization rule allows it/);
   await f.key("down", "return");
-  await f.until(/Allow Brain reads\?/);
+  assert.match(text(await f.until(/Allow Brain reads\?/)), /To take them out, run in a terminal: hep brain reads ask --harness claude-code --env qa/);
   await f.key("up", "return");
   await f.until(/can read Brain without asking/);
-  assert.match(f.log(), /install brain --harness claude-code --env qa --yes/);
+  assert.match(f.log(), /brain reads allow --harness claude-code --env qa --yes --json/);
   f.put("checks", '{"id":"brain.access","state":"ok","reason":"preapproved","source":"settings"}');
   await f.key("escape", "r");
   await sleep(200);
@@ -495,9 +684,9 @@ test("production finds the newest plugin release the session start saw, installs
   assert.deepEqual(claudeRan(f), ["claude plugin marketplace update hepos", "claude plugin update hep@hepos", "claude plugin list --json"]);
   assert.deepEqual(f.ran, ["/reload-plugins"]);
   // It waits for the end of the turn. Until then the panel is not stuck.
-  await f.to("hepm");
+  await f.to("MCP");
   await f.key("return");
-  await f.until(/Sign in to hepm\?/);
+  await f.until(/Sign in to MCP\?/);
   await f.key("escape");
   await f.escape();
 });
@@ -563,14 +752,14 @@ test("Esc goes back one level, the pane's own close closes from any page, and ke
   const f = await fixture(t);
   await f.ready();
   await f.key("return");
-  await f.until(/Sign in to hepm\?/);
+  await f.until(/Sign in to MCP\?/);
   assert.deepEqual(await f.key("escape"), {});
   await f.until(/At a glance/);
   assert.equal(f.isOpen(), true);
   assert.equal(await f.key("pagedown"), "claude");
   assert.equal(await f.key("escape"), "claude");
   await f.key("return");
-  await f.until(/Sign in to hepm\?/);
+  await f.until(/Sign in to MCP\?/);
   await f.close();
   assert.equal(f.isOpen(), false);
   await f.run();
@@ -602,7 +791,7 @@ test("other apps get buttons for what the keys do", async t => {
   assert.deepEqual(await f.run(), {});
   await f.until(/Brain +128 entries/);
   const press = async key => { const button = f.nodes().find(n => n.type === "Button" && n.key === key); assert.ok(button, key); button.onPress(); await sleep(20); };
-  assert.match(f.nodes().find(n => n.key === "row-hepm").label, /hepm +Signed out/);
+  assert.match(f.nodes().find(n => n.key === "row-hepm").label, /MCP +Signed out/);
   await press("row-approvals");
   await f.until(/Opening hepos Approvals in your browser · address copied/);
   assert.deepEqual(f.asked, [["vscode", "https://approvals.qa.hep.dev/proposals?queue=mine"]]);
@@ -622,7 +811,7 @@ test("Tab moves the one choice that Enter takes, in every question, list and row
   await f.ready();
   const chosen = () => /^›.*/m.exec(f.shown())[0].replace(/\s+/g, " ");
   // Rows.
-  assert.match(chosen(), /hepm/);
+  assert.match(chosen(), /MCP/);
   await f.tab();
   assert.match(chosen(), /Approvals/);
   assert.equal(f.ring(), undefined);
@@ -637,9 +826,9 @@ test("Tab moves the one choice that Enter takes, in every question, list and row
   assert.match(chosen(), /Switch/);
   await f.key("escape");
   // A question: from Sign in back to Cancel, as the review did it.
-  await f.to("hepm");
+  await f.to("MCP");
   await f.enter();
-  await f.until(/Sign in to hepm\?/);
+  await f.until(/Sign in to MCP\?/);
   await f.key("up");
   assert.match(chosen(), /Sign in/);
   await f.tab();
@@ -650,7 +839,7 @@ test("Tab moves the one choice that Enter takes, in every question, list and row
   // The same in the small pane, where the choices stand side by side.
   f.size.height = 5;
   await f.enter();
-  await f.until(/Sign in to hepm\?/);
+  await f.until(/Sign in to MCP\?/);
   await f.key("left");
   await f.tab();
   assert.match(f.shown(), /› \[ Cancel \]/);
@@ -661,7 +850,7 @@ test("Tab moves the one choice that Enter takes, in every question, list and row
   await f.tab(false, true);
   assert.equal(f.ring(), undefined);
   await f.enter(true);
-  assert.match(f.shown(), /Sign in to hepm\?/);
+  assert.match(f.shown(), /Sign in to MCP\?/);
   await f.key("escape");
   // A search takes no Tab as a letter.
   f.size.height = 30;
@@ -679,9 +868,9 @@ test("in another app the choice follows the highlight that Enter presses there",
   const f = await fixture(t, { interactive: false, surface: "vscode" });
   await f.run();
   await f.until(/Brain +128 entries/);
-  await f.to("hepm");
+  await f.to("MCP");
   await f.key("return");
-  await f.until(/Sign in to hepm\?/);
+  await f.until(/Sign in to MCP\?/);
   await f.tab(false, true);
   assert.match(f.ring(), /Sign in/);
   assert.match(f.shown(), /^›.*Sign in/m);
@@ -692,6 +881,31 @@ test("in another app the choice follows the highlight that Enter presses there",
   await f.until(/At a glance/);
   await f.close();
   assert.deepEqual(f.opened, []);
+});
+
+test("where xdg-open is missing or refuses, a page and a sign-in open with the next program, once", async t => {
+  const direct = "url.dll,FileProtocolHandler ";
+  for (const [platform, env, programs, how] of [
+    ["wsl", { DISPLAY: "" }, { "rundll32.exe": 0 }, direct], ["wsl", { DISPLAY: "" }, { "xdg-open": 3, wslview: 0, "rundll32.exe": 0 }, ""],
+    ["linux", { DISPLAY: "", WSL_INTEROP: "/run/WSL/1_interop" }, { wslview: 1, "rundll32.exe": 0 }, direct], ["linux", {}, { "xdg-open": 3, gio: 0 }, "open "],
+  ]) {
+    const f = await fixture(t, { platform, env });
+    for (const name of ["xdg-open", "gio"]) rmSync(join(f.dir, "bin", name));
+    for (const [name, code] of Object.entries(programs)) writeFileSync(join(f.dir, "bin", name), `#!/bin/sh\n[ ${code} != 0 ] || echo "$*" >> '${f.dir}/opened'\nexit ${code}\n`, { mode: 0o700 });
+    await f.ready();
+    await f.to("Approvals");
+    await f.key("return");
+    for (let i = 0; i < 200 && !f.opened.length; i++) await sleep(10);
+    await f.to("MCP");
+    await f.key("return");
+    await f.until(/Sign in to MCP\?/);
+    await f.key("up", "return");
+    for (let i = 0; i < 200 && f.opened.length < 2; i++) await sleep(10);
+    await sleep(200);
+    assert.deepEqual(f.opened, [`${how}https://approvals.qa.hep.dev/proposals?queue=mine`, `${how}${signIn}`], JSON.stringify([platform, programs]));
+    assert.doesNotMatch(f.shown(), /No browser/);
+    await f.key("escape"); await f.escape();
+  }
 });
 
 test("nothing ends the browser: not Claude Code, and not a time limit", async t => {
@@ -719,7 +933,7 @@ test("hep gets one signal and finishes, after Esc and a reload too, and the new 
   await f.until(/Switch CLI workspace · QA\?/);
   await f.key("up", "return");
   await f.until(/Switching to Beta/);
-  await sleep(150);
+  await f.trapped();
   await f.key("escape");
   await f.until(/Finishing the switch/);
   await f.reload();
@@ -777,9 +991,9 @@ test("Esc before the address is there opens nothing", async t => {
   f.behave.auth = new Promise(resolve => { answer = resolve; });
   await f.ready();
   await f.key("return");
-  await f.until(/Sign in to hepm\?/);
+  await f.until(/Sign in to MCP\?/);
   await f.key("up", "return");
-  await f.until(/Asking hepm how to sign in/);
+  await f.until(/Asking MCP how to sign in/);
   await f.key("escape");
   await f.until(/Sign-in canceled/);
   answer();
@@ -793,14 +1007,14 @@ test("a sign-in that is finished after Esc shows by itself, also in a panel open
     const f = await fixture(t);
     await f.ready();
     await f.key("return");
-    await f.until(/Sign in to hepm\?/);
+    await f.until(/Sign in to MCP\?/);
     await f.key("up", "return");
     await f.until(/Finish the sign-in/);
     await f.key("escape");
     await f.until(/Sign-in canceled/);
     if (later) { await f.escape(); await f.ready(); }
     f.connect();
-    assert.match(await f.until(/2 tools ready/), /hepm is connected/);
+    assert.match(await f.until(/2 tools ready/), /MCP is connected/);
     await f.escape();
   }
 });
@@ -809,7 +1023,7 @@ test("a No to Claude Code's own question ends the wait", async t => {
   const f = await fixture(t);
   await f.ready();
   await f.key("return");
-  await f.until(/Sign in to hepm\?/);
+  await f.until(/Sign in to MCP\?/);
   await f.key("up", "return");
   await f.until(/Finish the sign-in/);
   await f.say("Another plugin's news");
@@ -819,14 +1033,14 @@ test("a No to Claude Code's own question ends the wait", async t => {
   await sleep(1500);
   assert.match(f.shown(), /Finish the sign-in/, "the tools can take a moment after a Yes");
   await f.until(/The sign-in did not finish/);
-  assert.match(f.shown(), /hepm +Signed out +⏎ Sign in/);
+  assert.match(f.shown(), /MCP +Signed out +⏎ Sign in/);
   assert.equal(f.focused(), before + 1);
   // Then it starts no other one for the panel, and says that only /mcp can.
   f.behave.refuse = true;
   await f.key("return");
-  await f.until(/Sign in to hepm\?/);
+  await f.until(/Sign in to MCP\?/);
   await f.key("up", "return");
-  assert.match(text(await f.until(/hepm +Signed out +⏎ Open \/mcp/)), /Sign in from \/mcp .*You answered No, so Claude Code now signs in to hepm only from \/mcp\./);
+  assert.match(text(await f.until(/MCP +Signed out +⏎ Open \/mcp/)), /Sign in from \/mcp .*You answered No, so Claude Code now signs in to MCP only from \/mcp\./);
   assert.equal(f.opened.length, 1);
   await f.key("r");
   await sleep(200);
@@ -855,7 +1069,7 @@ test("the headline cries no wolf while hepm still connects, and never calls what
   f.put("overview", JSON.stringify(overview("qa", { approvals: { state: "ok", waiting: 0, more: false, items: [] } })));
   await f.ready();
   assert.match(f.shown(), /^◌ Checking…/m);
-  assert.match(f.shown(), /hepm +Connecting…/);
+  assert.match(f.shown(), /MCP +Connecting…/);
   f.connect();
   await f.until(/2 tools ready/);
   assert.match(f.shown(), /^● Nothing needs you ┈+$/m);
@@ -865,11 +1079,11 @@ test("the headline cries no wolf while hepm still connects, and never calls what
   g.behave.quick = true;
   g.put("overview", readFileSync(join(f.dir, "overview"), "utf8"));
   await g.ready();
-  await g.until(/^· Not checked: hepm ┈+$/m);
-  assert.match(g.shown(), /hepm +No tools listed yet/);
+  await g.until(/^· Not checked: MCP ┈+$/m);
+  assert.match(g.shown(), /MCP +No tools listed yet/);
   g.put("checks", checks.replace(/,\{"id":"registry[^}]*\}/, ""));
   await g.key("r");
-  await g.until(/^· Not checked: hepm, Registry ┈+$/m);
+  await g.until(/^· Not checked: MCP, Registry ┈+$/m);
   await g.escape();
 });
 
@@ -889,7 +1103,7 @@ test("headless and older sessions get text that no model reads, and a taken name
   const older = await fixture(t, { version: "2.1.336" });
   assert.deepEqual(await older.run(), {});
   for (let i = 0; i < 200 && !/hepm: /.test(older.logs.join("\n")); i++) await sleep(10);
-  assert.match(older.logs.join("\n"), /hepm: Signed out/);
+  assert.match(older.logs.join("\n"), /MCP: Signed out/);
   // Before 2.1.336 it cannot start hep, so it knows nothing.
   for (const interactive of [true, false]) {
     const old = await fixture(t, { version: "2.1.335", interactive }), { text = old.logs.join("\n") } = await old.run();
@@ -962,13 +1176,13 @@ async function refreshable(t, { qa = {}, prod } = {}) {
   f.put("status-qa", installed("qa", qa)); f.put("status-prod", installed("prod", prod));
   // Claude Code sees what hep wrote a moment later.
   f.writes = (...models) => { f.put("models", JSON.stringify(hepos(...models))); void (async () => { while (readFileSync(join(f.dir, "home/.claude/settings.json"), "utf8") !== JSON.stringify(hepos(...models))) await sleep(10); await sleep(300); f.behave.settings = hepos(...models); })(); };
-  f.refreshes = () => f.log().split("\n").filter(line => line.includes("--models-only"));
+  f.refreshes = () => f.log().split("\n").filter(line => line.startsWith("gateway refresh"));
   f.rested = async () => { for (let i = 0; i < 400 && /Refreshing/.test(f.shown()); i++) await sleep(10); };
   return f;
 }
 
 test("opening the panel and r let hep refresh the models, and the Gateway row tells only what changed", async t => {
-  const f = await refreshable(t), command = "install gateway --harness claude-code --env qa --models-only";
+  const f = await refreshable(t), command = "gateway refresh --harness claude-code --env qa --json";
   f.put("slow-models", ""); f.writes("gpt-5.6", "kimi-k3", "glm-5.1");
   await f.ready("workspace");
   await f.to("Gateway");
@@ -1032,20 +1246,101 @@ test("the note about new models goes when a later refresh brings none, is refuse
   }
 });
 
-test("where hep may not write the models, nothing is refreshed, told or offered", async t => {
-  for (const setup of [{ prod: {} }, { qa: { drift: ["settings.json"] } }, { qa: { auth: "key" } }]) {
+const signedOut = f => f.put("status-qa", readFileSync(join(f.dir, "status-qa"), "utf8").replace('"signed_in":true', '"signed_in":false'));
+
+test("where the setup does not allow a refresh, the Gateway's details say why and what to do", async t => {
+  for (const [setup, brief, detail] of [
+    [{ qa: { drift: ["settings.json"] } }, "changed by hand", "somebody changed hep's settings by hand. To put hep's own settings back, run in a terminal: hep install --harness claude-code --env qa --force"],
+    [{ prod: {} }, "PROD and QA set up", "Claude Code is set up for PROD and QA, and can use only one. To take PROD out, run in a terminal: hep uninstall --harness claude-code --env prod"],
+  ]) {
     const f = await refreshable(t, setup);
     await f.ready("workspace");
     await f.to("Gateway");
+    await sleep(600);
+    assert.doesNotMatch(f.shown(), /refreshed|does not refresh/, "quiet until somebody asks");
     await f.key("r");
+    await f.until(new RegExp(`Models not refreshed: ${brief}`));
     await f.rested();
-    assert.deepEqual(f.refreshes(), [], JSON.stringify(setup));
-    assert.doesNotMatch(f.shown(), /\/model|did not work/);
     await f.key("right");
-    await f.until(/Requests to hepos models go through/);
-    assert.doesNotMatch(f.shown(), /Refresh the model list/);
+    const page = text(await f.until(/does not refresh the list/));
+    assert.ok(page.includes(`This panel does not refresh the list of models: ${detail}`), page);
+    assert.doesNotMatch(page, /Refresh the model list|Sign in/, "no button that cannot help");
+    assert.deepEqual(f.refreshes(), [], brief);
     await f.key("escape"); await f.escape();
   }
+});
+
+test("with a workspace key or in one project, hep refreshes the models when a person asks, and never by itself", async t => {
+  for (const [setup, prepare] of [[{ qa: { auth: "key" } }, () => {}], [{ qa: { auth: "key" } }, signedOut], [{ qa: { scope: "project" } }, () => {}]]) {
+    const f = await refreshable(t, setup), what = JSON.stringify([setup, prepare === signedOut]);
+    prepare(f);
+    f.writes("gpt-5.6", "kimi-k3");
+    await f.ready("workspace");
+    await f.to("Gateway");
+    await sleep(600);
+    assert.deepEqual(f.refreshes(), [], what);
+    await f.key("r");
+    await f.until(/1 new hepos model is in \/model/);
+    await f.rested();
+    assert.equal(f.refreshes().length, 1, what);
+    await f.key("right");
+    await f.until(/Refresh the model list/);
+    assert.doesNotMatch(f.shown(), /does not refresh/);
+    for (let i = 0; i < 5 && !/› +(?:\[ )?Refresh the model list/.test(f.shown()); i++) await f.key("down");
+    await f.key("return");
+    for (let i = 0; i < 500 && f.refreshes().length < 2; i++) await sleep(10);
+    assert.equal(f.refreshes().length, 2, what);
+    await f.until(/At a glance/); await f.escape();
+  }
+});
+
+test("where hep is signed out, the Gateway's button signs it in, and the models follow", async t => {
+  const f = await refreshable(t);
+  signedOut(f);
+  f.put("late-in", ""); f.writes("gpt-5.6", "kimi-k3");
+  await f.ready("workspace");
+  await f.to("Gateway");
+  await f.key("r");
+  await f.until(/Models not refreshed: hep is signed out/);
+  await f.rested();
+  await f.key("right");
+  const page = text(await f.until(/does not refresh the list/));
+  assert.match(page, /does not refresh the list of models: hep is signed out\. /);
+  assert.doesNotMatch(page, /Refresh the model list|hep login/);
+  for (let i = 0; i < 5 && !/› +(?:\[ )?Sign in/.test(f.shown()); i++) await f.key("down");
+  await f.key("return");
+  await f.until(/Sign hep in to hepos\?/);
+  assert.deepEqual(f.refreshes(), []);
+  await f.key("up", "return");
+  await f.until(/Finish the sign-in|Confirm the code/);
+  f.put("status-qa", installed("qa", {})); f.put("approve", "");
+  await f.until(/1 new hepos model is in \/model/);
+  assert.equal(f.refreshes().length, 1);
+  await f.escape();
+  // hepos refused that sign-in: the row itself offers it.
+  const g = await refreshable(t);
+  g.put("overview", JSON.stringify(overview("qa", { spending: { state: "signed_out" } })));
+  g.put("probe", '{"id":"cli.session","state":"ok","reason":"credential_present","source":"credential_store"},{"id":"gateway.session","state":"ok","reason":"uses_cli_session","source":"credential_store"},{"id":"gateway.catalog","state":"failed","reason":"credential_refused","source":"gateway"}');
+  await g.run("workspace");
+  await g.to("Gateway");
+  assert.match(text(await g.until(/Gateway[^\n]*⏎ Sign in/)), /It uses hep's sign-in, which hepos did not accept\. Sign in again\./);
+  await g.key("m");
+  await g.until(/Sign hep in to hepos\?/);
+  await g.key("escape"); await g.escape();
+});
+
+test("a refresh that cannot start is not offered again", async t => {
+  const f = await refreshable(t);
+  rmSync(join(f.dir, "status-qa"));
+  await f.ready("workspace");
+  await f.to("Gateway");
+  await f.key("r");
+  await f.rested();
+  assert.doesNotMatch(f.shown(), /not refreshed/);
+  await f.key("right");
+  await f.until(/Requests to hepos models go through/);
+  assert.doesNotMatch(f.shown(), /Refresh the model list/);
+  await f.key("escape"); await f.escape();
 });
 
 test("neither closing the panel nor a reload stops hep while it writes the models", async t => {
@@ -1127,12 +1422,12 @@ test("hepm's state comes from its tools", () => {
 
 test("a switch says what happens to Claude Code's Gateway, which takes hep's sign-in", () => {
   const report = reason => ({ status: "ok", checks: new Map([["gateway.session", { state: "ok", reason, source: "credential_store" }]]) });
-  assert.equal(switchEffect("claude-code", report("uses_cli_session")), "Claude Code's Gateway follows within 10 minutes. hepm keeps its own workspace.");
+  assert.equal(switchEffect("claude-code", report("uses_cli_session")), "Claude Code's Gateway follows within 10 minutes. MCP keeps its own workspace.");
   assert.match(switchEffect("claude-code", report("authenticated")), /unless it uses a workspace key/);
   assert.match(switchEffect("claude-code", report("key_present")), /keeps its key's workspace/);
-  assert.equal(switchEffect("claude-code"), "hepm keeps its own workspace.");
+  assert.equal(switchEffect("claude-code"), "MCP keeps its own workspace.");
   const from = { id: acme, name: "Acme" }, to = { id: beta, name: "Beta" };
-  assert.equal(switchDetail("qa", from, to, "omp", report("uses_cli_session"))[2], "Changes every QA CLI terminal. Gateway and hepm keep their grants.");
+  assert.equal(switchDetail("qa", from, to, "omp", report("uses_cli_session"))[2], "Changes every QA CLI terminal. Gateway and MCP keep their grants.");
 });
 
 const cells = s => [...s.normalize("NFC")].reduce((n, c) => n + (/[\u3000-\u9fff]|\p{Emoji_Presentation}/u.test(c) ? 2 : 1), 0);
@@ -1153,7 +1448,7 @@ test("a question and its effect come uncut before its choices in the smallest pa
       assert.ok(lines.every(line => cells(line) <= width), where);
       // A pane with room for all of it shows the page as omp does.
       if (lines[0].startsWith("hepos ·")) {
-        assert.ok(lines.length <= height && lines.findIndex(line => line.startsWith("›   Cancel")) > lines.findIndex(line => line.includes("hepm keeps its own workspace.")), where);
+        assert.ok(lines.length <= height && lines.findIndex(line => line.startsWith("›   Cancel")) > lines.findIndex(line => line.includes("MCP keeps its own workspace.")), where);
         continue;
       }
       const choices = lines.findIndex(line => line.includes("[ Cancel ]"));
@@ -1161,7 +1456,7 @@ test("a question and its effect come uncut before its choices in the smallest pa
       assert.match(lines[choices], /^› \[ Cancel \] {3,}\[ Switch \]$/, where);
       const above = lines.slice(0, choices).join(" ");
       assert.match(above, /^Switch every QA CLI terminal from .+ to .+\?/, where);
-      assert.equal(lines.indexOf("hepm keeps its own workspace."), height === 3 ? choices + 1 : choices - 1, where);
+      assert.equal(lines.indexOf("MCP keeps its own workspace."), height === 3 ? choices + 1 : choices - 1, where);
       if (names[0] === names[1]) assert.match(above, /aaaaaaaa to .*bbbbbbbb\?/, where);
       const rest = lines.slice(choices).join("");
       for (const id of [acme, beta]) assert.ok(rest.includes(id) && !above.includes(id), where);

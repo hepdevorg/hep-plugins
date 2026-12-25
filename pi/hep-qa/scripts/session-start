@@ -1,5 +1,5 @@
 #!/bin/sh
-# Usage: session-start [claude-code [models] | codex | copilot | cursor | kiro | antigravity | omp <data directory> | pi <data directory> | opencode <data directory> [own-hepm]]
+# Usage: session-start [claude-code [models [asked]] | codex | copilot | cursor | kiro | antigravity | omp <data directory> | pi <data directory> | opencode <data directory> [own-hepm]]
 #
 # Session start of the hep plugin (README "Session start"), for the harness
 # named by the argument: claude-code (the default), codex, copilot, cursor, kiro
@@ -11,8 +11,8 @@
 # and the Model refresh never delay input. SessionStart hooks
 # take JSON; the other harnesses get plain lines. Task recall is separate.
 # A subagent's Brain line comes from scripts/subagent. With "models", for Claude Code's panel, only the
-# Model refresh runs, now, and its end is the end of this. Exit code 3: hep may not write the models
-# here. 4: it did not refresh them.
+# Model refresh runs, now, and its end is the end of this. Exit code 4: it did not refresh
+# them. 10: only when a person asks ("asked"). 11 to 13: the setup does not allow it (refused). 3: it cannot, and nobody knows more.
 #
 # omp and Pi show the person every notice, at each start it holds. Claude Code and Codex show the
 # person an ended sign-in and a newer release, Copilot CLI only the first. Everything else only the
@@ -25,8 +25,8 @@ own_hepm=${3:-} # OpenCode's plugin found another server under hepm's name
 profile=''
 env=$(head -n 1 "$plugin_root/env" 2>/dev/null)
 case $env in
-  prod) plugin=hep other_env=qa other_plugin=hep-qa product=hepos server=hepm provider=hep ;;
-  qa) plugin=hep-qa other_env=prod other_plugin=hep product='hepos QA' server=hepm-qa provider=hep-qa-infra ;;
+  prod) plugin=hep other_env=qa other_plugin=hep-qa product=hepos server=hepm hepm_url=https://gw.mcp.hep.dev provider=hep ;;
+  qa) plugin=hep-qa other_env=prod other_plugin=hep product='hepos QA' server=hepm-qa hepm_url=https://gw.mcp.qa.hep.dev provider=hep-qa-infra ;;
   *) exit 0 ;;
 esac
 case $harness in
@@ -154,6 +154,7 @@ skill() { # skill <name>: how the user starts one of the plugin's skills
 }
 
 now=$(date +%s)
+asked=''    # not empty: a person asked for the Model refresh in the panel
 quiet=''    # all: an unattended run, whose output is not for a person to read. agent: probably one
 context=''  # what the harness gets: the person in omp and Pi, else the agent
 person=''   # what Claude Code, Codex and Copilot CLI show the person
@@ -325,7 +326,8 @@ await() { # await <command...>: until it succeeds, or the budget is spent
 }
 
 # judge_status <env> <`hep status --json`>: what a start needs of it, in one line of words:
-# state signed_in sign_in refresh audience. It keeps no identity: the audience is a hash.
+# state signed_in sign_in refresh audience. It keeps no identity: the audience is a hash. refresh is ok where
+# hep may write the models by itself. With key or project it may when a person asks, and changed keeps it from that.
 judge_status() {
   state=unknown signed_in=- sign_in=- refresh=- audience=-
   gateway=$(printf '%s' "$2" | json_member gateway)
@@ -357,8 +359,17 @@ judge_status() {
         claude-code | copilot) sign_in=hep ;;
         codex) case $entry in *'"by":"hep"'*) sign_in=hep ;; esac ;;
       esac
-      [ "$(printf '%s' "$entry" | json_member found)" != true ] ||
-        printf '%s' "$entry" | grep -Eq '"scope":"project"|"supported":false|"enabled":false|"drift":\[[^]]' || refresh=ok
+      refresh=ok
+    fi
+    if [ "$state" = configured ] && [ "$(printf '%s' "$entry" | json_member found)" = true ]; then
+      case $refresh:$entry in
+        *'"supported":false'* | *'"enabled":false'*) refresh=- ;;
+        *'"drift":['[!]]*) refresh=changed ;;
+        -:*'"auth":"key"'*) refresh=key ;;
+        ok:*'"scope":"project"'*) refresh=project ;;
+      esac
+    else
+      refresh=-
     fi
     case $signed_in:$harness:$(printf '%s' "$session" | json_member error) in
       *: | *:null | *:'""') ;;
@@ -563,17 +574,30 @@ open_scope() {
 # refreshable: hep may write the models. Claude Code has one Gateway configuration for both
 # environments. Only live answers may lead to a write, for both of them.
 refreshable() {
-  [ "$state" = configured ] && [ -n "$live" ] && [ "$refresh" = ok ] &&
+  case $refresh:$asked in ok:* | key:1 | project:1) ;; *) return 1 ;; esac
+  [ "$state" = configured ] && [ -n "$live" ] &&
     { [ "$harness" = copilot ] || { [ "$there" = missing ] && [ -n "$there_live" ]; }; }
 }
 
-# A models-only timeout can exit zero with a warning on stderr and no stdout.
-# Only a completed refresh has a success line. Never start a new install here.
+# refused: why hep did not write Claude Code's models, as an exit code for the panel.
+refused() {
+  # Both: with only the other one there, the way out would take the person's only set-up away.
+  [ "$state:$there" != configured:configured ] || return 12
+  [ "$refresh" != changed ] || return 11
+  # A key needs no sign-in.
+  case $state:$signed_in:$refresh in configured:no:key) ;; configured:no:*) return 13 ;; esac
+  case $refresh:$asked in key: | project:) return 10 ;; esac
+  return 3
+}
+
+# A refresh that the Gateway did not answer in time exits zero too, and says what it skipped.
+# It never installs anything.
 # The model lists hep writes (Claude Code, Copilot CLI) go stale; the other
 # harnesses list the Gateway's models themselves.
 write_models() {
   take "$data/models" || return
-  if result=$(bounded "$hep" install gateway --harness "$harness" --env "$env" --models-only) && [ -n "$result" ]; then
+  if result=$(bounded "$hep" gateway refresh --harness "$harness" --env "$env" --json) && [ -n "$result" ] &&
+    [ -z "$(printf '%s' "$result" | json_member skipped)" ]; then
     stamp "$scope/models-refreshed"
     rm -f "$data/models.failed"
   else
@@ -645,12 +669,101 @@ connect_hepm() {
   once hepm never-connected '' "hepm, the server with the hepos tools, has not connected here yet. The person signs in to it once: in Antigravity CLI /plugin, expand $plugin under Installed, Sign in; in the Antigravity App, open $plugin under Plugins > Installed."
 }
 
+# second_hepm <servers file>: whether its mcpServers bring hepm a second time. In Claude Code and omp that is hep's own
+# server, `hep mcp serve … --server hepm`, under the same name: one with hepm's address they list once. Elsewhere it is
+# any server with that address. In Claude Code this project's own servers count too, and no other project's.
+# The file can hold megabytes of history, so nearly all are done after one look for the words, and the rest is read once.
+second_hepm() {
+  case $harness in claude-code | omp) address='' words='"--server"' ;; *) address=$hepm_url words="\"$hepm_url" ;; esac
+  grep -Fq -- "$words" "$1" 2>/dev/null || return
+  # Split at the quotes, every other piece is a string.
+  LC_ALL=C name=$server address=$address project=$project repo=$repo awk '
+    BEGIN { RS = "\""; name = ENVIRON["name"]; address = ENVIRON["address"]; project = ENVIRON["project"]; repo = ENVIRON["repo"] }
+    function hepm(from) { # the servers whose object is from levels deep
+      return key[from] == "mcpServers" && depth > from + 1 && (address != "" ? index(text, address) == 1 && substr(text, length(address) + 1) ~ /^(\/|$)/ : key[from + 1] == name && text == "--server")
+    }
+    in_string {
+      # A quote after an odd number of backslashes belongs to the string. No name or address is this long.
+      more = substr($0, length($0)) == "\\" && match($0, /\\+$/) && RLENGTH % 2
+      if (length(text) < 4096) text = text $0 (more ? "\"" : "")
+      if (more) next
+      in_string = 0
+      if (hepm(1) || (key[1] == "projects" && depth > 2 && (key[2] == project || key[2] == repo) && hepm(3))) { found = 1; exit }
+      next
+    }
+    {
+      gsub(/[^][{}:]/, "")
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == ":") key[depth] = text
+        else if (c == "{" || c == "[") key[++depth] = ""
+        else depth--
+      }
+      text = ""; in_string = 1
+    }
+    END { exit !found }' "$1"
+}
+
+# nothing_twice: hepos's skills and hepm come from the plugin alone. An earlier hep, `npx skills` or the
+# person can have put some of them where this harness reads them too, and then the agent has each twice.
+# Only the user's folders this harness reads count, and the repository's. The servers file is one whose
+# hepm this harness lists beside the plugin's; elsewhere one of the two hides the other.
+nothing_twice() {
+  shared=$HOME/.agents/skills own='' more='' in_repo=.agents/skills servers=''
+  case $harness in
+    claude-code)
+      shared=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills in_repo=.claude/skills
+      servers=${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json
+      ;;
+    omp)
+      own=$HOME/${PI_CONFIG_DIR:-.omp}
+      if [ "$profile" = default ]; then own=${PI_CODING_AGENT_DIR:-$own/agent}; else own=$own/profiles/$profile/agent; fi
+      servers=$own/mcp.json own=$own/skills
+      ;;
+    pi) own=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/skills ;;
+    opencode) own=$HOME/.claude/skills more=${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills ;;
+    codex) own=${CODEX_HOME:-$HOME/.codex}/skills ;;
+    copilot) own=${COPILOT_HOME:-$HOME/.copilot}/skills ;;
+    cursor) own=$HOME/.cursor/skills ;;
+    kiro) own=$HOME/.kiro/skills servers=$HOME/.kiro/settings/mcp.json ;;
+    antigravity) own=$HOME/.gemini/config/skills servers=$HOME/.gemini/config/mcp_config.json ;;
+  esac
+  # hep and hep-qa bring the same skills: beside hep, which has a data directory of its own, hep-qa leaves them to it.
+  if [ "$env" = qa ] && [ -d "${data%/*}/$(printf '%s' "${data##*/}" | sed "s/$plugin/$other_plugin/")" ]; then
+    shared='' own='' more='' in_repo=''
+  fi
+  twice='' places='' seen='|'
+  for folder in ${shared:+"$shared"} ${own:+"$own"} ${more:+"$more"} ${in_repo:+${repo:+"$repo/$in_repo"}}; do
+    names=''
+    for file in "$folder"/hepos-*/SKILL.md; do
+      [ -f "$file" ] || continue
+      name=${file%/SKILL.md} name=${name##*/}
+      if [ -d "$plugin_root/skills/$name" ] || [ -d "$plugin_root/skills/$plugin-${name#hepos-}" ]; then
+        names="$names${names:+, }$name"
+      fi
+    done
+    [ -n "$names" ] || continue
+    # One folder can come by two ways: a link, or a repository that is the home folder itself.
+    real=$(CDPATH='' cd -P -- "$folder" 2>/dev/null && pwd)
+    case $seen in *"|$real|"*) continue ;; esac
+    seen="$seen$real|"
+    twice="$twice${twice:+; }$names in $folder" places="$places${places:+ and }$folder"
+  done
+  if [ -n "$servers" ] && second_hepm "$servers"; then
+    twice="$twice${twice:+; }hepm in $servers" places="$places${places:+ and }$servers"
+  fi
+  if [ -z "$twice" ]; then settled twice; return; fi
+  once twice "$twice" "Some of hepos is here twice, also from $places. Run \`hep install\` in a terminal: it removes what hep put there and names the rest." \
+    "$plugin brings hepos's skills and hepm, and this session has some of them a second time: $twice. The person can delete those copies, or run \`hep install\` in a terminal, which removes what an earlier hep put there and names the rest."
+}
+
 if [ "$harness:${2:-}" = claude-code:models ]; then
   wait_ticks=400 # no prompt waits for this
   find_hep
   [ -n "$hep" ] || exit 3
   read_setup
-  { refreshable && open_scope; } || exit 3
+  [ "${3:-}" != asked ] || asked=1
+  { refreshable && { open_scope || { [ "$refresh" = key ] && mkdir -p "$scope"; }; }; } || { refused; exit; }
   # Somebody else's refresh is as good, once it has ended.
   write_models 2>/dev/null || await [ ! -e "$data/models.lock" ] || exit 4
   [ ! -e "$data/models.failed" ] || exit 4
@@ -762,6 +875,7 @@ find_hep
 find_repo
 use_brain
 connect_hepm
+nothing_twice
 if [ -n "$install_entry" ]; then uses="$product models and Brain in repositories"; else uses='Brain in repositories'; fi
 if [ -z "$hep" ]; then
   once setup no-hep "hep is not installed. Open /$plugin to see what works without it." \

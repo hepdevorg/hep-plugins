@@ -44,37 +44,31 @@ my %harnesses = (
     name => 'Claude Code',
     dir => 'plugins',
     config => '`~/.claude/settings.json`, `~/.claude.json`',
-    registry_kinds => 'skills and agents',
   },
   omp => {
     name => 'omp',
     dir => 'omp',
     config => q{omp's `config.yml`, `mcp.json`, `models.yml` or extensions},
-    registry_kinds => 'agents',
   },
   pi => {
     name => 'Pi',
     dir => 'pi',
     config => q{Pi's `settings.json`, `mcp.json`, `models.json` or extensions},
-    registry_kinds => 'skills',
   },
   opencode => {
     name => 'OpenCode',
     dir => 'opencode',
     config => q{OpenCode's `opencode.json`, its plugins or its MCP servers},
-    registry_kinds => 'skills and agents',
   },
   codex => {
     name => 'Codex',
     dir => 'codex',
     config => q{Codex's `config.toml`, its profiles or its MCP servers},
-    registry_kinds => 'skills and agents',
   },
   hermes => {
     name => 'Hermes Agent',
     dir => 'hermes',
     config => q{Hermes's plugins, model providers or profile configuration},
-    registry_kinds => 'skills',
     plugin_provider => 1,
     templates => 1,
   },
@@ -82,7 +76,6 @@ my %harnesses = (
     name => 'OpenClaw',
     dir => 'openclaw',
     config => q{OpenClaw's plugins, credentials, agent profiles or Gateway configuration},
-    registry_kinds => 'skills',
     plugin_provider => 1,
     templates => 1,
   },
@@ -90,7 +83,6 @@ my %harnesses = (
     name => 'GitHub Copilot CLI',
     dir => 'copilot',
     config => q{Copilot CLI's `~/.copilot` (its `providers.json`, `mcp-config.json`, plugins and settings)},
-    registry_kinds => 'skills and agents',
     templates => 1,
   },
   # hep has no Gateway install for Cursor, Kiro and Antigravity, and a Registry install (skills) only for Cursor:
@@ -99,7 +91,6 @@ my %harnesses = (
     name => 'Cursor CLI',
     dir => 'cursor',
     config => q{Cursor's `~/.cursor` or `.cursor` (its `mcp.json`, plugins and settings)},
-    registry_kinds => 'skills',
     templates => 1,
   },
   kiro => {
@@ -243,7 +234,6 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
     harness => $harness,
     harness_name => $h->{name},
     harness_config => $h->{config},
-    $h->{registry_kinds} ? (registry_kinds => $h->{registry_kinds}) : (),
     hepm_url => $hepm_url{$env},
     gateway_prod => $gateway_url{prod},
     gateway_qa => $gateway_url{qa},
@@ -289,11 +279,9 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
   }->{$harness} // $vars{hepm_sign_in};
   $vars{gateway_url} = $gateway_url{$env} if $plugin_provider || $antigravity;
   if ($plugin_provider) {
-    $vars{registry_flag} = '--skill';
     $vars{gateway_key} = $env eq 'prod' ? 'HEPOS_GATEWAY_API_KEY' : 'HEPOS_QA_GATEWAY_API_KEY';
     $vars{realm} = $env eq 'prod' ? 'prod' : 'qa.hep.dev';
   } elsif ($copilot || $cursor || $kiro || $antigravity) {
-    $vars{registry_flag} = '--skill' if $cursor;
     $vars{install_command} = {
       copilot => "`copilot plugin marketplace add hepdevorg/hep-plugins`, then `copilot plugin install $plugin\@hepos`",
       cursor => "run `cursor-agent plugin marketplace add https://github.com/hepdevorg/hep-plugins`, "
@@ -308,7 +296,6 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
         : q{OpenCode's configuration directory (`${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-~/.config}/opencode}`)};
       $vars{gateway_module} = $harness eq 'opencode' ? 'plugin' : 'extension';
     }
-    $vars{registry_flag} = { omp => '--agent', pi => '--skill' }->{$harness} if $harness ne 'opencode';
   }
   $vars{plugin_update} = {
     'claude-code' => "`claude plugin marketplace update hepos && claude plugin update $plugin\@hepos` in a terminal (with the session's `CLAUDE_CONFIG_DIR`, if it has one), then `/reload-plugins` in Claude Code",
@@ -367,8 +354,8 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
       # Pinned skills also describe installers for other harnesses. Keep their
       # content intact but identify this harness's connection and privacy boundary.
       my $note = "In $h->{name} ($env), use `$skills{setup}` for connections and `$skills{doctor}` for checks. "
-        . "Use `$vars{provider}` from the plugin, `$hepm_name` via native OAuth, and Registry search through hepm. "
-        . "`hep install registry` can install skills here; do not run `hep install gateway` or `hep install hepm` for this harness. Never expose local state or perform owner actions from shared chat.";
+        . "Use `$vars{provider}` from the plugin, `$hepm_name` via native OAuth, and approved skills and agents through hepm. "
+        . "Do not use `hep install` for this harness. Never expose local state or perform owner actions from shared chat.";
       $note .= " In a private session with the owner, recall without being asked. Where others can read the session, use Brain only when the owner asks. Do the same in a repository whose `.brain.yaml` has `enabled: false`."
         if $skill eq 'hepos-brain';
       $text =~ s/\A(---\n.*?^---\n)/$1\n$note\n/ms;
@@ -484,16 +471,16 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
     spew("$out/hooks/hooks.json", slurp("$src/hooks/hooks.json"));
     copy_executable("$src/scripts/brain-decline", "$out/scripts/brain-decline");
     copy_executable("$src/scripts/apart", "$out/scripts/apart");
-    spew("$out/hooks/panel.ts", render(slurp("$src/hooks/panel.ts"), \%vars, \%conditions, \%skills, 'src/hooks/panel.ts'));
+    spew("$out/hooks/$_", render(slurp("$src/hooks/$_"), \%vars, \%conditions, \%skills, "src/hooks/$_")) for qw(panel.ts state.d.ts);
     # What the panel shares with omp and Pi, without the parts that need Node.js.
-    spew("$out/scripts/$_.ts", slurp("$src/scripts/$_.ts")) for qw(brain-file brain-setup claude-host claude-live clipboard hep-tools hub ink panel-layout panel-state panel-steps report session-usage spend-view);
+    spew("$out/scripts/$_.ts", slurp("$src/scripts/$_.ts")) for qw(brain-file brain-setup claude-host claude-live clipboard hep-tools hub ink openers panel-layout panel-state panel-steps report session-usage spend-view);
   } else {
     spew("$out/package.json", package_json(package_fields($harness, $env, '.')));
     # OpenCode finds the parts of a local plugin directory by these names when it does not read package.json.
     my ($module, $file) = $harness eq 'opencode' ? ('opencode.ts', 'server.ts') : ('extension.ts', "$plugin.ts");
     spew("$out/$file", render(slurp("$src/$module"), \%vars, \%conditions, \%skills, "src/$module"));
     spew("$out/tui.ts", render(slurp("$src/opencode-tui.ts"), \%vars, \%conditions, \%skills, 'src/opencode-tui.ts')) if $harness eq 'opencode';
-    for my $part (qw(brain-file brain-setup browser checkout clipboard diagnostics hep-tools hub ink panel panel-layout panel-state panel-steps panel-view report session-usage spend-view), $harness eq 'omp' ? 'lesson' : (), "$harness-live") {
+    for my $part (qw(brain-file brain-setup browser checkout clipboard diagnostics hep-tools hub ink openers panel panel-layout panel-state panel-steps panel-view report session-usage spend-view), $harness eq 'omp' ? 'lesson' : (), "$harness-live") {
       spew("$out/scripts/$part.ts", slurp("$src/scripts/$part.ts"));
     }
   }

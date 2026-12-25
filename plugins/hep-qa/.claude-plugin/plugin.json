@@ -8,5 +8,6 @@
   "homepage": "https://github.com/hepdevorg/hep-plugins#readme",
   "repository": "https://github.com/hepdevorg/hep-plugins",
   "license": "MIT",
-  "keywords": ["hepos", "gateway", "mcp", "brain", "registry"]
+  "keywords": ["hepos", "gateway", "mcp", "brain", "registry"],
+  "types": "./hooks/state.d.ts"
 }

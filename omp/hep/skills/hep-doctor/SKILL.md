@@ -1,6 +1,7 @@
 ---
 name: hep-doctor
 description: Diagnose hepos in omp without making changes. Use for a broken connection, wrong workspace, missing tools or skills, or to check what Setup still needs.
+metadata: {"internal": "true"}
 ---
 
 # Check hepos in omp
@@ -35,13 +36,13 @@ malformed reports. Use the report's `observed_at` with each `checks[]` item's `i
 `reason`, `source` and any `age_seconds`. Map an `action` only to a known local repair below. A stored
 credential (`cli.session` / `credential_present`) is not proof it still works.
 
-- Unknown command or unsupported flags (usage exit 2): check `hep version --json`. For older hep,
-  use native checks plus the optional legacy reads below. Never drop environment or profile to get a
+- Unknown command or unsupported flags (usage exit 2): hep needs an update
+  (`/skill:hep-setup`); go on with the native checks. Never drop environment or profile to get a
   result. Unsupported or absent fields stay unknown. Cancellation (130) is canceled, not a failure.
 - Only for requested live checks, with permission, add `--probe` to the same command. Bound remote
   reads, allow cancellation and stop on timeout. Offline, stale and failed refreshes are not passes;
   do not fall back to cached success or silently retry another way.
-- If older hep or a detail requires it, with the same permission use `hep status --json --env prod`
+- If a detail requires it, with the same permission use `hep status --json --env prod`
   and `hep workspaces list --json --env prod`. Limit status to the matching harness and scope.
   `gateway.session.signed_in` concerns hep's login only; distinguish an error from signed out.
   When the CLI is required and confirmed signed out, suggest `hep login --env prod` in the user's
@@ -50,6 +51,11 @@ credential (`cli.session` / `credential_present`) is not proof it still works.
   needs its owner or admin at `https://app.accounts.hep.dev/workspaces/<id>/products`, not another login.
 
 ## 2. Check the plugin's hepm connection
+
+Nothing of hepos may be there twice. A skill named `hepos-…` without this plugin's prefix, such as
+`hepos-brain`, or a server for https://gw.mcp.hep.dev/ besides `hep:hepm`, is a second copy of what this plugin brings:
+from an earlier hep, `npx skills` or by hand. Name each one and its folder or file. The user can delete it,
+or run `hep install` in a terminal, which removes what hep put there and names the rest.
 
 Look for the remote server `hep:hepm` (https://gw.mcp.hep.dev/). Check registration, activation, connection,
 authentication, permission, tool visibility and a successful entitled read separately. Preserve any
@@ -94,9 +100,11 @@ Selecting a different provider is valid. `sign_in.models.ok` can attest to a cat
 confirmed sign-in problem in login mode, use the native provider login in this session:
 `/login hep`. Use `/switch` for models. `/reload` refreshes context, not changed extensions.
 
-For Registry agents, inspect `registry.packages` for this harness and scope. `pending` is
-incomplete, no selection is valid, and installed does not mean loaded. Check for shadowing or drift.
-For requested missing installs or a deliberate change of picks, use the `/skill:hep-setup` skill.
+Approved skills and agents are optional (`/skill:hep-setup`), so none installed is normal.
+`registry.packages` lists the installed ones. `pending` is incomplete, and installed does not mean loaded. Check
+for shadowing or drift. The user repairs, updates or removes them with `hep skills --env prod`
+or `hep subagent --env prod`
+in their own terminal.
 
 Brain is optional. Check for `.brain.yaml` at the current git root. With `enabled: false` in it Brain is
 turned off there on purpose: report that and skip the rest of this Brain check. Otherwise, with permission, use

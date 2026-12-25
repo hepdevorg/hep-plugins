@@ -61,7 +61,7 @@ render = dict(id='brain.render', source='checkout', state='skipped', reason='con
 config = dict(id='brain.config', source='checkout', state='skipped', reason='not_configured')
 report['checks'] = [config, render]
 assert 'brain.render: configuration_unconfirmed' in run('doctor', report), 'what hep says of a repository without Brain'
-assert 'brain.config: not set up, or turned off, in this repository' in run('doctor', report)
+assert 'brain.config: not set up in this repository' in run('doctor', report)
 def brain():
     # What `hermes hep-qa brain` prints.
     output = io.StringIO()
@@ -70,14 +70,10 @@ def brain():
     return output.getvalue()
 sys.modules['hermes_cli'] = types.ModuleType('hermes_cli')
 sys.modules['hermes_cli.config'] = types.SimpleNamespace(load_config_readonly=dict)
-Path('.git').mkdir()
 assert 'brain-init' in brain()
-Path('.brain.yaml').touch()
-assert 'brain-init' not in brain(), 'a repository that turned Brain off is not asked to set it up'
-Path('.brain.yaml').unlink()
-Path('.git').rmdir()
 config['reason'] = 'turned_off'
-assert 'brain.config: turned off in this repository' in run('doctor', report), 'as a later hep says it'
+assert 'brain.config: turned off in this repository' in run('doctor', report)
+assert 'brain-init' not in brain(), 'a repository that turned Brain off is not asked to set it up'
 row = dict(name='Acme', id='hidden-value', current=True, email='hidden-value@example.com')
 assert 'Acme' in run('workspace', dict(env='qa', workspaces=[row]))
 assert 'Acme' not in run('workspace', dict(env='prod', workspaces=[row]))

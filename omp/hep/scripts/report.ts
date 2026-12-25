@@ -43,6 +43,7 @@ const gateway = [
   ["failed", "invalid_key", "credential_store"],
   ["unavailable", "credential_unreadable", "credential_store"],
   ["stale", "key_changed", "credential_store"],
+  ["stale", "key_file_changed", "settings"],
   ["unavailable", "invalid_report", "extension_report"],
   ["unknown", "no_report", "extension_report"],
   ["unknown", "invalid_report_time", "extension_report"],
@@ -115,7 +116,7 @@ export const facts = {
 
 type Fact = (typeof facts)[keyof typeof facts][number];
 // unread: hep answered with a reason that this version does not know.
-export type Check = { state: Fact[0]; reason: Fact[1] | "unread"; source: Fact[2]; workspace_id?: string; age_seconds?: number };
+export type Check = { state: Fact[0]; reason: Fact[1] | "unread"; source: Fact[2]; workspace_id?: string; age_seconds?: number; installed?: number };
 export type Report = { status: "ok" | "missing" | "unsupported" | "incompatible" | "failed" | "cancelled"; checks: Map<string, Check> };
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -138,6 +139,8 @@ function readCheck(id: keyof typeof facts, row: Record<string, unknown>, probe: 
     if (typeof workspace_id !== "string" || !uuid.test(workspace_id) || workspace_id === "00000000-0000-0000-0000-000000000000") return;
     check.workspace_id = workspace_id.toLowerCase();
   } else if (workspace_id !== undefined) return;
+  // How many approved skills and agents. An answer without the number still counts.
+  if (id === "registry.installs" && Number.isSafeInteger(row.installed) && Number(row.installed) >= 0) check.installed = Number(row.installed);
   return check;
 }
 

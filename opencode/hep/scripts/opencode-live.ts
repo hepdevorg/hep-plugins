@@ -124,7 +124,7 @@ export function openCodeActions({ client, data, keymap, ui }: OpenCode, { provid
       if (now.state !== "connecting" && !(just && now.state === "signed_out" && i < 25)) return now;
       await sleep(200);
     }
-    return { state: "failed", why: "hepm took too long to answer" };
+    return { state: "failed", why: "MCP took too long to answer" };
   }
 
   // The newest answer that came over hepos, in this session or in the one that ended last. A message that the person
@@ -156,8 +156,8 @@ export function openCodeActions({ client, data, keymap, ui }: OpenCode, { provid
       slugs: listed.map(model => model.id), count: listed.length, elsewhere: !chosen && all.some(model => model.providerID !== provider), gone: ours && listed.length > 0 && !listed.some(model => model.id === chosen.modelID),
     };
     const integration = integrations.find(({ id }) => id === provider);
-    // With a workspace key hep writes the models into the settings, and there is no sign-in.
-    if (!integration) return { ...facts, last, ...(listed.length ? { state: "unchecked", key: true } : { state: "missing" }) };
+    // With a workspace key hep writes the models into the settings. OpenCode then offers to type a key, and no sign-in.
+    if (!integration?.methods.some(({ type }) => type === "oauth")) return { ...facts, last, ...(listed.length ? { state: "unchecked", key: true } : { state: "missing" }) };
     // The one in use comes first.
     const [connection] = integration.connections;
     if (!connection) return { ...facts, state: "signed_out" };

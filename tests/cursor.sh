@@ -65,7 +65,7 @@ check 'Cursor CLI: offers Brain for the first workspace' contains "$context" 'It
 check 'Cursor CLI: keeps repository paths private' lacks "$context" "$case_dir"
 run_cursor "$case_dir/another repo"
 check 'Cursor CLI: offers Brain once per repository' eq "$context" ''
-check 'Cursor CLI: never tries to refresh Gateway models' eq "$(calls 'models-only')" 0
+check 'Cursor CLI: never tries to refresh Gateway models' eq "$(calls 'gateway refresh')" 0
 
 new_case cursor-update cursor/hep
 signed_in prod

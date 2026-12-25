@@ -14,7 +14,7 @@ check 'environment conflict: one warning naming the other plugin' \
 check 'environment conflict: the warning points at /hep:doctor' contains "$context" '/hep:doctor'
 check 'environment conflict: no Setup line' lacks "$context" 'not set up'
 sleep 0.3
-check 'environment conflict: no Model refresh (it would write the other environment'"'"'s models)' eq "$(calls 'models-only')" 0
+check 'environment conflict: no Model refresh (it would write the other environment'"'"'s models)' eq "$(calls 'gateway refresh')" 0
 
 sign_in_ended prod "$claude_code_install"
 for start in first next; do

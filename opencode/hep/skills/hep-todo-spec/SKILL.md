@@ -1,6 +1,7 @@
 ---
 name: hep-todo-spec
 description: Turn the current conversation into a spec and publish it as a plan on hepos Todo, without another interview. Use when a person asks to write, publish or save the spec of what was discussed and hepos Todo is the tracker.
+metadata: {"internal": "true"}
 ---
 
 # Write the spec

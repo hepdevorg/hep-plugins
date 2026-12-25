@@ -20,7 +20,7 @@ const width = s => Array.from(s.replace(/\x1b\[[\d;]*m|\p{Mark}/gu, "").replace(
 // Plain words unless a test asks for the emoji: they have to be complete without them.
 Object.assign(process.env, { LC_ALL: "C", TERM: "xterm-256color" });
 // Never this computer's clipboard or terminal: a test names the programs it wants.
-for (const name of ["NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "WSL_DISTRO_NAME", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "TMUX", "STY", "ZELLIJ"]) delete process.env[name];
+for (const name of ["NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "WSL_DISTRO_NAME", "WSL_INTEROP", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "TMUX", "TERN_PANE", "STY", "ZELLIJ"]) delete process.env[name];
 Object.defineProperty(process.stdout, "isTTY", { value: false, writable: true });
 const session = { input: 182_000, cached: 142_000, output: 9400, cost: .42, hidden: false, models: [{ name: "claude-opus-5-5", ours: false, input: 182_000, cached: 142_000, output: 9400, cost: .42 }] };
 const overview = (more = {}) => ({
@@ -63,15 +63,16 @@ case "$1 $2" in
  [ "$3" = --check ] && { [ -f $d/drift ] && exit 4; exit 0; }
  [ -f $d/syncfail ] && { read -r code said < $d/syncfail; echo "hep: $said" >&2; echo 'hep: warning: something else' >&2; exit \${code:-1}; }
  echo x >> AGENTS.md; echo x >> CLAUDE.local.md; [ -f $d/moves ] && echo ${beta} > $d/current;;
-"install gateway") case " $* " in *" --dry-run "*) echo '{"harnesses":[{"files":["~/.omp/agent/extensions/x/index.ts"]}]}';; *) echo '{}';; esac;;
+"install --harness") [ -f $d/refuses ] && exit 4; case " $* " in *" --dry-run "*) cat $d/plan 2>/dev/null || echo '{"harnesses":[{"state":"new","files":["~/.omp/agent/extensions/x/index.ts"]}]}';; *) echo '{}';; esac;;
 esac
 exit 0
 `, { mode: 0o700 });
   let component, size = { cols: 80, rows: 24 }, prompt = "", command;
-  const notices = [], opened = [], status = [];
+  const notices = [], opened = [], status = [], drawn = [];
   const ui = {
     notify: message => notices.push(message), setStatus: (...args) => status.push(args), getEditorText: () => prompt, setEditorText(s) { prompt = s; },
-    async custom(factory, { signal }) {
+    async custom(factory, { signal, ...options }) {
+      drawn.push(options);
       const { promise, resolve, reject } = Promise.withResolvers();
       signal.addEventListener("abort", () => reject(signal.reason), { once: true });
       component = factory({ requestRender() {}, size: () => size, ...more.terminal }, { fg: (_, s) => s, bg: (_, s) => s, bold: s => s }, {}, resolve);
@@ -90,7 +91,7 @@ exit 0
   const press = (...keys) => { for (const key of keys) component.handleInput({ up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", enter: "\r", esc: "\x1b" }[key] ?? key); };
   const focus = async label => { await until(/Connections/); for (let i = 0; i < 12 && !new RegExp(`› . ${label}`).test(shown()); i++) press("down"); await until(new RegExp(`› . ${label}`)); };
   return {
-    ctx, root, put, notices, opened, status, shown, until, press, focus, reset, yes: () => press("up", "enter"), pages: () => existsSync(join(cwd, "pages")) ? readFileSync(join(cwd, "pages"), "utf8").trim().split("\n").length : 0,
+    ctx, root, put, notices, opened, status, drawn, shown, until, press, focus, reset, yes: () => press("up", "enter"), pages: () => existsSync(join(cwd, "pages")) ? readFileSync(join(cwd, "pages"), "utf8").trim().split("\n").length : 0,
     bin: (name, script) => writeFileSync(join(bin, name), script.replaceAll("$d", cwd), { mode: 0o700 }), size: (cols, rows) => { size = { cols, rows }; },
     has: name => existsSync(join(cwd, name)), log: () => { try { return readFileSync(join(cwd, "log"), "utf8"); } catch { return ""; } },
     open: (args = "") => { const done = command.handler(args, ctx); return done; }, isOpen: () => component !== undefined,
@@ -98,11 +99,24 @@ exit 0
   };
 }
 
+test("in a Tern pane omp draws the panel as a full page, whose width is the one it tells", async t => {
+  t.after(() => { delete process.env.TERN_PANE; delete process.env.TMUX; });
+  const pi = { harness: "pi", environment: "qa", provider: "hep-qa-infra", server: "hepm-qa" }, wide = { overlay: true, overlayOptions: { width: "100%", anchor: "bottom-center" } };
+  for (const [target, env, options] of [[omp, {}, { overlay: true }], [omp, { TERN_PANE: "7" }, { overlay: true, fullscreen: true }], [omp, { TERN_PANE: "7", TMUX: "/tmp/tmux,1,0" }, { overlay: true }], [pi, { TERN_PANE: "7" }, wide]]) {
+    delete process.env.TERN_PANE; delete process.env.TMUX;
+    Object.assign(process.env, env);
+    const f = fixture(t, { target }), done = f.open();
+    await f.until(/Connections/); f.press("esc"); await done;
+    assert.deepEqual(f.drawn, [options], JSON.stringify(env));
+  }
+});
+
 test("the panel paints before hep answers, then fills in, and closing stops the reads", async t => {
   const f = fixture(t);
-  f.put("linger", "");
+  f.put("linger", ""); f.put("held", "");
   const done = f.open();
   await f.until(/Checking…/);
+  rmSync(join(f.root, "../held"));
   await f.until(/Spend +Budget[^]*Session|Spend +Month +charged by hepos \$45\.60/);
   assert.match(f.shown(), /◆ Approvals +2 waiting for you/);
   assert.match(f.shown(), /1 thing needs you/);
@@ -135,7 +149,7 @@ test("spending is always the first row, and focus starts on what needs the perso
   assert.deepEqual([calm.items[0].id, calm.start, calm.headline], ["spend", "spend", "Nothing needs you"]);
   const f = fixture(t, { live: { ...connected, mcp: { state: "signed_out" } }, actions: { session: () => session } });
   const done = f.open();
-  await f.until(/› ▲ hepm/);
+  await f.until(/› ▲ MCP/);
   const lines = (await f.until(/\$45\.60/)).split("\n");
   assert.ok(lines.findIndex(l => / Spend /.test(l)) < lines.findIndex(l => /need you/.test(l)));
   assert.match(lines.join("\n"), /Budget +▰+▱+ +45% of \$100\.00 monthly · resets Jan 1\n +Session 182k in · 9\.4k out · \$0\.42 · not hepos\n/);
@@ -196,8 +210,8 @@ test("this session is counted by model from the harness's records and kept apart
 test("what nobody checked is named, in the headline and when the connections are folded, and never counts as fine", async t => {
   const calm = { approvals: { state: "ok", waiting: 0 } }, says = (more, state) => { const { headline, tone } = hub({ ...calm, ...more }, state); return [headline, tone]; };
   assert.deepEqual(says(), ["Nothing needs you", "ok"]);
-  assert.deepEqual(says({}, { live: { ...connected, mcp: { state: "unknown" } } }), ["Not checked: hepm", "off"]);
-  assert.deepEqual(says({}, { live: { mcp: { state: "unknown" }, gateway: { ...connected.gateway, state: "unchecked" } } }), ["Not checked: Gateway, hepm", "off"]);
+  assert.deepEqual(says({}, { live: { ...connected, mcp: { state: "unknown" } } }), ["Not checked: MCP", "off"]);
+  assert.deepEqual(says({}, { live: { mcp: { state: "unknown" }, gateway: { ...connected.gateway, state: "unchecked" } } }), ["Not checked: Gateway, MCP", "off"]);
   assert.deepEqual(says({}, { live: { ...connected, mcp: { state: "connecting" } } }), ["Checking…", "busy"]);
   assert.deepEqual(says({ approvals: { state: "unavailable" } }), ["Not checked: Approvals", "off"]);
   assert.deepEqual(says({ spending: { state: "unavailable" } }), ["Not checked: Spend", "off"]);
@@ -207,8 +221,8 @@ test("what nobody checked is named, in the headline and when the connections are
   const f = fixture(t, { live: { ...connected, mcp: { state: "unknown" } } }), done = f.open();
   await f.until(/Workspace +Acme/);
   f.size(48, 14);
-  assert.match(f.shown(), /· hepm: not checked/);
-  assert.doesNotMatch(f.shown(), /hepm[^·\n]*: nothing to do/);
+  assert.match(f.shown(), /· MCP: not checked/);
+  assert.doesNotMatch(f.shown(), /MCP[^·\n]*: nothing to do/);
   f.press("esc"); await done;
 });
 
@@ -284,15 +298,15 @@ test("a 401 leads to one question, then the sign-in, then the tools, with no res
     async signInMcp(_, signal, opened) { steps.push("sign in"); opened("https://id/authorize"); await sleep(30); return { state: "connected", tools: 14 }; },
   } });
   const done = f.open();
-  await f.until(/› ▲ hepm +Signed out +⏎ Sign in/);
+  await f.until(/› ▲ MCP +Signed out +⏎ Sign in/);
   f.press("enter");
-  await f.until(/Sign in to hepm\?/);
+  await f.until(/Sign in to MCP\?/);
   assert.match(f.shown(), /Opens your browser/);
   assert.deepEqual(steps, []);
   f.yes();
   await f.until(/Finish the sign-in in your browser/);
-  await f.until(/hepm +14 tools ready/);
-  await f.until(/Nothing needs you +hepm is connected/);
+  await f.until(/MCP +14 tools ready/);
+  await f.until(/Nothing needs you +MCP is connected/);
   f.press("esc"); await done;
 });
 
@@ -302,15 +316,15 @@ test("canceling the question starts nothing, and Esc during the sign-in stops it
     signInMcp: (_, signal) => { started++; return new Promise(resolve => signal.addEventListener("abort", () => { stopped = true; resolve({ state: "signed_out" }); })); },
   } });
   const done = f.open("doctor");
-  await f.until(/› ▲ hepm/);
-  f.press("enter"); await f.until(/Sign in to hepm\?/);
+  await f.until(/› ▲ MCP/);
+  f.press("enter"); await f.until(/Sign in to MCP\?/);
   f.press("esc"); await f.until(/things? needs? you/);
   assert.equal(started, 0);
-  f.press("enter"); await f.until(/Sign in to hepm\?/);
+  f.press("enter"); await f.until(/Sign in to MCP\?/);
   f.yes(); await f.until(/Esc Cancel/);
   f.press("esc"); await f.until(/Sign-in canceled/);
   assert.deepEqual([started, stopped], [1, true]);
-  assert.match(f.shown(), /hepm +Signed out/);
+  assert.match(f.shown(), /MCP +Signed out/);
   f.press("esc"); await done;
 });
 
@@ -318,7 +332,7 @@ test("without the harness's own steps a row prepares its command and keeps a dra
   const f = fixture(t, { live: { ...signedOut, mcp: { state: "unknown" } }, actions: { can: () => ({ mcp: false, gatewayRefresh: false, gatewaySignIn: false, models: false }) } });
   let done = f.open();
   f.prompt = "my draft";
-  await f.focus("hepm");
+  await f.focus("MCP");
   f.press("enter");
   await f.until(/Your draft is kept\. Run \/mcp test hep-qa:hepm yourself/);
   assert.equal(f.prompt, "my draft");
@@ -336,8 +350,8 @@ test("without the harness's own steps a row prepares its command and keeps a dra
 test("a server that is not ours offers no sign-in", async t => {
   const f = fixture(t, { live: { ...connected, mcp: { state: "other" } }, actions: { signInMcp: () => assert.fail("signed in"), reconnectMcp: () => assert.fail("connected") } });
   const done = f.open();
-  await f.until(/hepm +Name taken by another server/);
-  await f.focus("hepm"); f.press("enter"); await done;
+  await f.until(/MCP +Name taken by another server/);
+  await f.focus("MCP"); f.press("enter"); await done;
   assert.equal(f.prompt, "/mcp list");
 });
 
@@ -403,6 +417,38 @@ test("choosing a hepos model switches this session after a pick, not before", as
 
 const linked = { approvals: { state: "ok", waiting: 2, more: false, items: [{ title: "First" }, { title: "Second" }], url: "https://approvals.qa.hep.dev/proposals?queue=mine" },
   brain: { state: "ok", entries: 128, project: { slug: "launch", exists: true }, url: "https://brain.qa.hep.dev/brain" }, todo: { state: "ok", scope: "workspace", decisions: 1, items: [{ title: "Which region?" }], url: "https://todo.qa.hep.dev/inbox" } };
+test("m does what Enter does on the Gateway row, from every row, and is a letter in a search", async t => {
+  const f = fixture(t, { answer: overview(linked), actions: { models: () => [{ id: "opus", name: "Claude Opus" }, { id: "mini", name: "GPT mini" }] } }), done = f.open();
+  await f.until(/Workspace +Acme/); await f.until(/r Refresh +m Model +Esc Close/);
+  await f.focus("Approvals");
+  f.press("m", "m");
+  // One chooser. The second m came to its search.
+  await f.until(/Choose a hepos model/);
+  assert.match(f.shown(), /Search m/); assert.match(f.shown(), /GPT mini/); assert.doesNotMatch(f.shown(), /Claude Opus|m Model/);
+  f.press("esc"); await f.until(/At a glance/);
+  assert.match(f.shown(), /› . Approvals/, "the focus stays");
+  f.press("right"); await f.until(/Details|Esc Back/); f.press("m"); assert.doesNotMatch(f.shown(), /Choose a hepos model/);
+  f.press("esc"); await f.until(/At a glance/);
+  // It goes first where the keys do not fit, and Details goes last.
+  for (const [cols, keys] of [[80, /⏎ Open +→ Details +r Refresh +m Model +Esc Close/], [57, /⏎ Open +→ Details +r Refresh +Esc Close/], [48, /⏎ Open +→ Details +Esc Close/]]) { f.size(cols, 40); assert.match(f.shown(), keys); }
+  f.press("esc"); await done;
+});
+
+test("m signs in or sets up first where the Gateway row needs that, once, and is no key without a step there", async t => {
+  let asked = 0;
+  const gateway = more => ({ ...connected, gateway: { ...connected.gateway, ...more } });
+  const f = fixture(t, { live: gateway({ state: "signed_out" }), actions: { signInGateway: () => { asked++; return new Promise(() => {}); } } }), done = f.open();
+  await f.focus("Approvals");
+  f.press("m", "m"); await f.until(/Sign in to the Gateway\?[^]*› +Cancel/);
+  f.press("up", "enter"); await f.until(/Starting the sign-in|Finish the sign-in/); f.press("m", "m");
+  assert.equal(asked, 1);
+  f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
+  const none = fixture(t, { live: gateway({ state: "off" }) }), ended = none.open();
+  await none.until(/● Workspace +Acme/); await none.until(/● Brain/); await none.focus("Approvals"); assert.doesNotMatch(none.shown(), /m Model/);
+  const before = none.shown(); none.press("m"); await sleep(20); assert.equal(none.shown(), before);
+  none.press("esc"); await ended;
+});
+
 // A panel with those pages, on a computer with a clipboard, or one whose program fails.
 function opening(t, openPage, clipboard = "cat > $d/copy") {
   process.env.DISPLAY = ":77"; t.after(() => { delete process.env.DISPLAY; });
@@ -712,8 +758,82 @@ test("setting up models previews the files, asks, and passes the running profile
   await f.until(/hep writes:[^]*extensions\/x\/index\.ts/);
   assert.doesNotMatch(f.log(), /--yes/);
   f.yes(); await f.until(/Restart to load the models/);
-  assert.match(f.log(), /install gateway --harness omp --env qa --omp-profile fallback --json --yes/);
+  const install = "install --harness omp --env qa --omp-profile fallback --no-plugin --json";
+  assert.deepEqual(f.log().split("\n").filter(line => line.startsWith("install")), [`${install} --dry-run`, `${install} --yes`]);
   f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
+});
+
+test("models that are set up already are no failure, and a failure names the command that says why", async t => {
+  const f = fixture(t, { live: { ...connected, gateway: { ...connected.gateway, count: 0, state: "missing" } } });
+  f.put("plan", '{"harnesses":[{"id":"omp","state":"up_to_date","files":[],"changed":false}]}');
+  const done = f.open();
+  await f.focus("Gateway"); f.press("enter");
+  await f.until(/hepos models are already set up\.[^]*Restart omp to load them\./);
+  f.press("esc"); await f.until(/At a glance/);
+  f.put("refuses", ""); f.press("enter");
+  await f.until(/hep could not prepare this\.[^]*run in a terminal:\s+hep install --harness omp --env qa --omp-profile fallback/);
+  assert.doesNotMatch(f.log(), /--yes/);
+  f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
+});
+
+const approved = { state: "ok", skills: 12, subagents: 3, url: "https://registry.qa.hep.dev/" };
+const registryRow = (harness, registry, check = { state: "ok", reason: "empty" }, more = {}) => describe({ target: { ...omp, harness, profile: harness === "omp" ? "fallback" : undefined }, live: connected, can: {}, now: 0,
+  report: { status: "ok", checks: new Map([["cli.session", { state: "ok", reason: "credential_present" }], ["registry.installs", check]]) },
+  overview: readOverview(JSON.stringify(overview({ registry })), "qa", 0), ...more }).items.find(i => i.id === "registry");
+
+test("the Registry row counts what the workspace approved, calmly, and says how the agent gets it", () => {
+  const says = (registry, check) => { const { value, tone, health, action } = registryRow("claude-code", registry, check); return [value, tone, health, action]; };
+  assert.deepEqual(says(approved, { state: "ok", reason: "installed", installed: 2 }), ["12 skills and 3 subagents approved · 2 installed", "ok", "fine", "Open"]);
+  assert.deepEqual(says(approved), ["12 skills and 3 subagents approved", "ok", "fine", "Open"]);
+  assert.deepEqual(says({ ...approved, skills: 1, subagents: 1 }), ["1 skill and 1 subagent approved", "ok", "fine", "Open"]);
+  assert.deepEqual(says({ ...approved, subagents: 0, more: true }), ["12+ skills approved", "ok", "fine", "Open"]);
+  assert.deepEqual(says({ ...approved, skills: undefined }), ["3 subagents approved", "ok", "fine", "Open"]);
+  assert.deepEqual(says({ ...approved, skills: 0, subagents: 0 }), ["Nothing approved yet", "off", "fine", "Open"]);
+  assert.deepEqual(says({ state: "ok", url: "https://evil.example/" }), ["Count not known", "off", "unchecked", undefined]);
+  assert.deepEqual(says(approved, { state: "pending", reason: "install_incomplete" }).slice(1, 3), ["ok", "fine"], "never an alarm");
+  assert.deepEqual(says({ state: "unavailable" }), ["No answer right now", "off", "unchecked", undefined]);
+  assert.deepEqual(says({ state: "signed_out" }), ["No access with this sign-in", "off", "unavailable", undefined]);
+  // Without the counts it says what hep installed, as before.
+  assert.deepEqual(says(undefined, { state: "ok", reason: "installed" }), ["Approved skills and agents installed", "ok", "fine", undefined]);
+  assert.deepEqual(registryRow("claude-code", approved, { state: "ok", reason: "installed", installed: 2 }).brief, ["12 skills and 3 subagents approved", "12 skills · 3 subagents"]);
+  const commands = { omp: ["hep skills --env qa", "hep subagent --env qa"], pi: ["hep skills --env qa"], opencode: ["hep skills --env qa", "hep subagent --env qa"], "claude-code": ["hep skills --env qa", "hep subagent --env qa"] };
+  for (const [harness, list] of Object.entries(commands)) {
+    const { detail, facts } = registryRow(harness, approved, { state: "ok", reason: "installed", installed: 2 });
+    assert.equal(detail, "Ask your agent to find and install one for you.");
+    assert.match(facts[0], /^For example: "Find a skill for .* and install it\."$/);
+    assert.match(facts[1], /has 2 of them installed\.$/);
+    assert.deepEqual(facts.slice(2), ["To pick them yourself, run in a terminal:", ...list]);
+  }
+});
+
+test("Enter on the Registry row opens its site without a page in between, and Details name the commands", async t => {
+  const f = fixture(t, { answer: overview({ registry: approved }) });
+  const done = f.open("registry");
+  await f.until(/Registry +12 skills and 3 subagents approved +⏎ Open/);
+  f.press("enter"); await f.until(/Opening hepos Registry in your browser/);
+  assert.deepEqual(f.opened, ["https://registry.qa.hep.dev/"]);
+  assert.match(f.shown(), /At a glance/);
+  f.press("right");
+  const page = await f.until(/For example/);
+  assert.match(page, /› +Open/);
+  assert.match(page, /run in a terminal:\n +hep skills --env qa\n +hep subagent --env qa\n/);
+  f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
+});
+
+test("every line of every page wraps at the edge, and a command that breaks still runs as copied", () => {
+  const { step, pane } = layout(width, { sign: s => s });
+  const lines = ["hep picks them in a terminal, because it asks about each one there. Run:", "", "hep install --harness omp --env qa --omp-profile fallback --force", "hep gateway refresh --harness claude-code --env qa", "claude plugin update hep-qa@hepos", "hep asks about each one there, and it needs your answer before it installs anything."];
+  const model = { hub: { env: "QA", items: [] }, focus: "" };
+  for (const cols of [48, 80]) for (const head of [undefined, "A heading that is long enough to need a second row on a narrow screen, too."]) {
+    const page = { title: "Registry", head, lines, done() {} };
+    for (const rows of [step(model, page, cols, 40).rows, pane({ ...model, page }, cols, 40), pane({ ...model, page }, cols, 9)]) {
+      const said = rows.map(({ line }) => line.map(([s]) => s).join(""));
+      for (const row of said) assert.ok(width(row) <= cols, `${cols}: ${row}`);
+      const copied = said.join("\n").replace(/ \\\n */g, " ");
+      for (const command of lines.filter(line => line.includes(" --"))) if (said.length > 12) assert.ok(copied.includes(command), `${cols}: ${copied}`);
+      assert.doesNotMatch(copied, /asks \\|there\. \\/, "only commands");
+    }
+  }
 });
 
 test("every width and height keeps the focused row, its action and a way out, in color and without", async t => {
@@ -743,7 +863,7 @@ test("a short screen folds the healthy connections before anything else, and ope
   f.size(80, 24);
   assert.match(f.shown(), /● Workspace +Acme[^]*● Gateway/);
   f.size(80, 19);
-  assert.match(f.shown(), /Spend[^]*Session[^]*hepm[^]*Approvals[^]*Decisions[^]*Brain[^]*● Workspace, Gateway, Registry: nothing to do/);
+  assert.match(f.shown(), /Spend[^]*Session[^]*MCP[^]*Approvals[^]*Decisions[^]*Brain[^]*● Workspace, Gateway, Registry: nothing to do/);
   await sleep(1);
   for (let i = 0; i < 12 && !/› . Gateway/.test(f.shown()); i++) f.press("down");
   assert.match(f.shown(), /Spend[^]*› ● Gateway +claude-opus-5-5/);
@@ -770,23 +890,23 @@ test("headless modes, subagents and a second open do nothing", async t => {
   assert.equal(f.isOpen(), false);
 });
 
-const failed = { ...connected, mcp: { state: "failed", why: "Could not reach hepm" } };
+const failed = { ...connected, mcp: { state: "failed", why: "Could not reach MCP" } };
 test("opening and refreshing only read hepm. Its own row connects again, after a question that starts on Cancel", async t => {
   let live = failed, connects = 0, reads = 0;
   const f = fixture(t, { answer: overview({ approvals: { state: "ok", waiting: 0 } }), actions: { live: async () => { reads++; return live; }, reconnectMcp: async () => { connects++; live = connected; return connected.mcp; } } });
   const done = f.open();
-  await f.until(/› ▲ hepm +Could not reach hepm +⏎ Try again/);
+  await f.until(/› ▲ MCP +Could not reach MCP +⏎ Try again/);
   f.press("r"); await f.until(/Refreshing/); await f.until(/needs you\n/);
   assert.ok(reads > 1);
   f.press("enter"); await f.until(/also for your other omp sessions[^]*may ask your model once[^]*› +Cancel/);
   f.press("enter"); await f.until(/thing needs you/);
   assert.equal(connects, 0);
   f.press("enter"); await f.until(/› +Cancel/); f.yes();
-  await f.until(/hepm +14 tools ready/);
-  await f.focus("hepm");
+  await f.until(/MCP +14 tools ready/);
+  await f.focus("MCP");
   f.press("r"); await f.until(/Refreshing/); await f.until(/needs you *\n/);
   assert.equal(connects, 1);
-  assert.match(f.shown(), /hepm +14 tools ready +⏎ Reconnect/);
+  assert.match(f.shown(), /MCP +14 tools ready +⏎ Reconnect/);
   f.press("esc"); await done;
 });
 
@@ -794,13 +914,13 @@ test("after an unfinished sign-in the row asks to sign in again, and can check f
   let signIns = 0, checks = 0;
   const f = fixture(t, { live: signedOut, actions: { signInMcp: async () => { signIns++; return { state: "signed_out", why: "The sign-in did not finish" }; }, reconnectMcp: async () => { checks++; return checks > 1 ? connected.mcp : { state: "signed_out" }; } } });
   const done = f.open();
-  await f.until(/› ▲ hepm +Signed out/); f.press("enter"); await f.until(/› +Cancel/);
+  await f.until(/› ▲ MCP +Signed out/); f.press("enter"); await f.until(/› +Cancel/);
   f.yes();
   await f.until(/The sign-in did not finish/);
-  f.press("enter"); await f.until(/Sign in to hepm\?[^]*Check again +if you signed in in another omp session[^]*Sign in[^]*› +Cancel/);
-  f.press("up", "up", "enter"); await f.until(/hepm still needs a sign-in/);
+  f.press("enter"); await f.until(/Sign in to MCP\?[^]*Check again +if you signed in in another omp session[^]*Sign in[^]*› +Cancel/);
+  f.press("up", "up", "enter"); await f.until(/MCP still needs a sign-in/);
   f.press("enter"); await f.until(/› +Cancel/); f.press("up", "up", "enter");
-  await f.until(/hepm +14 tools ready/);
+  await f.until(/MCP +14 tools ready/);
   assert.deepEqual([signIns, checks], [1, 2]);
   f.press("esc"); await done;
 });
@@ -809,8 +929,8 @@ test("a server that is still connecting is followed until its tools are there, w
   const states = [{ state: "connecting", pending: Promise.resolve() }, { state: "connecting", pending: Promise.resolve() }, connected.mcp];
   const f = fixture(t, { actions: { live: async () => ({ ...connected, mcp: states.length > 1 ? states.shift() : states[0] }), reconnectMcp: () => assert.fail("restarted") } });
   const done = f.open();
-  await f.until(/hepm +Connecting/);
-  await f.until(/hepm +14 tools ready/);
+  await f.until(/MCP +Connecting/);
+  await f.until(/MCP +14 tools ready/);
   f.press("esc"); await done;
 });
 
@@ -822,6 +942,7 @@ test("every row works while a slow service holds up a refresh", async t => {
   f.press("r"); await f.until(/Refreshing/);
   f.press("enter"); await f.until(/hepos\n +Month +\$45\.60/);
   f.press("esc"); await f.until(/At a glance/);
+  await sleep(300); // The report has answered long ago. Only the overview is still missing.
   f.press("r"); // Still the same refresh.
   rmSync(join(f.root, "../held")); await f.until(/^(?![^]*Refreshing)/);
   assert.equal(f.log().match(/^overview/gm).length, 2);
@@ -832,7 +953,7 @@ test("a second quick Enter agrees to nothing", async t => {
   const did = [], no = name => async () => { did.push(name); };
   const all = { signInMcp: no("hepm"), signInGateway: no("gateway"), reconnectMcp: no("connect"), models: () => [{ id: "gpt", name: "GPT" }], useModel: no("model") };
   const cases = [
-    ["hepm", { live: signedOut }], ["hepm", { live: connected }], ["Gateway", { live: { ...connected, gateway: { ...connected.gateway, state: "expired" } } }],
+    ["MCP", { live: signedOut }], ["MCP", { live: connected }], ["Gateway", { live: { ...connected, gateway: { ...connected.gateway, state: "expired" } } }],
     ["Gateway", { live: connected }], ["Gateway", { live: { ...connected, gateway: { ...connected.gateway, count: 0, state: "missing" } } }],
     ["Workspace", { answer: null, checks: '{"id":"cli.session","state":"failed","reason":"signed_out","source":"credential_store"}' }],
     ["Brain", { drift: true }],
@@ -867,8 +988,8 @@ async function signingIn(t, { env = {}, programs = {}, url = "https://hepm.examp
   for (const [name, script] of Object.entries(programs)) f.bin(name, `#!/bin/sh\necho "${name} $*" >> $d/clip\n${script}\n`);
   for (const [name, value] of Object.entries(env)) { process.env[name] = value; t.after(() => { delete process.env[name]; }); }
   const done = f.open();
-  await f.focus("hepm");
-  f.press("enter"); await f.until(/Sign in to hepm\?/);
+  await f.focus("MCP");
+  f.press("enter"); await f.until(/Sign in to MCP\?/);
   assert.equal(f.has("clip"), false, "nothing is copied before a yes");
   f.yes(); await f.until(/Finish the sign-in in your browser/);
   return { ...f, url, done, finish: () => finish({ state: "connected", tools: 3 }), clip: () => f.has("clip") ? readFileSync(join(f.ctx.cwd, "..", "clip"), "utf8") : "" };
@@ -917,7 +1038,7 @@ test("Esc keeps the clipboard as it is, whatever address comes later", async t =
   process.env.DISPLAY = ":77";
   t.after(() => { delete process.env.DISPLAY; });
   for (const [row, question, more] of [
-    ["hepm", /Sign in to hepm\?/, { live: { ...connected, mcp: { state: "signed_out" } } }],
+    ["MCP", /Sign in to MCP\?/, { live: { ...connected, mcp: { state: "signed_out" } } }],
     ["Gateway", /Sign in to the Gateway\?/, { live: { ...connected, gateway: { ...connected.gateway, state: "expired" } } }],
     ["Workspace", /Sign hep in to hepos\?/, { answer: overview({ workspace: undefined }), checks: signedOut }],
   ]) await t.test(row, async t => {
@@ -930,7 +1051,7 @@ test("Esc keeps the clipboard as it is, whatever address comes later", async t =
     const done = f.open();
     if (row === "Workspace") await f.until(/Workspace +Signed out/);
     await f.focus(row); f.press("enter"); await f.until(question); f.yes();
-    await f.until(/Asking hepm|Starting the sign-in/);
+    await f.until(/Asking MCP|Starting the sign-in/);
     for (let i = 0; row === "Workspace" && i < 200 && !f.has("ready"); i++) await sleep(10);
     f.press("esc"); await f.until(/canceled/);
     late?.();
@@ -1363,7 +1484,7 @@ test("space and a rule keep the sections apart at any size, and only healthy con
         : view(model, cells, new AbortController().signal)({ requestRender() {}, size: () => ({ rows }) }, plain, {}, () => {}).render(cols);
       const where = `${harness} ${cols}x${rows}`;
       assert.ok(lines.length <= rows && lines.every(l => cells(l) <= cols), where);
-      assert.match(lines.join("\n"), /Spend [^]*hepm +Signed out/, `${where}: spending and what needs the person stay`);
+      assert.match(lines.join("\n"), /Spend [^]*MCP +Signed out/, `${where}: spending and what needs the person stay`);
       const text = lines.join("\n");
       return { ...rhythm(lines, where), listed: /Gateway {2,}/.test(text), folded: /Gateway[^\n]*: nothing to do/.test(text), head: /At a glance/.test(text) };
     };
@@ -1435,18 +1556,18 @@ test("a Gateway with a workspace key is healthy and never offers a sign-in", () 
   const refused = row({ state: "refused" });
   assert.deepEqual([refused.action, refused.group], ["Refresh", "needs"]);
   assert.match(refused.detail, /its workspace key does not work/);
-  assert.match(refused.facts.join(), /hep install gateway --auth key --harness omp --env qa --omp-profile fallback/);
+  assert.match(refused.facts.join(), /run this in a terminal and delete the file:,hep install --harness omp --env qa --omp-profile fallback --auth key --key-stdin < key\.txt$/);
 });
 
 test("a question on a very short screen keeps its title, both answers and a way out", async t => {
   const f = fixture(t, { live: signedOut, actions: { signInMcp: () => assert.fail("signed in") } });
   const done = f.open();
-  await f.until(/› ▲ hepm/); f.press("enter"); await f.until(/Sign in to hepm\?/);
+  await f.until(/› ▲ MCP/); f.press("enter"); await f.until(/Sign in to MCP\?/);
   for (const [cols, rows] of [[80, 6], [48, 6], [48, 8], [48, 14]]) {
     f.size(cols, rows);
     const lines = f.shown().split("\n");
     assert.ok(lines.length <= rows, `${cols}x${rows}: ${lines.length} lines`);
-    assert.match(lines.join("\n"), /Sign in to hepm\?[^]*Opens your browser[^]*Sign in *\n[^]*› +Cancel[^]*Esc/);
+    assert.match(lines.join("\n"), /Sign in to MCP\?[^]*Opens your browser[^]*Sign in *\n[^]*› +Cancel[^]*Esc/);
   }
   f.press("esc"); await f.until(/2 things need you/); f.press("esc"); await done;
 });
@@ -1456,7 +1577,7 @@ test("a panel the harness cannot draw prints the same facts, and a broken one na
   const { custom } = f.ctx.ui;
   f.ctx.ui.custom = undefined;
   await f.open();
-  assert.match(f.notices[0], /hepos · QA · omp profile fallback\n[^]*hepm: 14 tools ready/);
+  assert.match(f.notices[0], /hepos · QA · omp profile fallback\n[^]*MCP: 14 tools ready/);
   f.ctx.ui.custom = async () => { throw new Error("private"); };
   await f.open();
   assert.equal(f.notices[1], "Panel unavailable. Terminal: hep doctor --harness omp --env qa --omp-profile fallback");

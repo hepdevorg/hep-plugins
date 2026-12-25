@@ -4,7 +4,7 @@
     "name": "hepdevorg",
     "url": "https://github.com/hepdevorg"
   },
-  "description": "hepos for omp: models through the hepos Gateway, hepm's tools including Brain, the workspace's Registry agents, and built-in skills that teach the agent hepos.",
+  "description": "hepos for omp: models through the hepos Gateway, hepm's tools including Brain, the skills and agents the workspace approved, and built-in skills that teach the agent hepos.",
   "plugins": [
     {
       "name": "hep",

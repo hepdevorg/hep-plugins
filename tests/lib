@@ -263,9 +263,9 @@ import { pathToFileURL } from "node:url";
 
 const [harness, extension, project, kind, hasUI, event, reason] = process.argv.slice(2);
 const { default: register } = await import(pathToFileURL(extension).href);
-const handlers = {}, execs = [], sent = [], notices = [], servers = [];
+const handlers = {}, execs = [], sent = [], notices = [], servers = [], commands = [];
 const api = {
-  registerCommand() {},
+  registerCommand(name) { commands.push(name); },
   on(name, handler) { (handlers[name] ??= []).push(handler); },
   async exec(command, args, options) {
     execs.push([command, ...args]);
@@ -276,7 +276,14 @@ const api = {
 };
 if (harness === "pi") {
   api.registerMcpServer = (name, config) => servers.push({ name, ...config });
-  api.getMcpServers = () => kind === "collision" ? [{ name: "hepm_qa" }] : [];
+  // twin: another copy of the plugin, loaded before this one.
+  const asked = {};
+  api.events = { emit: (channel, data) => { for (const handler of asked[channel] ?? []) handler(data); }, on: (channel, handler) => { (asked[channel] ??= []).push(handler); } };
+  const { argv } = process, off = argv.includes("--no-mcp");
+  // With --no-mcp Pi has no servers of extensions. The other copy is then a second load of this file.
+  if (off && kind === "twin") { register(api); for (const record of [commands, servers]) record.length = 0; for (const name in handlers) delete handlers[name]; }
+  api.getMcpServers = () => off ? [] : kind === "collision" ? [{ name: "hepm_qa" }]
+    : kind === "twin" ? [{ name: "hepm", config: { url: "https://gw.mcp.hep.dev/" }, extensionPath: "/first/pi/hep/hep.ts" }] : [];
 }
 register(api);
 const ctx = {
@@ -288,7 +295,7 @@ const ctx = {
 if (kind !== "none") ctx.agent = { kind };
 for (const handler of handlers[event] ?? []) await handler({ type: event, reason }, ctx);
 const events = Object.keys(handlers).sort().map((name) => [name, handlers[name].length]);
-console.log(JSON.stringify({ events, execs, sent, notices, servers }));
+console.log(JSON.stringify({ events, execs, sent, notices, servers, commands }));
 EOF
   for extension in "$case_dir"/plugin/*.ts; do :; done
   result=$(env -i PATH="$case_dir/bin:$case_path:$(dirname "$node")" HOME="$case_dir/home" FAKE_HEP="$case_dir/fake" \

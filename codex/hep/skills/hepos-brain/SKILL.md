@@ -1,6 +1,7 @@
 ---
 name: hepos-brain
 description: Recall Brain guidance before recurring work, verify provisional claims, record outcomes, capture a learning or human decision, challenge evidence, resolve objections, inspect activity, revert changes or sync repository instructions.
+metadata: {"internal": "true"}
 ---
 
 # hepos Brain

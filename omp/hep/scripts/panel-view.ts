@@ -1,6 +1,6 @@
 // Turns keys into choices, and draws the omp and Pi panel in the harness's own theme.
 import { inks, type Ink, type Theme } from "./ink.ts";
-import { layout, matching, type Model, type Page, type Row } from "./panel-layout.ts";
+import { layout, matching, picksModel, type Model, type Page, type Row } from "./panel-layout.ts";
 import { fit, text, type Cells } from "./panel-state.ts";
 
 export { matching };
@@ -11,7 +11,7 @@ export type Terminal = { requestRender(force?: boolean): void; size?(): { rows: 
 type Factory = (terminal: Terminal, theme: Theme, keys: Keys, done: (result: "close") => void) => {
   render(width: number): string[]; handleInput(data: string): void; invalidate(): void; dispose(): void;
 };
-export type Custom = (factory: Factory, options: { overlay: boolean; signal: AbortSignal }) => Promise<"close" | undefined>;
+export type Custom = (factory: Factory, options: { overlay: boolean; fullscreen?: boolean; signal: AbortSignal }) => Promise<"close" | undefined>;
 
 // omp hands rows raw input, not the parsed KeyEvent expected by its keybindings manager.
 function chord(data: string): string {
@@ -93,6 +93,7 @@ export function screen(model: Model, cells: Cells, ink: Pick<Ink, "sign">, termi
       } else if (enter.includes(key)) return model.act(model.focus);
       else if (key === "right" || key === "d") return model.more(model.focus);
       else if (key === "r") return model.refresh();
+      else if (key === "m" && picksModel(hub)) return model.act("gateway");
       else return;
       terminal.requestRender();
     },

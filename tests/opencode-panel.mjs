@@ -29,7 +29,7 @@ registerHooks({
 
 const acme = "99999999-1111-2222-3333-aaaaaaaaaaaa", provider = "hep-qa-infra", hepm = "hepm-qa";
 const queue = "https://approvals.qa.hep.dev/proposals?queue=mine", signIn = "https://hepm.example/authorize?state=private", gatewaySignIn = "https://id.example/authorize?state=private";
-const problems = [], names = ["PATH", "HOME", "TMPDIR", "DISPLAY", "WAYLAND_DISPLAY", "WSL_DISTRO_NAME", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "TMUX", "STY", "ZELLIJ", "NO_COLOR", "TERM", "LC_ALL", "XDG_CONFIG_HOME"];
+const problems = [], names = ["PATH", "HOME", "TMPDIR", "DISPLAY", "WAYLAND_DISPLAY", "WSL_DISTRO_NAME", "WSL_INTEROP", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "TMUX", "STY", "ZELLIJ", "NO_COLOR", "TERM", "LC_ALL", "XDG_CONFIG_HOME"];
 const before = names.map(name => [name, process.env[name]]), temporary = tmpdir();
 let loads = 0;
 afterEach(() => { effects.clear(); assert.deepEqual(problems.splice(0), []); });
@@ -39,7 +39,7 @@ const strict = (target, path) => new Proxy(target, { get(value, name) {
 } });
 const list = ({ reason, age = 5 }) => `,{"id":"gateway.catalog","state":"${age < 3600 ? "unknown" : "stale"}","reason":"${reason}","source":"extension_report","age_seconds":${age}}`;
 
-async function fixture(t, { plugin = "hep-qa", env = {}, server = { status: "needs_auth", error: "" }, config = [], connections = [], listed = "", installed = true, registry = "empty", far } = {}) {
+async function fixture(t, { plugin = "hep-qa", env = {}, server = { status: "needs_auth", error: "" }, config = [], connections = [], listed = "", installed = true, keyed = false, registry = "empty", far } = {}) {
   const dir = realpathSync(mkdtempSync(join(temporary, "opencode-panel-"))), bin = join(dir, "bin"), file = name => join(dir, name);
   for (const name of ["bin", "tmp", "repo", "second"]) mkdirSync(file(name));
   for (const name of names) delete process.env[name];
@@ -48,7 +48,7 @@ async function fixture(t, { plugin = "hep-qa", env = {}, server = { status: "nee
   writeFileSync(join(file("repo"), ".brain.yaml"), "version: 1\nproject: launch\n");
   const put = (name, text = "") => writeFileSync(file(name), text), read = name => existsSync(file(name)) ? readFileSync(file(name), "utf8") : "";
   const program = (name, script) => writeFileSync(join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o700 });
-  for (const name of ["xdg-open", "open"]) program(name, `echo "$1" >> ${dir}/opened`);
+  for (const name of ["xdg-open", "gio", "open"]) program(name, `echo "${name === "gio" ? "$2" : "$1"}" >> ${dir}/opened`);
   for (const name of ["xclip", "pbcopy"]) program(name, `cat > ${dir}/copy`);
   put("listed", listed);
   const overview = { schema: "hep.overview/v1", env: "qa", workspace: { id: acme, name: "Acme" }, brain: { state: "ok", entries: 128 }, todo: { state: "unsupported" }, approvals: { state: "ok", waiting: 2, items: [{ id: "a", title: "First" }, { id: "b", title: "Second" }], url: "https://approvals.qa.hep.dev/proposals?queue=mine" },
@@ -57,7 +57,7 @@ async function fixture(t, { plugin = "hep-qa", env = {}, server = { status: "nee
 case "$1 $2" in
 "overview "*) [ -f ${dir}/slow-$here ] && { trap 'echo TERM >> ${dir}/signals; exit 1' TERM; sleep 1 & wait; }; [ $here = second ] && { echo '${JSON.stringify(overview).replace("Acme", "Second")}'; exit; }; echo '${JSON.stringify(overview)}';;
 "doctor "*) echo '{"schema_version":1,"observed_at":"'$(date -u +%FT%TZ)'","harness":"opencode","environment":"qa","checks":[{"id":"cli.session","state":"ok","reason":"credential_present","source":"credential_store"},{"id":"brain.config","state":"ok","reason":"configured","source":"checkout"},{"id":"brain.render","state":"ok","reason":"managed_block_present","source":"checkout"},{"id":"registry.installs","state":"ok","reason":"${registry}","source":"manifest"}'"$(case " $* " in *" --probe "*) cat ${dir}/probe;; *) cat ${dir}/listed;; esac)"']}';;
-"install gateway") case "$*" in *--dry-run*) echo '{"files":["~/.config/opencode/plugins/x/index.ts"]}';; *) touch ${dir}/installed; echo '{}';; esac;;
+"install --harness") case "$*" in *--dry-run*) echo '{"files":["~/.config/opencode/plugins/x/index.ts"]}';; *) touch ${dir}/installed; echo '{}';; esac;;
 esac`);
 
   // The app: its state, its server, its dialog and its keys.
@@ -90,7 +90,9 @@ esac`);
       // Ends when the server goes, as the app's own stream of events does.
       event: { async *subscribe({ signal, types }) { assert.deepEqual(types, ["server.connected"]); if (!app.gone) await new Promise(end => { streams.add(end); signal.addEventListener("abort", end, { once: true }); }); } },
       mcp: { list: lists(() => app.server ? [{ ...app.server }] : []) }, model: { list: lists(() => app.models) },
-      integration: { list: lists(() => [{ id: "mcp-hepm", methods: [{ type: "oauth", id: "oauth" }], connections: [] }, ...(app.installed || existsSync(file("installed")) ? [{ id: provider, methods: [{ type: "oauth", id: "device" }], connections: app.connections }] : [])]), oauth: {
+      integration: { list: lists(() => [{ id: "mcp-hepm", methods: [{ type: "oauth", id: "oauth" }], connections: [] }, ...(app.installed || existsSync(file("installed")) ? [{ id: provider, methods: [{ type: "oauth", id: "device" }], connections: app.connections }]
+        // As OpenCode 2.6.7 lists a provider that its settings give a key.
+        : keyed ? [{ id: provider, methods: [{ type: "key", label: "Manually enter API Key" }], connections: [] }] : [])]), oauth: {
         async connect({ integrationID, methodID, location }) { app.calls.push(["connect", integrationID, methodID, location.directory]); await app.busy; app.attempts.a1 = { integrationID, status: "pending" }; return { data: { attemptID: "a1", url: integrationID === provider ? gatewaySignIn : signIn, instructions: integrationID === provider ? "Enter code ABCD-EFGH at https://id.example" : "", mode: "auto" } }; },
         async status({ attemptID }) { return { data: { status: app.attempts[attemptID].status } }; },
         async cancel({ attemptID }) { app.calls.push(["cancel", attemptID]); app.attempts[attemptID].status = "canceled"; },
@@ -159,7 +161,7 @@ test("/hep-qa and the palette open it with spending first, and nothing goes to a
   assert.match(shown, /^hepos · QA · OpenCode\n/);
   assert.match(shown, /Today +hepos +\$1\.23 +🔑 BYOK +~\$4\.75/u);
   assert.ok(shown.indexOf("Spend") < shown.indexOf("need you") && shown.indexOf("need you") < shown.indexOf("At a glance"));
-  assert.match(shown, /› ▲ +hepm-?q?a? +Signed out +⏎ Sign in/);
+  assert.match(shown, /› ▲ +MCP +Signed out +⏎ Sign in/);
   assert.match(shown, /Gateway +Big Pickle · other, not hepos/);
   assert.deepEqual(f.log().sort(), ["repo: doctor --harness opencode --env qa --json", "repo: overview --env qa --project launch --json"]);
   assert.deepEqual([f.app.toasts, f.app.calls, f.box().focused], [[], [], true]);
@@ -188,12 +190,12 @@ test("hepm signs in through OpenCode: Cancel first, the address in the clipboard
   const f = await fixture(t);
   await f.ready();
   await f.key("return");
-  await f.until(/Sign in to hepm\?/);
+  await f.until(/Sign in to MCP\?/);
   assert.match(f.shown(), /› +Cancel/);
   await f.key("return");
   await f.until(/At a glance/);
   assert.deepEqual(f.app.calls, []);
-  const start = async () => { await f.key("return"); await f.until(/Sign in to hepm\?/); await f.key("up", "return"); await f.until(/The address is in your clipboard/); };
+  const start = async () => { await f.key("return"); await f.until(/Sign in to MCP\?/); await f.key("up", "return"); await f.until(/The address is in your clipboard/); };
   await start();
   assert.equal(f.read("copy"), signIn);
   assert.doesNotMatch(f.shown(), /https:|private/);
@@ -206,8 +208,8 @@ test("hepm signs in through OpenCode: Cancel first, the address in the clipboard
   await sleep(550);
   // OpenCode stores the sign-in first and connects after that.
   f.app.server.status = { status: "connected" };
-  await f.until(/hepm is connected/);
-  assert.match(f.shown(), /› ● +hepm +Connected +⏎ Manage/);
+  await f.until(/MCP is connected/);
+  assert.match(f.shown(), /› ● +MCP +Connected +⏎ Manage/);
   assert.equal(f.read("opened"), `${signIn}\n${signIn}\n`);
   await f.key("return");
   await sleep(20);
@@ -369,7 +371,7 @@ test("a refused message for a budget leads to the spending, one Enter away", asy
 
 test("hep tries a workspace key whatever older answers say, and a refused one is said after a 401 too", async t => {
   for (const [age, error] of [[2 * 86_400_000], [1000, { type: "provider.auth", status: 401, message: "x" }]]) for (const catalog of ["", `,{"id":"gateway.catalog","state":"skipped","reason":"probe_not_requested","source":"gateway"}`]) {
-    const f = await fixture(t, { installed: false, server: { status: "connected" }, listed: `,{"id":"gateway.session","state":"ok","reason":"key_present","source":"credential_store"}${catalog}` });
+    const f = await fixture(t, { installed: false, keyed: true, server: { status: "connected" }, listed: `,{"id":"gateway.session","state":"ok","reason":"key_present","source":"credential_store"}${catalog}` });
     Object.assign(f.app, { models: [{ id: "gpt-5.6", name: "gpt-5.6", providerID: provider, status: "active" }], chosen: { providerID: provider, modelID: "gpt-5.6" }, session: { id: "s", location: { directory: join(f.dir, "repo") } } });
     f.app.messages.s = [{ model: { providerID: provider, id: "gpt-5.6" }, error, time: { created: Date.now() - age, completed: Date.now() - age } }];
     f.put("probe", ["session", "catalog"].map(id => `,{"id":"gateway.${id}","state":"failed","reason":"credential_refused","source":"gateway"}`).join(""));
@@ -377,13 +379,37 @@ test("hep tries a workspace key whatever older answers say, and a refused one is
     await f.until(/✕ +Gateway +gpt-5\.6 · hepos +(?:⏎ )?Try again/);
     await f.to("Gateway");
     assert.match(f.shown().replace(/\s+/g, " "), /its workspace key does not work/);
+    await f.key("right");
+    assert.match((await f.until(/For support/)).replace(/\s+/g, " "), /To store another key, save it in a file, run this in a terminal and delete the file: hep install --harness opencode --env qa --auth key --opencode-key-file \\ --key-stdin < key\.txt/);
+    await f.key("escape");
     assert.equal(f.log().filter(line => line.includes("--probe")).length, 1);
     await f.key("escape");
   }
 });
 
+test("with a workspace key nobody is signed out, and an older key in OpenCode says how to renew it", async t => {
+  const model = { id: "gpt-5.6", name: "gpt-5.6", providerID: provider, status: "active" }, check = (state, reason, source) => ["session", "workspace", "catalog"].map(id => `,{"id":"gateway.${id}","state":"${state}","reason":"${reason}","source":"${source}"}`).join("");
+  // hep has nothing to say about the key yet.
+  const f = await fixture(t, { installed: false, keyed: true, server: { status: "connected" } });
+  Object.assign(f.app, { models: [model], chosen: { providerID: provider, modelID: "gpt-5.6" } });
+  await f.ready();
+  await f.to("Gateway");
+  assert.doesNotMatch(f.shown(), /[Ss]igned out|Sign in/);
+  await f.key("escape");
+  const old = await fixture(t, { installed: false, keyed: true, server: { status: "connected" }, listed: check("stale", "key_file_changed", "settings") });
+  Object.assign(old.app, { models: [model], chosen: { providerID: provider, modelID: "gpt-5.6" } });
+  await old.ready();
+  await old.until(/▲ +Gateway +gpt-5\.6 · hepos/);
+  await old.to("Gateway");
+  assert.match(old.shown().replace(/\s+/g, " "), /OpenCode does not have the workspace key that hep stores now\. It has an older one, or none\./);
+  await old.key("right");
+  assert.match((await old.until(/For support/)).replace(/\s+/g, " "), /To give OpenCode that key, run in a terminal: hep install --harness opencode --env qa --auth key --opencode-key-file \\ --force/);
+  assert.match(old.shown(), /key file changed/);
+  await old.key("escape", "escape");
+});
+
 test("what hep found about a key stays until something about that key changes", async t => {
-  const f = await fixture(t, { installed: false, server: { status: "connected" }, listed: `,{"id":"gateway.session","state":"ok","reason":"key_present","source":"credential_store"}` });
+  const f = await fixture(t, { installed: false, keyed: true, server: { status: "connected" }, listed: `,{"id":"gateway.session","state":"ok","reason":"key_present","source":"credential_store"}` });
   Object.assign(f.app, { models: [{ id: "gpt-5.6", name: "gpt-5.6", providerID: provider, status: "active" }], chosen: { providerID: provider, modelID: "gpt-5.6" } });
   const result = reason => f.put("probe", `,{"id":"gateway.session","state":"ok","reason":"authenticated","source":"gateway"},{"id":"gateway.catalog","state":"${reason === "models_listed" ? "ok" : "failed"}","reason":"${reason}","source":"gateway"}`), tries = () => f.log().filter(line => line.includes("--probe")).length;
   for (const [reason, row] of [["models_listed", /● +Gateway +gpt-5\.6 · hepos/], ["credential_refused", /✕ +Gateway +gpt-5\.6 · hepos +(?:⏎ )?Try again/]]) {
@@ -409,15 +435,15 @@ test("without its server the rows are not known, r says why, and it begins again
   const f = await fixture(t);
   f.app.server.status = { status: "connected" };
   await f.ready();
-  await f.until(/hepm +Connected/);
+  await f.until(/MCP +Connected/);
   // This session uses hepos, so hep's report would say more. Nothing asks for it until the server is back.
   Object.assign(f.app, { models: [{ id: "gpt-5.6", name: "gpt-5.6", providerID: provider, status: "active" }], chosen: { providerID: provider, modelID: "gpt-5.6" }, connections: [{}] });
   const doctors = () => f.log().filter(line => line.includes("doctor")).length, first = doctors();
   f.lose();
-  await f.until(/hepm +Not known/);
+  await f.until(/MCP +Not known/);
   await sleep(2500);
   assert.equal(doctors(), first);
-  assert.match(f.shown(), /Not checked: Gateway, hepm|need/);
+  assert.match(f.shown(), /Not checked: Gateway, MCP|need/);
   assert.match(f.shown(), /Spend +Today +hepos +\$1\.23/, "hep still knows its part");
   await f.key("r");
   await f.until(/OpenCode's server does not answer/);
@@ -429,7 +455,7 @@ test("without its server the rows are not known, r says why, and it begins again
   assert.doesNotMatch(f.shown(), /Turned off|not set up/);
   assert.equal(doctors(), first + 1, "r asked for hep's part");
   f.app.starting = false;
-  await f.until(/hepm +Connected/);
+  await f.until(/MCP +Connected/);
   await sleep(300);
   assert.equal(doctors(), first + 2, "and once more with the server");
   // Nor does it stop listening when a reading fails on the way.
@@ -437,10 +463,10 @@ test("without its server the rows are not known, r says why, and it begins again
   f.emit("provider.updated");
   await sleep(400);
   f.app.starting = false;
-  await f.until(/hepm +Connected/);
+  await f.until(/MCP +Connected/);
   f.app.server.status = { status: "disabled" };
   f.emit("mcp.status.changed");
-  await f.until(/hepm +Turned off/);
+  await f.until(/MCP +Turned off/);
   assert.deepEqual(f.app.toasts, []);
 });
 
@@ -457,7 +483,7 @@ test("on another computer it runs no hep, reads no file and says what it cannot 
     await f.until(/run on that computer:\s+hep overview --env qa/);
     await f.key("escape");
     // A browser here would come back to the wrong computer, so OpenCode's own dialogs do it.
-    await f.to("hepm");
+    await f.to("MCP");
     await f.key("return", "up", "return");
     await sleep(20);
     await f.run();
@@ -481,7 +507,7 @@ test("over SSH the sign-ins are OpenCode's own dialogs too, and hep still answer
   const f = await fixture(t, { env: { SSH_CONNECTION: "1" } });
   await f.ready();
   // Its list can be on another server or provider. A second quick Enter must not choose that.
-  for (const [row, words] of [["hepm", /Choose hepm-qa\./], ["Gateway", /Type hep and choose hepos Gateway\./]]) {
+  for (const [row, words] of [["MCP", /Choose hepm-qa\./], ["Gateway", /Type hep and choose hepos Gateway\./]]) {
     await f.to(row);
     await f.key("return");
     await f.until(words);
@@ -517,11 +543,11 @@ test("a late answer of the folder before never shows in the next one, and a new 
   f.app.busy = undefined;
   f.app.server.status = { status: "connected" };
   f.emit("server.connected");
-  await f.until(/hepm +Connected/);
+  await f.until(/MCP +Connected/);
   f.app.server.status = { status: "failed", error: "HTTP 503" };
   answer();
   await sleep(100);
-  assert.match(f.shown(), /hepm +Connected/);
+  assert.match(f.shown(), /MCP +Connected/);
 });
 
 test("closing it stops what it reads, and nothing opens it again", async t => {
@@ -555,13 +581,13 @@ test("OpenCode can unload it while its server starts again, and it comes back", 
 test("hepm's row follows OpenCode's list, and an entry of the person's own is left alone", async t => {
   const own = (entry, older) => [{ info: { mcp: { servers: { [hepm]: older } } } }, { info: { mcp: { servers: { [hepm]: entry } } } }, { type: "directory" }], url = "https://gw.mcp.qa.hep.dev/";
   for (const [server, config, row] of [
-    [{ status: "disabled" }, [], /hepm +Turned off in OpenCode/], [{ status: "pending" }, [], /hepm +Connecting…/],
-    [{ status: "failed", error: "HTTP 503 with a private header" }, [], /hepm +hepm is not answering/], [undefined, [], /hepm +Turned off in OpenCode/],
-    [{ status: "connected" }, own({ type: "remote", url: "https://private.invalid/" }, { type: "remote", url }), /hepm +Name taken by another server/],
-    [{ status: "connected" }, own({ type: "local", command: ["hep", "mcp"] }), /hepm +Name taken by another server/],
-    [{ status: "disabled" }, own({ type: "remote", url, disabled: true }), /hepm +Turned off in OpenCode/],
-    [{ status: "needs_auth" }, null, /hepm +Its address is not known +⏎ Review/],
-    [{ status: "connected" }, own({ type: "remote", url, headers: { Custom: "private" } }), /hepm +Connected/],
+    [{ status: "disabled" }, [], /MCP +Turned off in OpenCode/], [{ status: "pending" }, [], /MCP +Connecting…/],
+    [{ status: "failed", error: "HTTP 503 with a private header" }, [], /MCP +MCP is not answering/], [undefined, [], /MCP +Turned off in OpenCode/],
+    [{ status: "connected" }, own({ type: "remote", url: "https://private.invalid/" }, { type: "remote", url }), /MCP +Name taken by another server/],
+    [{ status: "connected" }, own({ type: "local", command: ["hep", "mcp"] }), /MCP +Name taken by another server/],
+    [{ status: "disabled" }, own({ type: "remote", url, disabled: true }), /MCP +Turned off in OpenCode/],
+    [{ status: "needs_auth" }, null, /MCP +Its address is not known +⏎ Review/],
+    [{ status: "connected" }, own({ type: "remote", url, headers: { Custom: "private" } }), /MCP +Connected/],
   ]) {
     const f = await fixture(t, { server, config });
     if (!server) f.app.server = undefined;
@@ -574,7 +600,7 @@ test("hepm's row follows OpenCode's list, and an entry of the person's own is le
   const late = await fixture(t);
   await late.ready();
   await late.key("return");
-  await late.until(/Sign in to hepm\?/);
+  await late.until(/Sign in to MCP\?/);
   late.app.config = own({ type: "remote", url: "https://private.invalid/" });
   await late.key("up", "return");
   await late.until(/Name taken by another server/);
@@ -585,10 +611,10 @@ test("hepm's row follows OpenCode's list, and an entry of the person's own is le
   f.app.next = { status: "failed", error: "HTTP 503" };
   await f.key("return");
   await sleep(300);
-  assert.match(f.shown(), /hepm is not answering +⏎ Try again/);
+  assert.match(f.shown(), /MCP is not answering +⏎ Try again/);
   f.app.next = undefined;
   await f.key("return");
-  await f.until(/hepm +Connected/);
+  await f.until(/MCP +Connected/);
   assert.deepEqual(f.app.calls, [["reconnect", hepm], ["reconnect", hepm]]);
 });
 
