@@ -110,7 +110,7 @@ export function retype(page: Page, words: string) {
 // Text that arrived at once. It only goes into a search, and an Enter in it chooses nothing.
 export function insert(page: Page | undefined, words: string): boolean {
   const line = page?.filter === undefined || page.busy ? "" : oneLine(words);
-  if (line) page!.filter += line;
+  if (line) retype(page!, page!.filter + line);
   return line !== "";
 }
 export function choose(page: Page, id = matching(page)[page.index ?? 0]?.id) {
