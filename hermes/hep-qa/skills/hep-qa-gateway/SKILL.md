@@ -17,7 +17,7 @@ which passes its arguments to `claude` and has no environment.
 
 Use `hep doctor --harness <id> --env <env> --json` where supported. Otherwise check
 `gateway.installs[]` in `hep status --json` for this harness and, in omp, its active profile.
-A missing install means offer a preview. A harness's last sign-in report and model count are
+For a missing install, name the command below. A harness's last sign-in report and model count are
 historical, not proof of the current provider, workspace or a working turn. Check the selection
 inside the harness. Codex 0.166+ owns its sign-in; check `/status` there.
 
@@ -29,29 +29,30 @@ selecting another authorized source. Do not change credentials, retry inference 
 
 ## Install or repair
 
-Show the preview first. Confirm the environment, scope, target profile and changes before `--yes`.
+Only the person runs this, in their own terminal; never run it yourself, not even with `--yes`. There it asks before
+it changes anything. `--dry-run` only shows the changes.
 
 ```sh
-hep install gateway --harness <id> --dry-run   # preview, redacted
-hep install gateway --harness <id> --yes
+hep install --harness <id>
 ```
 
-Exit 4 means the person changed a value hep manages: show the message and ask before adding `--force`.
-Restart the harness afterwards. `hep uninstall gateway --harness <id>` restores what was there before.
+In omp they add `--omp-profile <profile>`. In Claude Code the same yes also lets it read Brain without asking: say so
+first. Exit 4 means the person changed a value hep manages: explain the message; only they decide on `--force`, which
+overwrites their change. Restart the harness afterwards. `hep uninstall --harness <id>` takes out everything hep set up
+there and restores what was there before.
 
 ## Pick and refresh models
 
 | Harness | Where the models are | After the workspace changes its models |
 |---|---|---|
-| Claude Code | Opus, Sonnet and Haiku run on the workspace's newest model of each family; every other model is a row in `/model` | `hep install gateway --harness claude-code --models-only`, then restart (the hepos plugin also does it every 6 hours). Exit 3: not installed; 4: a model setting was changed by hand, ask before `--force`; 5: sign in |
-| omp, Pi | `<provider>/<model>` in the model picker, listed live; sign in with `/login <provider>` | Re-run the install if a new model is missing or fails on its API |
+| Claude Code | Opus, Sonnet and Haiku run on the workspace's newest model of each family; every other model is a row in `/model` | `hep gateway refresh --harness claude-code`, then restart (the hepos plugin also does it every 6 hours). Exit 3: not set up; 4: a model setting was changed by hand, and the person decides on `hep install --harness claude-code --force`; 5: sign in |
+| omp, Pi | `<provider>/<model>` in the model picker, listed live; sign in with `/login <provider>` | The person runs the install again if a new model is missing or fails on its API |
 | OpenCode | `<provider>/<model>`, listed live; sign in with `/connect` | Nothing |
 | Codex | `codex --profile <provider>`, or plain `codex` after an install with `--make-default` | Nothing: Codex reads the Gateway's catalog |
 | Hermes Agent | `/model <full-id> --provider <provider> --session`, or `--global` as the default; `hermes hep gateway models` lists them (QA: `hermes hep-qa …`) | Nothing: listed live |
-| Copilot CLI | `/model <provider>/<id>`, or `/config model <provider>/<id>` as the default; Claude models are under `<provider>-messages/<id>` | `hep install gateway --harness copilot --models-only`, then restart (the hepos plugin also does it every 6 hours) |
+| Copilot CLI | `/model <provider>/<id>`, or `/config model <provider>/<id>` as the default; Claude models are under `<provider>-messages/<id>` | `hep gateway refresh --harness copilot`, then restart (the hepos plugin also does it every 6 hours) |
 
-Kiro, Cursor CLI and the Antigravity App and IDE keep their own models: hep has no Gateway install for
-them. Antigravity CLI can use the Gateway, but hep does not write that either: the person sets it up with a
+Kiro, Cursor CLI and the Antigravity App and IDE keep their own models: hep sets up none there. Antigravity CLI can use the Gateway, but hep does not write that either: the person sets it up with a
 workspace key, as the Antigravity plugin's Setup skill describes. That has been checked on QA only.
 
 The provider is `hep`, in QA `hep-qa-infra`. A model the workspace has not enabled does not exist for
@@ -68,8 +69,8 @@ hep claude --direct [claude arguments]
 ```
 
 It runs on their claude.ai login and Anthropic's own models; the hepos plugin and hepm keep working.
-Exit 4: the direct settings file was edited (`hep install gateway --harness claude-code --force`
-restores it); exit 3: there is no user-scope Claude Code install.
+Exit 4: the direct settings file was edited (the person restores it with `hep install --harness claude-code
+--force`); exit 3: there is no user-scope Claude Code install.
 
 ## Provider credentials (BYOK)
 
@@ -89,7 +90,7 @@ settings as `--parameter NAME=VALUE`.
 
 ## Headless and CI
 
-Install with a scoped workspace key that has `gateway.read` and `gateway.execute`:
-`hep install gateway --auth key --harness <id> --yes --key-stdin < key-file` (OpenCode also needs
+The script sets the harness up with a scoped workspace key that has `gateway.read` and `gateway.execute`:
+`hep install --auth key --harness <id> --yes --key-stdin < key-file` (OpenCode also needs
 `--opencode-key-file`, which lets hep write a mode-0600 key file OpenCode reads). Keep `hep` in a directory only its user can write, such as
 `~/.local/bin`, and re-run the install after moving or upgrading it (a Homebrew upgrade moves it).

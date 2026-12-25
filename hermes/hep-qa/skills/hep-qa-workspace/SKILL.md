@@ -70,9 +70,10 @@ arguments, chat and files in the repository:
 
 - Todo, Approvals, Publish, Brain: `hep key store <product> --key-stdin < key-file`, or the
   `HEP_<PRODUCT>_API_KEY` environment variable (for example `HEP_PUBLISH_API_KEY`, a CI secret).
-- Gateway, hepm: `hep install <product> --auth key --harness <id> --yes --key-stdin < key-file`.
-- Registry names what it installs, since hep never installs the whole catalogue:
-  `hep install registry --auth key --harness <id> --skill <name> --agent <name> --yes --key-stdin < key-file`.
+- Gateway: `hep install --auth key --harness <id> --yes --key-stdin < key-file`, in the script only. On a person's
+  computer they run `hep install` themselves.
+- Registry: `hep skills add <name> --auth key --harness <id> --yes --key-stdin < key-file`, or `hep subagent add` with the
+  same flags.
 
 The environment variable wins over a stored key, which wins over the sign-in, and a refused key never
 falls back to the sign-in. `hep-v1-` keys are retired: hep refuses them. `hep key remove <product>`

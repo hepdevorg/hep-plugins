@@ -1,6 +1,6 @@
 {
   "name": "hep-qa",
-  "version": "0.11.3",
+  "version": "0.12.0",
   "description": "Set up hepos (qa) in Grok Build with Gateway models, hepm-qa tools, Brain and approved skills.",
   "author": { "name": "hepdevorg", "url": "https://github.com/hepdevorg" },
   "homepage": "https://github.com/hepdevorg/hep-plugins#readme",

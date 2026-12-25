@@ -9,7 +9,7 @@ In OpenClaw (prod), use `/skill hep-setup` for connections and `/skill hep-docto
 # hepos MCP Gateway (hepm)
 
 hepm serves the workspace's approved MCP servers as one MCP server:
-`plugin:hep:hepm` in Claude Code, `hep:hepm` in omp, `hepm` in Pi, OpenCode, Codex, Copilot CLI, Cursor CLI, Hermes Agent and OpenClaw,
+`plugin:hep:hepm` in Claude Code, `hep:hepm` in omp, `hepm` in Pi, OpenCode, Codex, Copilot CLI, Cursor CLI, Hermes Agent, OpenClaw and Grok Build,
 `power-hep-hepm` in Kiro, `hep_hepm` in Antigravity (with the `hep-qa` plugin: `plugin:hep-qa:hepm`,
 `hep-qa:hepm`, `hepm-qa`, `power-hep-qa-hepm`, `hep-qa_hepm`). Its tools are named
 `<server>__<tool>`, for example `github__create_issue`; call the exact listed name. OpenClaw puts the
@@ -49,11 +49,14 @@ the QA names above for `hep-qa`):
 | Kiro | In Kiro CLI press Ctrl+Y when it says that hepm requires OAuth, or Enter on the server in `/mcp`. It opens no browser: the person opens the address it prints and copies |
 | Hermes Agent | `hermes mcp login hepm` in a terminal, then `hermes gateway stop` and a new session. Nothing on the screen says that the sign-in has ended |
 | OpenClaw | `openclaw mcp login hepm` in a terminal on the machine that runs OpenClaw. It prints the address to open. Check with `openclaw mcp probe hepm` |
+| Grok Build | `/mcps`, press Enter on `Plugin: hep`, select `hepm` and press `i`. Grok shows an address: `c` copies it, and the person opens it. One sign-in counts for all folders. Nothing else on the screen says that it has ended |
 | Antigravity | `/plugin`, expand the hep plugin under Installed and choose Sign in. Enter the browser code only in the harness prompt, never chat. Nothing else on the screen says that a sign-in is needed or has ended |
 
 To choose another workspace the person signs in again. In Antigravity they choose Sign out there first and
 confirm with `y`; in Kiro CLI they press Ctrl+A on the server in `/mcp`. In Cursor CLI they choose Logout
-first, because the menu has no Login while they are signed in.
+first, because the menu has no Login while they are signed in. In Grok Build
+they first end the sign-in in hepos Accounts, under Profile and sign-in, and start a new session, because `i` does
+nothing while they are signed in.
 
 Access denied is distinct from signed out. Check the actual workspace, product entitlement,
 role and granted scopes. CLI login cannot expand a harness's OAuth grant.
