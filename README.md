@@ -842,17 +842,18 @@ restart the OpenClaw Gateway.
 ### OpenBot
 
 For [OpenBot](https://github.com/CopilotKit/OpenBot) by CopilotKit on a server of your own, checked against the API of
-version 1.3.3 but not yet tried in a running one. Your Bots get hepos's memory, to-do list, approvals and pages through
-**one connector**, and four skills for the chat. Nothing of hepos is installed on the server. One person sets the server up
-once; everybody else needs only the browser.
+version 1.3.3 and tried in one, but not yet with a real hepos sign-in. Your Bots get hepos's memory, to-do list, approvals
+and pages through **one connector**, and four skills for the chat. Nothing of hepos is installed on the server. One person
+sets the server up once; everybody else needs only the browser.
 
 #### Once: whoever runs the server
 
 You need to be an admin of that OpenBot, `git` and Python 3.8 or later on any computer, and:
 
 - **An `https://` name with a valid certificate** for OpenBot, such as `https://bot.example.com`, and the same address in
-  its `BETTER_AUTH_URL`. hepos sends people back there after they sign in, and refuses plain `http` and private IP
-  addresses. With a bare public IP address the browser stops at the certificate.
+  its `BETTER_AUTH_URL` (`OPENBOT_PUBLIC_URL` where nobody signs in). hepos sends people back there after they sign in, and
+  refuses plain `http`, `localhost` too, and private IP addresses. With a bare public IP address the browser stops at the
+  certificate.
 - **An API key**: in OpenBot under **Settings > API keys > Create key**, for one day.
 
 ```sh
@@ -881,7 +882,7 @@ that OpenBot keeps there, even though OpenBot does not show them to an admin.
    opens: sign in, choose your workspace and agree.
 2. **Add the skills.** Download [hep-skills.zip](https://github.com/hepdevorg/hep-plugins/raw/main/openbot/hep/hep-skills.zip).
    In OpenBot open **Plugins > Skills > Add skill > Upload skill** and pick the file. Don't unzip it.
-3. **Try it.** Start a chat, type `/hep`, choose it from the list and send. You see what waits for you, with links.
+3. **Try it.** Under **Chats**, type `/hep`, choose it from the list and send. You see what waits for you, with links.
 
 From then on just talk: "What did we decide about the summer menu?", "Remember that I prefer short emails", "Put these three
 things on my list." With `/hep-brain`, `/hep-todo` and `/hep-publish` you choose one part yourself.
