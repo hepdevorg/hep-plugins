@@ -25,7 +25,7 @@ const cells = (s: string) => /^[ -~]*$/.test(s) ? s.length : graphemes(s).reduce
 const colors: Record<Exclude<Role, "hepos">, string> = { focus: "suggestion", quiet: "inactive", faint: "subtle", rule: "subtle", ok: "success", warn: "warning", bad: "error", byok: "ide" };
 const green: Record<string, string> = { dark: "#86d489", "dark-daltonized": "#86d489", light: "#008e32", "light-daltonized": "#008e32" };
 
-interface Shown { model: Model; screen: Layout; brand: string; page?: Page; scrolled: string; surface: RenderSurface; low: boolean; settled: boolean; below: number; columns: number; alone: boolean; field: boolean; typed: string; terminal: boolean; refused?: string; command?: string; close(): void }
+interface Shown { model: Model; screen: Layout; brand: string; page?: Page; scrolled: string; surface: RenderSurface; low: boolean; settled: boolean; below: number; columns: number; alone: boolean; field: boolean; typed: string; keyed: boolean; terminal: boolean; refused?: string; command?: string; close(): void }
 let shown: Shown | undefined;
 // What stood in the prompt when the panel took the keys. $.state has it too, for a reload while the panel is open.
 let draft = "", restoring = false;
@@ -61,7 +61,7 @@ async function show($: EngineInterface): Promise<(model: Model, signal: AbortSig
     model.close = close;
     signal.addEventListener("abort", close, { once: true });
     // A theme that follows the terminal tells neither light nor dark. Its own green is readable on both.
-    shown = { model, screen: layout(cells, ink), brand: green[String(theme)] ?? "success", scrolled: "", surface: "terminal", low: false, settled: false, below: 0, columns: 80, alone: false, field: false, typed: "", terminal: surfaces.includes("terminal"), close };
+    shown = { model, screen: layout(cells, ink), brand: green[String(theme)] ?? "success", scrolled: "", surface: "terminal", low: false, settled: false, below: 0, columns: 80, alone: false, field: false, typed: "", keyed: false, terminal: surfaces.includes("terminal"), close };
     opening = false;
     drawn.resolve();
     model.render();
@@ -205,6 +205,15 @@ async function back($: EngineInterface, now: Shown): Promise<boolean> {
   if (!isPlaced) now.close();
   return isPlaced;
 }
+// Claude Code gives no keys while it waits for the answer about a paste, although it says that the panel is placed. So
+// the panel asks again after its answer, until the keys are there.
+async function regain($: EngineInterface, now: Shown) {
+  now.keyed = false;
+  for (const ms of [1, 50, 200, 500]) {
+    await after($, ms);
+    if (shown !== now || now.keyed || now.model.page?.address?.shown === "alone" || !await back($, now)) return;
+  }
+}
 function write({ model }: Shown, typed: string) {
   const { page } = model;
   if (!typed || page?.filter === undefined || page.busy) return;
@@ -316,6 +325,7 @@ export function register(on: On) {
   // own mark and key do from every page.
   on("ui.key", { component: "Pane" }, ($, e, next) => {
     if (e.requestId !== PANE || !shown || e.ctrl || e.meta || (e.key === "escape" && !shown.model.page)) return next(e);
+    shown.keyed = true;
     return key(shown, e.key, e.shift) ? {} : next(e);
   });
 
@@ -330,6 +340,7 @@ export function register(on: On) {
     }
     if (!await alone($) || !await back($, now)) return next(e);
     write(now, e.inputText);
+    void regain($, now);
     return { text: e.text, cursor: e.cursor };
   });
   // With an Enter among them Claude Code sends them at once, and puts them back into its prompt when that is refused.
@@ -355,7 +366,11 @@ export function register(on: On) {
     return next(e);
   });
 
-  on("ui.focus", { component: "Pane" }, ($, e, next) => e.requestId === PANE && shown && !follows(shown, e.element) ? {} : next(e));
+  on("ui.focus", { component: "Pane" }, ($, e, next) => {
+    if (e.requestId !== PANE || !shown) return next(e);
+    if (e.element === FIELD) shown.keyed = true;
+    return follows(shown, e.element) ? next(e) : {};
+  });
 
   // How a sign-in to a server went is only told in the conversation.
   on("session.append", { door: "notice" }, ($, e, next) => {

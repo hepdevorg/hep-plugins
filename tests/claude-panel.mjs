@@ -72,7 +72,7 @@ esac
   const env = { HOME: join(dir, "home"), PATH: `${bin}:/usr/bin:/bin`, LANG: "C.UTF-8", TERM: "xterm", DISPLAY: ":77", ANTHROPIC_BASE_URL: "https://api.anthropic.com", ...more };
   let hooks = {};
   const timers = new Set(), logs = [], debug = [], ran = [], signals = [], kept = {}, children = new Map(), runs = new Set(), asked = [], behave = {};
-  let box = "", held = "", drawn = "", field = false, open = false, focused = 0, listed = tools, scrolls = 0, ring, rows, placement = "inline";
+  let box = "", held = "", drawn = "", field = false, open = false, keyed = false, answering = false, focused = 0, listed = tools, scrolls = 0, ring, rows, placement = "inline";
   const start = (argv, cwd) => new Promise((resolve, reject) => {
     const child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: "pipe" });
     child.on("error", error => reject(new Error(`failed to start: ${error.code}`)));
@@ -130,7 +130,7 @@ esac
       async focus({ requestId, key }) { assert.equal(requestId, plugin); if ([...nodes(draw())].some(n => n.key === key)) field = true; return {}; },
       log(line, { to } = {}) { (to === "debug" ? debug : logs).push(line); }, invalidate() {}, toast: text => logs.push(text),
       resolve: () => Object.fromEntries(["Box", "Button", "Input", "Link", "Text"].map(type => [type, props => ({ type, ...props })])),
-      async open(pane) { assert.equal(pane.focus, true); if (behave.unopened) throw new Error("no pane"); if (behave.hidden) return { isPlaced: false }; if (!interactive && surface === "terminal") return { isPlaced: false }; open = true; if (!box) focused++; rows = pane.rows; ring = undefined; if (pane.placement === "full" && !behave.noWindow) placement = "full"; return { isPlaced: true }; },
+      async open(pane) { assert.equal(pane.focus, true); if (behave.unopened) throw new Error("no pane"); if (behave.hidden) return { isPlaced: false }; if (!interactive && surface === "terminal") return { isPlaced: false }; open = true; if (!box) focused++; if (!box && !answering) keyed = true; rows = pane.rows; ring = undefined; if (pane.placement === "full" && !behave.noWindow) placement = "full"; return { isPlaced: true }; },
       async close() { open = false; placement = "inline"; },
       async copy({ text, surface }) { asked.push([surface, text]); return behave.uncopied ? { isCopied: false, reason: "no-clipboard" } : { isCopied: true }; },
       async scroll({ in: id, to }) { assert.deepEqual([id, to], [plugin, "start"]); scrolls++; return {}; },
@@ -167,14 +167,16 @@ esac
   };
   // What a terminal gives at once: a paste, and keys that Claude Code reads together. They go to the field that has the
   // keys, or else to the prompt. Enter sends what stands there, and a refused text goes back into the prompt.
+  // While it waits for the panel's answer about them it gives the pane no keys, and says nothing about it.
   const sent = [], input = () => placement !== "full" && open && field && [...nodes(draw())].find(n => n.type === "Input" && n.key === "text");
   const composer = { kind: "composer" }, passes = (_, e, next) => next(e);
   async function type(typed, { enter = false, origin = composer } = {}) {
     const at = input();
     // It keeps its text until it is drawn with another.
     if (at) { if (at.value !== drawn) held = drawn = at.value; at.onInput(held += typed); if (enter) at.onSubmit(held); return sleep(5); }
+    keyed = false; answering = true;
     const before = box, edited = await (hooks["prompt.edit"] ?? passes)($, { origin: composer, text: box, cursor: box.length, start: box.length, end: box.length, inputText: typed }, async e => ({ text: e.text + e.inputText, cursor: 0 }));
-    box = edited.text;
+    box = edited.text; answering = false;
     if (!enter) return sleep(5);
     const text = before + typed;
     box = "";
@@ -189,7 +191,7 @@ esac
     async waited(command) { await hooks["any command"]($, { command, args: "", origin: composer }, async () => { sent.push(`/${command}`); return {}; }); },
     async recall(text, kind = "history") { box = text; await hooks["prompt.change"]($, { text, cursor: 0, origin: { kind } }, async e => e); await sleep(5); },
     // Another surface of the same session draws the panel too.
-    async drawnOn(other) { behave.surfaces = [surface, other]; await hooks["ui.render"]($, { component: "Pane", surface: other, requestId: plugin, props: { placement, bodyColumns: 90, scroll: { offset: 0, bodyRows: 30 } } }, () => undefined); }, unfocus() { field = false; }, hasField: () => Boolean(input()),
+    async drawnOn(other) { behave.surfaces = [surface, other]; await hooks["ui.render"]($, { component: "Pane", surface: other, requestId: plugin, props: { placement, bodyColumns: 90, scroll: { offset: 0, bodyRows: 30 } } }, () => undefined); }, unfocus() { field = false; }, keyed: () => keyed, hasField: () => Boolean(input()),
     // Claude Code's own handling of Tab and Enter, for a key the panel does not take, and for keys that arrive at
     // once, which it never shows the panel.
     async tab(shift, together = false) { if (together || await hooks["ui.key"]($, { component: "Pane", requestId: plugin, key: "tab", ...(shift && { shift }) }, () => "claude") === "claude") await move(shift ? -1 : 1); await sleep(5); },
@@ -293,7 +295,8 @@ test("where the panel's field has not got the keys, the prompt still takes and s
   f.unfocus();
   const before = f.focused();
   await f.type("Be"); assert.match(f.shown(), /Search +Be▏/);
-  assert.equal(f.focused(), before + 1, "and the panel gets the keys back");
+  for (let i = 0; i < 100 && !f.keyed(); i++) await sleep(10);
+  assert.ok(f.keyed() && f.focused() > before, "the panel gets the keys back");
   await f.type("ta", { enter: true }); assert.match(f.shown(), /Search +Beta▏/);
   await f.type("/clear", { enter: true });
   assert.deepEqual([f.prompt(), f.sent, f.logs.splice(0)], ["", [], ["/clear was not run, because the hepos panel is open."]]);
