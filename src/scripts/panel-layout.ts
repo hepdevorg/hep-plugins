@@ -178,7 +178,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     let fixed = above(items[0]!);
     const said = notice ? longest(wording(notice), width - 2) : undefined, beside = said !== undefined && cells(headline) + cells(said) + 5 <= width;
     const role = noted(notice, "quiet");
-    const state: Row[] = [plain([mark(tone), [" "], [headline, undefined, true], ...(beside ? [[`   ${said}`, role] as Span] : [])]), ...(said && !beside ? [plain([[`  ${fit(said, width - 2, cells)}`, role]])] : [])];
+    const state: Row[] = [plain([mark(tone), [" "], [fit(headline, width - 2, cells), undefined, true], ...(beside ? [[`   ${said}`, role] as Span] : [])]), ...(said && !beside ? [plain([[`  ${fit(said, width - 2, cells)}`, role]])] : [])];
     // Not even both lines fit: the notice is the news.
     if (state.length > 1 && fixed.length + 4 > height) state.shift();
     state[0] = ruled(state[0]!.line, width);
@@ -236,8 +236,11 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
   // scroll is the first fact to show; the answer holds the one shown and the last there is.
   const crumb = (model: Model, page: Page, width: number): Row => {
     const from = `hepos · ${model.hub.env} › `;
-    const month = page.spending?.month ?? fit(page.search?.from ?? "", Math.max(0, width - cells(from) - cells(page.title) - 2), cells), about = topics.find(([words]) => words.test(page.title))?.[1];
-    const title = fit(`${about ? ink.sign(about) : ""}${page.title}`, width - cells(from) - (month ? cells(month) + 2 : 0), cells);
+    const about = topics.find(([words]) => words.test(page.title))?.[1], name = `${about ? ink.sign(about) : ""}${page.title}`;
+    const beside = page.spending?.month ?? fit(page.search?.from ?? "", width - cells(from) - cells(page.title) - 2, cells);
+    // The month gives way to the title.
+    const month = cells(from) + Math.min(8, cells(name)) + 2 + cells(beside) <= width ? beside : "";
+    const title = fit(name, width - cells(from) - (month ? cells(month) + 2 : 0), cells);
     return plain([muted(from), [title, undefined, true], ...(month ? [[" ".repeat(width - cells(from) - cells(title) - cells(month))], muted(month)] as Line : [])]);
   };
   // Every part has its place, so that nothing jumps while the person types.
@@ -246,7 +249,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const index = page.index = Math.max(0, Math.min(page.index ?? 0, options.length - 1)), active = options[index];
     const gap = height >= 11 ? [plain([])] : [];
     const said = notice ? plain([[`  ${fit(longest(wording(notice), width - 2), width - 2, cells)}`, noted(notice, "quiet")]]) : undefined;
-    const typed = page.filter ?? "", field: Row = { line: [["  "], muted("Search"), [" "], [fit(typed, width - 23, cells)], accent("▏"), ...(behind ? [muted("  Searching…")] : [])], search: true };
+    const typed = fit(page.filter ?? "", width - 23, cells), field: Row = { line: [["  "], muted("Search"), [" "], [typed], accent("▏"), ...(behind ? [muted(fit("  Searching…", width - 10 - cells(typed), cells))] : [])], search: true };
     const top = [...(height < 4 ? [] : [!gap.length && said ? said : crumb(model, page, width)]), ...gap, height < 4 && said ? said : field, ...gap];
     const does = told ? told.does : behind ? undefined : active?.does;
     // What Enter does here is worth more than the arrows.
@@ -293,7 +296,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const maxScroll = Math.max(0, facts.length - room);
     const first = Math.min(scroll, maxScroll);
     lines.push(...facts.slice(first, first + room).map(fact));
-    if (page.filter !== undefined) lines.push(...air, { line: [["  "], muted("Search"), [" "], [page.filter], accent("▏"), ...(options.length ? [] : [muted("  No match")])], search: true });
+    if (page.filter !== undefined) lines.push(...air, { line: [["  "], muted("Search"), [" "], [fit(page.filter, width - 20, cells)], accent("▏"), ...(options.length ? [] : [muted("  No match")])], search: true });
     if (listed) {
       lines.push(...air);
       const top = Math.max(0, Math.min(index - Math.floor(most / 2), options.length - most));
@@ -354,7 +357,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const options = matching(page), index = page.index = Math.max(0, Math.min(page.index ?? 0, options.length - 1));
     const searching = page.filter !== undefined;
     const title = plain([[fit(page.title, width, cells), undefined, true]]);
-    const search: Row = { line: [["Search "], [page.filter ?? ""], accent("▏"), ...(options.length ? [] : [muted("  No match")])], search: true };
+    const search: Row = { line: [["Search "], [fit(page.filter ?? "", width - 18, cells)], accent("▏"), ...(options.length ? [] : [muted("  No match")])], search: true };
     const head = [...(height >= 4 || !searching ? [title] : []), ...(searching ? [search] : [])];
     const count = Math.max(1, height - head.length), first = Math.max(0, Math.min(index - 1, options.length - count));
     return [...head, ...options.slice(first, first + count).map((option, i) => choice(option, first + i === index, width))];
