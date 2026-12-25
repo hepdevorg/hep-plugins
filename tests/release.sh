@@ -149,8 +149,8 @@ git -C "$release" remote add origin "$work/origin.git"
 git -C "$release" fetch -q origin
 git -C "$release" branch -q -D pi-qa
 check 'release 9.2.0 without a local pi-qa: succeeds' released 9.2.0
-check 'release 9.2.0: the QA Pi package is unchanged, so pi-qa is origin/pi-qa' \
-  eq "$(git -C "$release" rev-parse pi-qa)" "$(git -C "$release" rev-parse origin/pi-qa)"
+check 'release 9.2.0: pi-qa carries the new version and builds on origin/pi-qa' \
+  eq "$(git -C "$release" show pi-qa:version) $(git -C "$release" rev-parse 'pi-qa^')" "9.2.0 $(git -C "$release" rev-parse origin/pi-qa)"
 check 'release 9.2.0: the printed push command publishes the release' \
   git -C "$release" push -q --atomic origin main hep--v9.2.0 pi-qa openclaw-qa openclaw
 

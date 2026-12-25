@@ -262,7 +262,8 @@ pi install git:github.com/hepdevorg/hep-plugins
 ```
 
 The install follows `main`. When the plugin says that a new version is out, run
-`pi update --extensions` in a terminal and restart Pi.
+`pi update git:github.com/hepdevorg/hep-plugins` in a terminal and restart Pi. `pi update --extensions` does it
+too, together with all your other packages.
 
 Run `/hep` (`/hep-qa` on QA) for the same panel as omp, without the Lesson row. Opening it makes no
 model request. It asks Pi to list your hepos models, which shows whether the Gateway sign-in works.
@@ -308,7 +309,8 @@ It installs `opencode/hep`, whose server part (`server.ts`) adds the skills `hep
 (mention one as `@hep-setup`), hepm and the session start. Its terminal part (`tui.ts`) adds the panel. Because
 the target names the branch `main`, OpenCode updates both on its own: it checks when it first loads the plugin
 after a start and every 24 hours, installs the new commit and reloads the plugin, keeping the previous one if the
-new one fails to load. While OpenCode is open, `opencode plugin update` does it now.
+new one fails to load. `opencode plugin update` does it now, but only once OpenCode has loaded the plugin:
+before that it says that there is no update, and changes nothing. `opencode plugin list` shows whether it has.
 It lists the plugin by commit in `/plugins`, not by version.
 
 In OpenCode's terminal app, `/hep` (`/hep-qa` on QA, also in the command palette) opens the same panel as in
@@ -601,7 +603,8 @@ optional.
 - **Models:** Kiro keeps its own.
 
 Powers follow `main`. For a power installed from a clone, run `git pull` in the clone and
-`kiro-cli powers install` with the same path again; it replaces the installed copy. For one that Kiro IDE
+`kiro-cli powers install` with the same path again; it replaces the installed copy. `hep install` keeps no
+clone, so make a new one. For one that Kiro IDE
 imported, use **Check for updates** on it in the Powers panel, then **Install updates**.
 
 To remove it, run `kiro-cli powers uninstall hep`. Kiro lists the power as `hepos`, but its name is `hep`.
