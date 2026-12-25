@@ -384,6 +384,9 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
   }
 
   spew("$out/env", "$env\n");
+  # hep reads this in the installed package to see whether the plugin needs an update.
+  # A QA manifest has no version, or one ending in -qa.
+  spew("$out/version", "$version\n");
   if ($claude || $codex || $copilot || $grok) {
     copy_executable("$src/scripts/$_", "$out/scripts/$_") for qw(commit subagent);
   }
