@@ -41,6 +41,7 @@ for plugin_dir in plugins/hep plugins/hep-qa omp/hep omp/hep-qa pi/hep pi/hep-qa
     */hep-qa) env=qa mcp=https://gw.mcp.qa.hep.dev/ ;;
   esac
   check "$plugin_dir: env is $env" eq "$(cat "$dir/env")" "$env"
+  check "$plugin_dir: hep can read the release" eq "$(cat "$dir/version")" "$(sed -n 's/^  "version": *"\([^"]*\)".*/\1/p' "$tree/src/plugin.json")"
   harness=${plugin_dir%/*}
   plugin=${plugin_dir#*/}
   prefix=$plugin-
