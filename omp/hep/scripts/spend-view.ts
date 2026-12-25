@@ -62,11 +62,12 @@ export function summary({ today, total, partial, budgets: [budget], left, calm }
     lines.push([[left.padEnd(label), "quiet"], ...(percent === undefined ? [] : [[`${bar(percent)}  `, tone === "ok" ? "hepos" : tone]] as Line), [words, tone === "ok" ? undefined : tone, tone !== "ok"]]);
   }
   if (left?.length) {
-    // As many as fit, the least left first. Then each says more, in the same order, while there is room.
+    // As many as fit, the least left first. Then each says more, in the same order, while there is room. The last one
+    // stays even where it does not fit, and is cut like every other line.
     const size = (list: string[]) => label + list.reduce((sum, s) => sum + cells(s) + 3, -3);
     let said = left.map(({ text }) => text.at(-1)!);
     while (said.length > 1 && size(said) > room) said = said.slice(0, -1);
-    for (const i of said.keys()) said = left[i]!.text.map(s => said.with(i, s)).find(more => size(more) <= room)!;
+    for (const i of said.keys()) said = left[i]!.text.map(s => said.with(i, s)).find(more => size(more) <= room) ?? said;
     lines.push([["Left".padEnd(label), "quiet"], ...said.flatMap((s, i): Line => [...(i ? [["   "]] as Line : []), [s, left[i]!.low ? "warn" : undefined, left[i]!.low]])]);
   }
   if (session) lines.push([["Session".padEnd(label), "quiet"], [session.find(s => label + cells(s) <= room) ?? session.at(-1)!, "quiet"]]);
