@@ -318,7 +318,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     }
     const hints = page.busy ? keys(page, ["Esc", "Cancel"]) : options.length > 1 || page.filter !== undefined ? [["↑↓", "Move"], ["⏎", "Choose"], ["Esc", "Back"]]
       : options.length ? [["⏎", options[0]!.label], ["Esc", "Back"]] : keys(page, ["Esc", "Back"]);
-    if (maxScroll) hints.splice(-1, 0, ["PgDn", "More"]);
+    if (first < maxScroll) hints.splice(-1, 0, ["PgDn", "More"]);
     lines.push(...(gap ? [ruled([], width)] : []), plain(footer(hints as [string, string][], width)));
     // A long heading gives way to the choices under it.
     return { rows: lines.length > height ? [lines[0]!, ...lines.slice(lines.length - height + 1)] : lines, scroll: first, maxScroll, whole: lines.length <= height && !maxScroll && listed <= most };

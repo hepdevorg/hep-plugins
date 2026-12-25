@@ -168,6 +168,7 @@ test("the page of the spending begins with what is left, follows what hep says w
   await f.until(/Your weekly quota +[#-]{10} {2}45% left[^]*Your last year {2}7 requests on 1 day · since Dec 10/);
   assert.match(f.shown(), /Open in the browser/);
   f.size(80, 26); assert.doesNotMatch(f.shown(), /Your last year/); f.size(80, 18); assert.match(f.shown(), /PgDn More/);
+  f.press(...Array(9).fill("\x1b[6~")); assert.match(f.shown(), /Open in the browser {3}Esc Back/, "nothing comes after the end"); f.press("\x1b[5~"); assert.match(f.shown(), /PgDn More/); f.press(...Array(9).fill("\x1b[5~"));
   f.press("\x1b[6~", "\x1b[6~", "\x1b[6~", "\x1b[6~"); assert.match(f.shown(), /\$45\.60/, "the rest scrolls into view"); assert.doesNotMatch(f.shown(), /What you have left/);
   f.press("esc"); await f.until(/At a glance/);
   f.put("usage", usage([connection("anthropic", [5, 11, 1])])); f.press("r"); await f.until(/^(?![^]*Refreshing)/);
