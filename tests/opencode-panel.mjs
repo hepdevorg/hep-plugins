@@ -375,6 +375,23 @@ test("with an older hep or OpenCode opening the panel and r work as before, and 
   }
 });
 
+test("r asks hep's doctor once, after the new list, also when OpenCode tells about the change", async t => {
+  for (const news of [false, true]) {
+    const f = await fixture(t, { server: { status: "connected" }, connections: [{}], listed: list({ reason: "reported_models_listed", age: 5 * 3600 }) });
+    const own = id => ({ id, name: id, providerID: provider, status: "active" }), doctors = () => f.log().filter(line => line.includes("doctor")).length;
+    Object.assign(f.app, { models: [own("gpt-5.6")], chosen: { providerID: provider, modelID: "gpt-5.6" }, relist: async () => {} });
+    await f.ready(); await sleep(500);
+    const before = doctors();
+    let old;
+    f.app.relist = async () => { await sleep(100); old = doctors(); f.app.models.push(own("new")); if (news) f.emit("model.updated"); };
+    await f.key("r");
+    await f.until(/^(?![^]*Refreshing)/);
+    await sleep(600);
+    assert.deepEqual([old, doctors()], [before, before + 1]);
+    await f.key("escape");
+  }
+});
+
 test("a list is asked for only with a sign-in, and closing does not wait for it", async t => {
   const signedOut = await fixture(t);
   await signedOut.ready();

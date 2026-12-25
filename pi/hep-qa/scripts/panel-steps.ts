@@ -338,8 +338,11 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
 
       // Each reading replaces what an older one said, and only while it is the newest.
       let reading = 0, answering: Promise<unknown> | undefined;
+      // When hep was last asked for its report. Infinity: it is about to be.
+      let asked = 0;
       // Until then the rows keep what they said. Only a switch makes that wrong, and clears it itself.
-      const readHep = async (probe = false) => {
+      // after is what the report has to be newer than. The rest is read at once.
+      const readHep = async (probe = false, after?: Promise<unknown>) => {
         if (away) return;
         const turn = ++reading;
         const newest = () => turn === reading && !signal.aborted;
@@ -361,6 +364,9 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
           const moved = value?.workspace && value.workspace.id !== state.workspaces?.find(w => w.current)?.id;
           update({ overview: value, ...(moved ? { workspaces: undefined } : {}) });
         });
+        asked = Infinity;
+        await after;
+        asked = Date.now();
         const report = await diagnose(target, cwd, signal);
         if (!newest()) return;
         state.keyed = report.checks.get("gateway.session")?.reason === "key_present";
@@ -478,7 +484,8 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         const { pending } = state.live.mcp;
         if (!pending || following) return;
         following = true;
-        void pending.catch(none).then(() => delay(250)).then(() => { following = false; if (!signal.aborted) return readLive(); }).catch(none);
+        let at = 0;
+        void pending.catch(none).then(() => { at = Date.now(); return delay(250); }).then(() => { following = false; if (!signal.aborted) return readLive(asked < at); }).catch(none);
       };
       let awaiting = false;
       const later = () => {
@@ -490,10 +497,11 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
           update({ live: { ...state.live, mcp }, ...(news ? { notice: "MCP is connected" } : {}) });
         }).catch(none).finally(() => { awaiting = false; });
       };
-      const readLive = async () => {
+      // report: whether hep is asked too. Not where that follows anyway.
+      const readLive = async (report = true) => {
         update({ live: await actions.live(ctx) });
         // Whether hepos accepts OpenCode's sign-in is in hep's report, and the last one is older than this change.
-        if (target.harness === "opencode" && state.report && !state.probing && !state.live.lost && state.live.gateway.state === "unchecked") {
+        if (report && target.harness === "opencode" && state.report && !state.probing && !state.live.lost && state.live.gateway.state === "unchecked") {
           const turn = reading, report = await diagnose(target, cwd, signal);
           if (turn === reading && !state.probing && report.status === "ok" && setup(report) !== tried) {
             update({ report, keyed: report.checks.get("gateway.session")?.reason === "key_present" });
@@ -674,7 +682,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
       };
       // In OpenCode only a newer hep can list them again, and the first try tells. Until then nothing offers it.
       let lists = target.harness !== "opencode";
-      const refreshModels = async (quietly = false, opening = false) => {
+      const refreshModels = async (quietly = false, opening = false, report = true) => {
         if (!actions.refreshModels) return;
         const ask = async (step: AbortSignal) => await actions.refreshModels!(ctx, step, !opening) ?? "";
         const done = quietly ? await ask(signal) : await control.run("Gateway", (step, say) => { say("Refreshing the hepos model list…"); return ask(step); });
@@ -682,10 +690,10 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         // What an earlier list brought is no news any more.
         if (done === false) update({ live: { ...state.live, gateway: { ...state.live.gateway, news: undefined } } });
         if (done === undefined || done === false) return;
-        await readLive();
+        await readLive(report);
         const news = !done ? state.live.gateway.news : opening ? undefined : done;
         if (news) update({ notice: news });
-        await probeGateway();
+        if (report) await probeGateway();
       };
       // hep's provider renews an expired sign-in while it lists the models, so trying again can repair it.
       // A tool keeps its list for hours, so models added in the workspace show only after a new one. Without a
@@ -866,8 +874,10 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         refreshing = true;
         const busy = "Refreshing…";
         update({ notice: busy, lesson: receipt ?? lesson?.row(ctx), session: actions.session?.(ctx) });
+        // Only hep's report says whether hepos accepts OpenCode's sign-in, so there it follows the new list of models.
+        const last = target.harness === "opencode", live = readLive(!last).then(() => listable() ? refreshModels(true, false, !last) : undefined);
         // The overview can answer after the report. Until it did, another refresh would only ask twice.
-        void Promise.all([readHep().then(() => answering), readExtra(), readLive().then(() => listable() ? refreshModels(true) : undefined)])
+        void Promise.all([readHep(false, last ? live.catch(none) : undefined).then(() => answering), readExtra(), live])
           .then(() => state.live.lost ? `${app}'s server does not answer` : undefined, () => "That did not work. Try again")
           .then(notice => { refreshing = false; if (notice || state.notice === busy) update({ notice }); });
       };
