@@ -100,15 +100,17 @@ export function nativeView(model: Model, look: Look, close: () => void, signalOf
     return of ? `${base}, ${of}` : base; };
   const when = (at: number, now: number) => { const d = new Date(at), clock = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); return d.toDateString() === new Date(now).toDateString() ? clock : at - now < 6 * 864e5 ? `${d.toLocaleDateString("en", { weekday: "short" })} ${clock}` : d.toLocaleDateString("en", { month: "short", day: "numeric" }); };
   const said = (s: Source, l: Limit): Spans => l.reading === "available" ? quiet("Available") : l.reading === "never_funded" ? quiet("None added") : l.reading === "never" ? dim(s.provider === "openrouter" ? "Shows after hepos next checks the key" : "Shows after your next request") : l.reading === "reset_passed" ? dim("Reset, not read since") : l.reading === "not_reported" ? dim("Not reported")
-    : l.reached ? [{ t: "Used up", s: l.moves ? "warning" : "error" }] : l.left === undefined ? dim("Not known") : [{ t: `${l.left}%`, s: l.left < 10 ? "warning" : "" }, { t: " left", s: "muted" }];
+    : l.reached ? [{ t: "Used up", s: l.moves ? "warning" : "error" }] : l.left === undefined ? dim("Not known") : [{ t: `${l.left}%`, s: l.left < 10 ? "warning" : "" }];
+  // A sentence stands in place of the name, which is then the tooltip: beside the figures it would take the room of the bars.
+  const long = (s: Source, l: Limit) => l.reading !== "read" || !l.reached && l.left === undefined;
   const limits = ({ sources, at }: NonNullable<Spending["limits"]>) => <table key="limits" role="hepos.table"
     cols={[{ id: "who", priority: 5 }, { id: "plan", priority: 0 }, { id: "limit", grow: 1, priority: 7 }, { id: "bar", grow: 1, priority: 2 }, { id: "left", align: "end", priority: 6 }, { id: "reset", align: "end", priority: 1 }] as never}
     rows={sources.flatMap((s, i) => (s.limits.length ? s.limits : [undefined]).map((l, j) => {
-      const old = s.read !== undefined && at - s.read >= 36e5 ? `, read ${ago(s.read, at)}` : "", figure = l && l.reading === "read" && (l.reached || l.left !== undefined);
-      return { id: `${i}-${j}`, title: old.slice(2) || undefined, cells: {
-        who: j ? "" : { text: [...(s.hepos ? brand("hepos") : [{ t: s.name, s: "strong" }]), ...(old ? quiet(`  ${old.slice(2)}`) : [])], icon: s.hepos ? undefined : `provider:${s.provider}` },
-        plan: j ? "" : quiet(s.plan ?? ""), limit: l ? quiet(windowName(l)) : quiet("No limit"), bar: figure ? { meter: { value: l!.reached ? 0 : l!.left! / 100, tone: l!.reached ? "error" : l!.left! < 10 ? "warning" : s.hepos ? "success" : "info", title: "left" } } : "",
-        left: l ? said(s, l) : "", reset: figure && l!.resets ? quiet(`resets ${when(l!.resets, at)}`) : "" } };
+      const old = s.read !== undefined && at - s.read >= 36e5 ? ` · read ${ago(s.read, at)}` : "", figure = l && l.reading === "read" && (l.reached || l.left !== undefined);
+      return { id: `${i}-${j}`, title: [l && long(s, l) ? windowName(l) : "", old.slice(3)].filter(Boolean).join(" · ") || undefined, cells: {
+        who: j ? "" : { text: [...(s.hepos ? brand("hepos") : [{ t: s.name, s: "strong" }])], icon: s.hepos ? undefined : `provider:${s.provider}` },
+        plan: j ? "" : quiet(s.plan ?? ""), limit: !l ? quiet("No limit") : long(s, l) ? [...quiet(/^Shows|^Reset/.test(said(s, l)[0]!.t) ? "" : `${windowName(l)} · `), ...said(s, l).map(w => ({ ...w, t: /^Shows|^Reset/.test(w.t) ? w.t : w.t.toLowerCase() }))] : quiet(windowName(l) + (j ? "" : old)), bar: figure ? { meter: { value: l!.reached ? 0 : l!.left! / 100, tone: l!.reached ? "error" : l!.left! < 10 ? "warning" : s.hepos ? "success" : "info", title: "left" } } : "",
+        left: l && !long(s, l) ? said(s, l) : "", reset: figure && l!.resets ? quiet(`resets ${when(l!.resets, at)}`) : "" } };
     })) as never} />;
   const spent = (s: Spending) => {
     const most = Math.max(...s.models.map(m => m.tokens), 1), byok = [s.today, s.total, ...s.models].some(c => c?.byok);
