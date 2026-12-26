@@ -1,5 +1,5 @@
 // Every page of the panel at every width, with long names, values that are missing and old readings: nothing may throw,
-// because in omp and Pi that can end the whole harness.
+// because in omp and Pi that can end the whole harness, and no number may be cut, because a part of it is another number.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { describe, readOverview } from "../src/scripts/hub.ts";
@@ -28,13 +28,21 @@ const limits = {
   all: [source(long, every, { status: "failing" }), source("ChatGPT", every, { status: "reauthorization_required" }), { provider: "hepos", name: "hepos", status: "active", limits: every.map(l => ({ ...l, action: "fallback", reached: true })) }],
 };
 const amounts = (n, unknown = 0) => ({ requests: 9, input_tokens: { count: n, unknown }, output_tokens: { count: n, unknown }, charged: { micros: n, unknown }, own_connection_cost: { micros: n, unknown }, own_connection_estimate: { micros: n * 3, unknown }, workspace_key_cost: { micros: n, unknown }, workspace_key_estimate: { micros: n, unknown } });
+const known = (count, unknown = 0) => ({ count, unknown }), used = (n, unknown) => ({ requests: 9, input_tokens: known(n), own_connection_estimate: { micros: 98765430000, unknown } });
 const budget = more => ({ name: long, kind: "own", period: "month", used_percent: 45, limit_usd: "100", unpriced_requests: 2, resets_at: iso(150), ...more });
 const spendings = {
   silent: { state: "unavailable" }, nothing: { state: "ok" }, month: { state: "ok", month_usd: "45.6" }, unpriced: { state: "ok", unpriced_requests: 3, today_unpriced_requests: 1 },
   small: { state: "ok", today_usd: "1.23", month_usd: "45.6", budgets: [budget()], usage: { today: amounts(1), month: amounts(0, 4), models: [{ ...amounts(3), model: "a", paid_by: "hepos" }] } },
   large: { state: "ok", today_usd: "123456789.12", month_usd: "9876543210.99", unpriced_requests: 9, budgets: [budget({ used_percent: 250 }), budget({ kind: "shared", used_percent: 100 }), budget({ used_percent: undefined, limit_usd: undefined, resets_at: "no date" })],
-    usage: { since: iso(-90), today: amounts(9e15, 3), month: amounts(9e15, 3), models: [{ ...amounts(9e15, 1), model: word, paid_by: "own_connection" }, { ...amounts(1), model: wide, paid_by: "workspace_key" }, { model: "b" }], others: { ...amounts(9e14, 1), count: 12 } } },
+    usage: { since: iso(-90), today: amounts(9e15, 3), month: amounts(9e15, 3), models: [{ ...amounts(9e15, 1), model: word, paid_by: "own_connection" }, { ...amounts(1), model: wide, paid_by: "workspace_key" }, { model: "b" }], other_models: { ...amounts(9e14, 1), count: 12 } } },
+  // As wide as the amounts of a large company are.
+  company: { state: "ok", today_usd: "1234.56", month_usd: "12345.67", unpriced_requests: 9, today_unpriced_requests: 1,
+    usage: { today: used(91e9, 0), month: used(91e9, 2), models: [{ ...used(60.5e9, 1), model: "internal-reasoning-model-with-a-long-name-v2", paid_by: "own_connection" }, { input_tokens: known(30.3e6), charged: { micros: 12345670000, unknown: 0 }, model: "gpt-5.5", paid_by: "hepos" }], other_models: { ...used(1e6, 0), count: 12 } } },
 };
+// A number as somebody reads it, with its signs, unit and day or month. Those there are stand in the words of the panel,
+// and on a screen wide enough for all of them.
+const numbers = s => s.match(/(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?[~<]?\$?\d+(?:[.,:]\d+)*(?:[kMB%](?![\p{L}\d]))?\+?/gu) ?? [];
+const strings = value => typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(strings) : [];
 const rich = { workspace: { id: "99999999-1111-2222-3333-aaaaaaaaaaaa", name: wide }, approvals: { state: "ok", waiting: 123456, more: true, items: [{ id: "a", title: word }] }, brain: { state: "ok", entries: 123456789, needs_attention: 99999, changed_7d: 99999, changed_7d_more: true, project: { slug: word, exists: true } },
   todo: { state: "ok", decisions: 99999, more: true, items: [{ id: "d", title: long }] }, registry: { state: "ok", skills: 99999, subagents: 99999, more: true }, mcp: { state: "ok", needs_you: 99999, more: true } };
 const days = Array.from({ length: 230 }, (_, i) => ({ day: new Date(now - i * 24 * hour).toISOString().slice(0, 10), requests: i * 7 }));
@@ -73,11 +81,17 @@ test("no page throws at any width, and none is wider than the screen", () => {
     let rows;
     try { rows = [...draw.pane(model, width, height), ...(page ? draw.step(model, model.page, width, height, drawn % 9).rows : draw.hub(model, width, height))]; }
     catch (error) { assert.fail(`${at} at ${width}x${height}: ${error.stack}`); }
+    const key = page?.search || page?.options?.length > 9 ? page : `${JSON.stringify(page)} ${at.startsWith("main") || page?.spending ? at : ""}`;
+    if (!right.has(key)) right.set(key, new Set([...strings([hub, page]), ...[draw.hub(model, 500, 900), ...(page ? [draw.step(model, model.page, 500, 900).rows] : [])].flat().map(({ line }) => line.map(([s]) => s).join(""))].flatMap(numbers)
+      // A line can end between a month and its day.
+      .flatMap(number => [number, number.replace(/^\p{L}+ /u, "")])));
     for (const { line, choices } of rows) {
       const shown = choices ? choices.map(({ label }) => `  ${label}`).join("  ") : line.map(([s]) => s).join("");
       assert.ok(cells(shown) <= width, `${at} at ${width}x${height}: ${shown}`);
+      for (const number of numbers(shown)) assert.ok(right.get(key).has(number), `${at} at ${width}x${height}: ${number} is no number of this: ${shown}\n${rows.map(({ line }) => line.map(([s]) => s).join("")).join("\n")}`);
     }
   };
+  const right = new Map();
   // SWEEP=all takes every state at every width, which takes about a minute.
   const all = process.env.SWEEP === "all";
   for (let width = 20; width <= 120; width++) {
@@ -92,10 +106,27 @@ test("no page throws at any width, and none is wider than the screen", () => {
   }
 });
 
-test("the last thing that is left stays on a screen too narrow for it, and is cut like every other line", () => {
-  const made = state(targets[0], spendings.month, limits.old), { spending, tone } = describe(made).items[0], text = "Claude 62%, read 3 days ago";
-  const left = room => summary(spending, tone, undefined, room, cells, signs[0]).at(-1).map(([s]) => s).join("");
-  assert.equal(left(80), "Left    Claude 62% of the week, read 3 days ago");
-  for (let room = 12; room < 8 + text.length; room++) assert.equal(left(room), `Left    ${text}`);
-  assert.match(layout(cells, signs[0]).hub({ hub: describe(made), focus: "spend" }, 32, 24).map(({ line }) => line.map(([s]) => s).join("")).join("\n"), /Left +Claude [^\n]*…[^\n]*ago/);
+test("the last thing that is left keeps its figure and its age, and only its name is cut", () => {
+  const left = (limits, room) => { const { spending, tone } = describe(state(targets[0], spendings.month, limits)).items[0]; return summary(spending, tone, undefined, room, cells, signs[0]).map(line => line.map(([s]) => s).join("")).find(s => s.startsWith("Left")); };
+  assert.equal(left(limits.old, 80), "Left    Claude 62% of the week, read 3 days ago");
+  assert.equal(left(limits.old, 40), "Left    Claude 62%, read 3 days ago");
+  assert.equal(left(limits.old, 28), "Left    Claude 62%, 3 d ago");
+  assert.equal(left(limits.oldLong, 58), "Left    A provider of this…wn abcdefg 62%, read 3 days ago");
+  assert.equal(left(limits.oldLong, 34), "Left    A provid…defg 62%, 3 d ago");
+  for (let room = 26; room <= 80; room++) assert.match(left(limits.oldLong, room), / 62%[^…]* ago$/, `${room}`);
+  assert.equal(left(limits.oldLong, 22), undefined, "without a name nobody knows whose it is");
+});
+
+test("amounts that do not fit beside the name have the whole row, and at last a line each", () => {
+  const made = state(targets[0], spendings.company, limits.none), at = width => layout(cells, signs[0]).hub({ hub: describe(made), focus: "approvals" }, width, 60).map(({ line }) => line.map(([s]) => s).join("").trimEnd());
+  assert.deepEqual(at(78).slice(1, 3), ["", "  ● 💰 Spend       Today   hepos  $1,234.56+   🔑 BYOK ~$98,765.43"]);
+  assert.deepEqual(at(58).slice(2, 5), ["  ● 💰 Spend", "    Today   hepos  $1,234.56+   🔑 BYOK ~$98,765.43", "    Month   hepos $12,345.67+   🔑 BYOK ~$98,765.43+"]);
+  assert.deepEqual(at(46).slice(2, 7), ["  ● 💰 Spend", "    Today   hepos   $1,234.56+", "            🔑 BYOK ~$98,765.43", "    Month   hepos   $12,345.67+", "            🔑 BYOK ~$98,765.43+"]);
+  assert.deepEqual(at(28).slice(2, 7), ["  ● 💰 Spend", "    Today hepos $1,234.56+", "          BYOK  ~$98,765.43", "    Month hepos $12,345.67+", "          BYOK  ~$98,765.43+"]);
+  assert.deepEqual(at(26).slice(2, 9), ["  ● 💰 Spend", "    Today", "      hepos $1,234.56+", "      BYOK  ~$98,765.43", "    Month", "      hepos $12,345.67+", "      BYOK  ~$98,765.43+"]);
+});
+
+test("tokens are written like hep's from a thousand million on", () => {
+  const load = count => describe(state(targets[0], { state: "ok", today_usd: "1", usage: { today: { input_tokens: { count, unknown: 0 } }, month: {}, models: [] } }, limits.none)).items[0].spending.today.load[0];
+  assert.deepEqual([999, 182_000, 999_499_999, 999_500_000, 91e9, 820e9].map(load), ["999 in", "182k in", "999.5M in", "1.0B in", "91.0B in", "820.0B in"]);
 });

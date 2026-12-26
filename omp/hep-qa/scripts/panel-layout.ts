@@ -159,10 +159,11 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
   const spend = (item: Item, active: boolean, width: number, name: number, indent: number): Row[] => {
     const left: Span = [" ".repeat(indent)];
     if (!item.spending) return [row(item, active, width, name), ...(item.session ? [plain([left, muted(fit(longest(item.session.map(s => `Session ${s}`), width - indent), width - indent, cells))])] : [])];
-    const draw = (room: number) => summary(item.spending!, marks[item.tone][1], item.session, room, cells, ink);
-    const beside = draw(width - 4 - name);
+    const draw = (room: number, beside = false) => summary(item.spending!, marks[item.tone][1], item.session, room, cells, ink, beside);
+    const beside = draw(width - 4 - name, true);
     if (beside.every(line => length(line, cells) <= width - 4 - name)) return [row(item, active, width, name, beside[0]), ...beside.slice(1).map(line => plain([[" ".repeat(4 + name)], ...line]))];
-    return [row(item, active, width, name, []), ...draw(width - indent).map(line => plain([left, ...clip(line, width - indent, cells)]))];
+    // Under the name they have all of the row.
+    return [row(item, active, width, name, []), ...draw(width - 4).map(line => plain([["    "], ...clip(line, width - 4, cells)]))];
   };
   const top = ({ hub }: Model, width: number): Line => {
     const name = `hepos · ${hub.env}`;
@@ -348,7 +349,8 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const [when, c] = today?.hepos || today?.byok ? ["Today ", today] : ["Month ", total];
     if (!c) return;
     const line: Line = [...(c.hepos ? [[partial ? "charged by hepos " : "hepos "], [c.hepos, "hepos", true]] as Line : []), ...(c.byok ? [[c.hepos ? " · BYOK " : "BYOK "], [c.byok, "byok", true]] as Line : [])];
-    return [[[when, "quiet"], ...line] as Line, line].find(l => length(l, cells) <= room);
+    // Cut words around an amount could give it to another payer or another day.
+    return [[[when, "quiet"], ...line] as Line, line].find(l => length(l, cells) <= room) ?? [];
   };
   const beside = (model: Model, width: number, height: number): Row[] => {
     const { hub: { items, env, headline, tone, notice }, focus } = model;

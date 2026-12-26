@@ -615,7 +615,8 @@ function overviewItems(state: State): Item[] {
   return items;
 }
 
-const tokens = (n: number) => n < 1000 ? `${n}` : n < 999_500 ? `${(n / 1000).toFixed(n < 9950 ? 1 : 0)}k` : `${(n / 1_000_000).toFixed(1)}M`;
+// From a thousand million on as hep writes them.
+const tokens = (n: number) => n < 1000 ? `${n}` : n < 999_500 ? `${(n / 1000).toFixed(n < 9950 ? 1 : 0)}k` : n < 999_500_000 ? `${(n / 1_000_000).toFixed(1)}M` : `${(n / 1_000_000_000).toFixed(1)}B`;
 // A price of nothing means that the harness knows none.
 const price = (n: number) => n > 0 ? money(n) : "cost not known";
 // The line, then shorter ones. It says itself when the amounts above it leave this session out.
@@ -627,7 +628,7 @@ function sessionLine({ session: s, cost: total, live }: State): Item["session"] 
   // Which models subagents used is not known for sure, so with them it says nothing about hepos.
   const apart = s.subagents || s.hidden || ours === s.models.length ? "" : ours ? " · partly hepos" : " · not hepos";
   const used = `${tokens(s.input)}${more} in`, cost = `${price(s.cost)}${least}${apart}`;
-  return [`${used} · ${tokens(s.output)}${more} out · ${cost}`, `${used} · ${cost}`];
+  return [`${used} · ${tokens(s.output)}${more} out · ${cost}`, `${used} · ${cost}`, cost, ...(s.cost > 0 ? [`${price(s.cost)}${least}`] : [])];
 }
 
 type Paid = { usd: number; unknown: number; estimate: boolean };
@@ -740,7 +741,7 @@ function spendItem(state: State): Item {
   const [tone, limit]: [Tone, string?] = used >= 100 && !moved ? ["bad", `Y${name} is reached`] : shared ? ["warn", "A shared budget is used up"] : over ? ["warn", over]
     : moved ? ["warn", "Limit reached: another model may answer"] : used >= 80 ? ["warn", `Close to y${name}`] : ["ok"];
   return { ...base, health: "fine", limit, spending: { ...amounts, calm: limit !== undefined && limit === over }, tone,
-    value: [pair("Today", amounts.today), pair("Month", amounts.total), left.length ? `Left: ${left.map(({ text }) => text[0]).join(" · ")}` : undefined, limit].filter(Boolean).join(". ") };
+    value: [pair("Today", amounts.today), pair("Month", amounts.total), left.length ? `Left: ${left.map(({ text: [[name, says]] }) => name + says).join(" · ")}` : undefined, limit].filter(Boolean).join(". ") };
 }
 
 const order = { bad: 0, warn: 1, wait: 2, busy: 3, note: 3, ok: 3, off: 3 };

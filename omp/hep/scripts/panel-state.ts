@@ -29,11 +29,15 @@ export function ago(at: number, now: number) {
 export type Cells = (s: string) => number;
 const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 export const graphemes = (s: string) => Array.from(segments.segment(s), part => part.segment);
+// A number with its signs, unit and day or month. A part of one would be another number.
+const numbers = /((?:\p{Lu}\p{Ll}{2} )?[~<]?\$?\d+(?:[.,:]\d+)*(?:[kMB%](?![\p{L}\d]))?\+?)/u;
+const pieces = (s: string) => s.split(numbers).flatMap((part, i) => i % 2 ? [part] : graphemes(part));
+// Cuts the middle, and leaves out every number that does not fit whole.
 export function fit(s: string, width: number, cells: Cells) {
   if (width <= 0) return "";
   if (cells(s) <= width) return s;
   let left = "", right = "";
-  const parts = graphemes(s);
+  const parts = pieces(s);
   let room = width - 1;
   for (let i = parts.length - 1; i >= 0; i--) {
     const w = cells(parts[i]!);
@@ -57,7 +61,7 @@ export function wrap(value: string, width: number, cells: Cells) {
     }
     if (line) { line += " "; used++; }
     if (cells(word) <= width) { line += word; used += cells(word); continue; }
-    for (const segment of graphemes(word)) {
+    for (const segment of pieces(word).map(piece => cells(piece) > width ? "…" : piece)) {
       const n = cells(segment);
       if (used + n > width) { lines.push(line); line = ""; used = 0; }
       line += segment; used += n;

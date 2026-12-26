@@ -373,7 +373,7 @@ for (const harness of Object.keys(targets)) {
       assert.equal(said, headline, server.state);
       assert.match(row.value, value);
       if (tone) assert.equal(row.tone, tone);
-      assert.deepEqual([spend.id, spend.spending.left.map(({ text }) => text[1])], ["spend", ["Claude used up", "ChatGPT 9%"]], server.state);
+      assert.deepEqual([spend.id, spend.spending.left.map(({ text }) => text[1].join(""))], ["spend", ["Claude used up", "ChatGPT 9%"]], server.state);
     }
     assert.equal(joint(harness, { state: "connected", tools: 14 }, 2).headline, "1 thing needs you", "servers that can wait are not counted");
   });
