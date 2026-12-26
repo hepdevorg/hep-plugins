@@ -2,11 +2,28 @@
 // terminal, and Claude Code's panel turns it into its own elements.
 import type { Hub, Item, Notice, Tone } from "./hub.ts";
 import { signs, type Ink, type Line, type Role, type Span } from "./ink.ts";
-import { broken, fit, text, wrap, type Cells } from "./panel-state.ts";
+import { broken, fit, oneLine, text, wrap, type Cells } from "./panel-state.ts";
 import { clip, length, summary, table, type Spending } from "./spend-view.ts";
 
 // keep leaves things as they are: a search never finds it.
-export interface Option { id: string; label: string; note?: string; keep?: boolean }
+// A result of a search also has a state, the longest words first, what it is about, and what Enter does with it.
+export interface Option { id: string; label: string; note?: string; keep?: boolean; tone?: Tone; says?: string[]; about?: string; does?: string }
+// A page whose options come from a service while the person types. Enter takes one and the page stays.
+export interface Search {
+  // Whose options these are.
+  from: string;
+  // The options answer an older text.
+  behind: boolean;
+  // Under the last option.
+  tail?: string;
+  // Why there is nothing to choose, and the one step that helps.
+  told?: { words: string; tone: Tone; does?: string };
+  enter(id: string | undefined): void;
+  typed(): void;
+  moved(): void;
+  // Any key: the person is here.
+  seen(): void;
+}
 // An address to open by hand. It is long, so it is in the clipboard, and shown only when asked for.
 export interface Address {
   url: string;
@@ -29,6 +46,7 @@ export interface Page {
   spending?: Spending;
   // Typing narrows the options.
   filter?: string;
+  search?: Search;
   busy?: boolean;
   index?: number;
   // A question in the few lines that a pane can have: what it asks, with the most cells a name may take, and what
@@ -45,6 +63,14 @@ export interface Model {
   more(id: string): void;
   refresh(): void;
   close(): void;
+  // Closes the panel and says so.
+  fail(): void;
+}
+
+// Every harness draws and hands on keys through this. In omp and Pi an error there can end the whole harness, so here
+// it only ends the panel.
+export function safely<T>(model: Model, work: () => T, instead: T): T {
+  try { return work(); } catch { model.fail(); return instead; }
 }
 
 // A line of the screen. id is the row or the choice that a press on it takes; on is where the keys act.
@@ -64,8 +90,32 @@ export const support = "For support:";
 const headings = { glance: "At a glance", connections: "Connections" };
 
 export function matching(page: Page): Option[] {
+  if (page.search) return page.options ?? [];
   const needle = page.filter?.trim().toLowerCase();
   return (page.options ?? []).filter(o => !needle || (!o.keep && `${o.label} ${o.note ?? ""}`.toLowerCase().includes(needle)));
+}
+
+// What keys and presses do to the options of a page, in every harness.
+export function move(page: Page, by: number) {
+  const { length } = matching(page), to = (page.index ?? 0) + by;
+  // There can be more after the last one, and that is no way back to the first.
+  if (length > 1) page.index = page.search ? Math.max(0, Math.min(length - 1, to)) : (to + length) % length;
+  page.search?.moved();
+}
+export function retype(page: Page, words: string) {
+  page.filter = words.slice(0, 80);
+  page.index = 0;
+  page.search?.typed();
+}
+// Text that arrived at once. It only goes into a search, and an Enter in it chooses nothing.
+export function insert(page: Page | undefined, words: string): boolean {
+  const line = page?.filter === undefined || page.busy ? "" : oneLine(words);
+  if (line) retype(page!, page!.filter + line);
+  return line !== "";
+}
+export function choose(page: Page, id = matching(page)[page.index ?? 0]?.id) {
+  if (page.search) page.search.enter(id);
+  else page.done(id);
 }
 
 // m does what Enter does on the Gateway's row, from every row. Without a step there it is no key.
@@ -109,10 +159,11 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
   const spend = (item: Item, active: boolean, width: number, name: number, indent: number): Row[] => {
     const left: Span = [" ".repeat(indent)];
     if (!item.spending) return [row(item, active, width, name), ...(item.session ? [plain([left, muted(fit(longest(item.session.map(s => `Session ${s}`), width - indent), width - indent, cells))])] : [])];
-    const draw = (room: number) => summary(item.spending!, marks[item.tone][1], item.session, room, cells, ink);
-    const beside = draw(width - 4 - name);
+    const draw = (room: number, beside = false) => summary(item.spending!, marks[item.tone][1], item.session, room, cells, ink, beside);
+    const beside = draw(width - 4 - name, true);
     if (beside.every(line => length(line, cells) <= width - 4 - name)) return [row(item, active, width, name, beside[0]), ...beside.slice(1).map(line => plain([[" ".repeat(4 + name)], ...line]))];
-    return [row(item, active, width, name, []), ...draw(width - indent).map(line => plain([left, ...clip(line, width - indent, cells)]))];
+    // Under the name they have all of the row.
+    return [row(item, active, width, name, []), ...draw(width - 4).map(line => plain([["    "], ...clip(line, width - 4, cells)]))];
   };
   const top = ({ hub }: Model, width: number): Line => {
     const name = `hepos · ${hub.env}`;
@@ -138,39 +189,46 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const { name, indent } = names(width);
     const active = items.find(i => i.id === focus);
     // The row, its action and the way out stay on any screen: a very short one drops the session first, then the bar.
-    const fixed = [plain(top(model, width)), ...spend(items[0]!, focus === items[0]!.id, width, name, indent)].slice(0, Math.max(2, height - 3));
+    const above = (item: Item) => [plain(top(model, width)), ...spend(item, focus === item.id, width, name, indent)].slice(0, Math.max(2, height - 3));
+    let fixed = above(items[0]!);
     const said = notice ? longest(wording(notice), width - 2) : undefined, beside = said !== undefined && cells(headline) + cells(said) + 5 <= width;
     const role = noted(notice, "quiet");
-    const state: Row[] = [plain([mark(tone), [" "], [headline, undefined, true], ...(beside ? [[`   ${said}`, role] as Span] : [])]), ...(said && !beside ? [plain([[`  ${fit(said, width - 2, cells)}`, role]])] : [])];
+    const state: Row[] = [plain([mark(tone), [" "], [fit(headline, width - 2, cells), undefined, true], ...(beside ? [[`   ${said}`, role] as Span] : [])]), ...(said && !beside ? [plain([[`  ${fit(said, width - 2, cells)}`, role]])] : [])];
     // Not even both lines fit: the notice is the news.
     if (state.length > 1 && fixed.length + 4 > height) state.shift();
     state[0] = ruled(state[0]!.line, width);
     const body = (connections: boolean, titles: boolean) => {
       const lines: Row[] = [], starts: number[] = [];
       let anchor = 0, group = "needs";
-      const folded = connections || active?.group === "connections" ? [] : items.filter(i => i.group === "connections");
+      const folded = connections || active?.group === "connections" ? [] : items.filter(i => i.group === "connections" && i.tone !== "wait");
       for (const item of items.slice(1)) {
         if (folded.includes(item)) continue;
         if (item.group !== group) {
           group = item.group;
           starts.push(lines.length);
-          if (titles && (item.group === "glance" || item.group === "connections")) lines.push(ruled([[`${ink.sign(signs[item.group]!)}${headings[item.group]}`, "quiet", true]], width));
+          if (titles && (item.group === "glance" || (item.group === "connections" && !folded.length))) lines.push(ruled([[`${ink.sign(signs[item.group]!)}${headings[item.group]}`, "quiet", true]], width));
         }
         if (item.id === focus) anchor = lines.length;
         lines.push(row(item, item.id === focus, width, name));
         if (item.id === focus) for (const s of clamp(wrap(text(item.detail), width - indent, cells), 3, width - indent)) lines.push(plain([[" ".repeat(indent)], muted(s)]));
       }
       // Without a rule: the one over the keys comes right after it.
-      if (folded.length) starts.push(lines.push(plain(fold(folded, width))) - 1);
+      if (folded.length) {
+        if (group !== "connections") starts.push(lines.length);
+        lines.push(plain(fold(folded, width)));
+      }
       return { lines, starts, anchor };
     };
-    const room = height - fixed.length - state.length - 1;
+    let room = height - fixed.length - state.length - 1;
     let { lines: rest, starts, anchor } = body(true, true);
     // Space between the sections is worth more than a list of healthy connections, so those are folded first. The
     // titles go last, and only for a row.
     const space = 2 + starts.length;
     if (rest.length + space > room) ({ lines: rest, starts, anchor } = body(false, true));
     if (rest.length > room) ({ lines: rest, starts, anchor } = body(false, false));
+    // What is left on a subscription is good to know. What needs the person, and what they spent, come before it.
+    const { spending } = items[0]!;
+    if (rest.length > room && spending?.left) { room += fixed.length; fixed = above({ ...items[0]!, spending: { ...spending, left: undefined } }); room -= fixed.length; }
     // On a very short screen the rows around the focused one stay.
     const first = Math.max(0, Math.min(anchor - Math.floor(room / 3), rest.length - room));
     // The rows left keep the sections apart: a blank row over each from the top, then the rule over the keys.
@@ -193,16 +251,51 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
   // scroll is the first fact to show; the answer holds the one shown and the last there is.
   const crumb = (model: Model, page: Page, width: number): Row => {
     const from = `hepos · ${model.hub.env} › `;
-    const month = page.spending?.month ?? "", about = topics.find(([words]) => words.test(page.title))?.[1];
-    const title = fit(`${about ? ink.sign(about) : ""}${page.title}`, width - cells(from) - (month ? cells(month) + 2 : 0), cells);
+    const about = topics.find(([words]) => words.test(page.title))?.[1], name = `${about ? ink.sign(about) : ""}${page.title}`;
+    const beside = page.spending?.month ?? fit(page.search?.from ?? "", width - cells(from) - cells(page.title) - 2, cells);
+    // The month gives way to the title.
+    const month = cells(from) + Math.min(8, cells(name)) + 2 + cells(beside) <= width ? beside : "";
+    const title = fit(name, width - cells(from) - (month ? cells(month) + 2 : 0), cells);
     return plain([muted(from), [title, undefined, true], ...(month ? [[" ".repeat(width - cells(from) - cells(title) - cells(month))], muted(month)] as Line : [])]);
   };
+  // Every part has its place, so that nothing jumps while the person types.
+  const found = (model: Model, page: Page, search: Search, width: number, height: number): Row[] => {
+    const { notice } = model.hub, { told, behind, from } = search, options = page.options ?? [];
+    const index = page.index = Math.max(0, Math.min(page.index ?? 0, options.length - 1)), active = options[index];
+    const gap = height >= 11 ? [plain([])] : [];
+    const said = notice ? plain([[`  ${fit(longest(wording(notice), width - 2), width - 2, cells)}`, noted(notice, "quiet")]]) : undefined;
+    const typed = fit(page.filter ?? "", width - 23, cells), field: Row = { line: [["  "], muted("Search"), [" "], [typed], accent("▏"), ...(behind ? [muted(fit("  Searching…", width - 10 - cells(typed), cells))] : [])], search: true };
+    const top = [...(height < 4 ? [] : [!gap.length && said ? said : crumb(model, page, width)]), ...gap, height < 4 && said ? said : field, ...gap];
+    const does = told ? told.does : behind ? undefined : active?.does;
+    // What Enter does here is worth more than the arrows.
+    const hints: [string, string][] = [...(does ? [["⏎", does] as [string, string]] : []), ["Esc", "Back"]], all: typeof hints = [["↑↓", "Move"], ...hints];
+    const foot = height < 3 ? [] : [plain(footer(options.length > 1 && !told && cells(all.map(h => h.join(" ")).join("   ")) <= width ? all : hints, width))];
+    const end = gap.length ? [said ?? gap[0]!, ruled([], width), ...foot] : foot;
+    const room = Math.max(1, Math.min(gap.length ? 14 : height, height - top.length - end.length)), body: Row[] = [];
+    if (told) {
+      const words = wrap(told.words, width - 2, cells), step = told.does && words.length < room ? [choice({ id: "", label: told.does }, true, width)] : [];
+      body.push(...clamp(words, room, width - 2).map((s, i) => plain([i ? ["  "] : mark(told.tone), ...(i ? [] : [[" "] as Span]), [s, undefined, true]])), ...step);
+    } else if (!options.length) body.push(plain([mark("busy"), [" "], muted(fit(`Reading the servers${from ? ` of ${from}` : ""}…`, width - 2, cells))]));
+    const last = !told && search.tail && room > 2 ? [plain([["    "], muted(fit(search.tail, width - 4, cells))])] : [];
+    const left = room - body.length - last.length, about = !told && active?.about && left > 1 ? [plain([["    "], muted(cells(active.about) <= width - 4 ? active.about : `${wrap(active.about, width - 5, cells)[0]}…`)])] : [];
+    const count = Math.max(0, Math.min(options.length, left - (told || left < 2 ? 0 : 1))), first = Math.max(0, Math.min(index - Math.floor(count / 2), options.length - count));
+    const name = Math.max(10, Math.min(28, Math.floor((width - 4) * .42)));
+    for (const [i, option] of options.slice(first, first + count).entries()) {
+      const on = !told && first + i === index, old = behind || told !== undefined, tone = option.tone ?? "note";
+      const label = pad(fit(option.label, name - 2, cells), name), words = fit(longest(option.says ?? [], width - 4 - name), width - 4 - name, cells);
+      body.push({ id: option.id, on, line: [on ? accent("›") : [" "], [" "], old ? muted(marks[tone][0]) : mark(tone), [" "], old || tone === "off" ? [label, on ? undefined : "quiet", on] : on ? accent(label) : [label],
+        [words, old || tone !== "wait" && tone !== "warn" ? "quiet" : marks[tone][1]], ...(on ? [[" ".repeat(Math.max(0, width - 4 - name - cells(words)))] as Span] : [])] }, ...(on ? about : []));
+    }
+    body.push(...last);
+    return [...top, ...body, ...(gap.length ? Array.from({ length: room - body.length }, () => plain([])) : []), ...end];
+  };
   const step = (model: Model, page: Page, width: number, height: number, scroll = 0) => {
+    if (page.search) return { rows: found(model, page, page.search, width, height), scroll: 0, maxScroll: 0, whole: true };
     const air = height < 9 ? [] : [plain([])];
     const lines: Row[] = [crumb(model, page, width), ...air];
     const head = page.head ? wrap(text(page.head), width - 2, cells) : [];
     lines.push(...head.map((s, i) => plain([...(i ? [["  "]] as Line : [mark(page.busy ? "busy" : page.tone ?? "note"), [" "]] as Line), [s, undefined, true]])));
-    const facts: Line[] = page.spending ? table(page.spending, marks[page.tone ?? "ok"][1], width - 4, cells, ink).map(line => clip(line, width - 4, cells)) : [...(page.lines ?? []), ...(aid(page) ? [...(page.lines?.length ? [""] : []), aid(page)] : [])].flatMap(line => line ? broken(text(line), width - 2, cells) : [""]).map(line => [[line]]);
+    const facts: Line[] = page.spending ? table(page.spending, marks[page.tone ?? "ok"][1], width - 4, height, cells, ink).map(line => clip(line, width - 4, cells)) : [...(page.lines ?? []), ...(aid(page) ? [...(page.lines?.length ? [""] : []), aid(page)] : [])].flatMap(line => line ? broken(text(line), width - 2, cells) : [""]).map(line => [[line]]);
     // The parts of the spending, and the last part of the details, are sections too.
     const fact = (line: Line): Row => {
       const own = page.spending ? !line.length : line[0]?.[0] === support;
@@ -218,7 +311,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const maxScroll = Math.max(0, facts.length - room);
     const first = Math.min(scroll, maxScroll);
     lines.push(...facts.slice(first, first + room).map(fact));
-    if (page.filter !== undefined) lines.push(...air, { line: [["  "], muted("Search"), [" "], [page.filter], accent("▏"), ...(options.length ? [] : [muted("  No match")])], search: true });
+    if (page.filter !== undefined) lines.push(...air, { line: [["  "], muted("Search"), [" "], [fit(page.filter, width - 20, cells)], accent("▏"), ...(options.length ? [] : [muted("  No match")])], search: true });
     if (listed) {
       lines.push(...air);
       const top = Math.max(0, Math.min(index - Math.floor(most / 2), options.length - most));
@@ -226,7 +319,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     }
     const hints = page.busy ? keys(page, ["Esc", "Cancel"]) : options.length > 1 || page.filter !== undefined ? [["↑↓", "Move"], ["⏎", "Choose"], ["Esc", "Back"]]
       : options.length ? [["⏎", options[0]!.label], ["Esc", "Back"]] : keys(page, ["Esc", "Back"]);
-    if (maxScroll) hints.splice(-1, 0, ["PgDn", "More"]);
+    if (first < maxScroll) hints.splice(-1, 0, ["PgDn", "More"]);
     lines.push(...(gap ? [ruled([], width)] : []), plain(footer(hints as [string, string][], width)));
     // A long heading gives way to the choices under it.
     return { rows: lines.length > height ? [lines[0]!, ...lines.slice(lines.length - height + 1)] : lines, scroll: first, maxScroll, whole: lines.length <= height && !maxScroll && listed <= most };
@@ -256,7 +349,8 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const [when, c] = today?.hepos || today?.byok ? ["Today ", today] : ["Month ", total];
     if (!c) return;
     const line: Line = [...(c.hepos ? [[partial ? "charged by hepos " : "hepos "], [c.hepos, "hepos", true]] as Line : []), ...(c.byok ? [[c.hepos ? " · BYOK " : "BYOK "], [c.byok, "byok", true]] as Line : [])];
-    return [[[when, "quiet"], ...line] as Line, line].find(l => length(l, cells) <= room);
+    // Cut words around an amount could give it to another payer or another day.
+    return [[[when, "quiet"], ...line] as Line, line].find(l => length(l, cells) <= room) ?? [];
   };
   const beside = (model: Model, width: number, height: number): Row[] => {
     const { hub: { items, env, headline, tone, notice }, focus } = model;
@@ -279,7 +373,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const options = matching(page), index = page.index = Math.max(0, Math.min(page.index ?? 0, options.length - 1));
     const searching = page.filter !== undefined;
     const title = plain([[fit(page.title, width, cells), undefined, true]]);
-    const search: Row = { line: [["Search "], [page.filter ?? ""], accent("▏"), ...(options.length ? [] : [muted("  No match")])], search: true };
+    const search: Row = { line: [["Search "], [fit(page.filter ?? "", width - 18, cells)], accent("▏"), ...(options.length ? [] : [muted("  No match")])], search: true };
     const head = [...(height >= 4 || !searching ? [title] : []), ...(searching ? [search] : [])];
     const count = Math.max(1, height - head.length), first = Math.max(0, Math.min(index - 1, options.length - count));
     return [...head, ...options.slice(first, first + count).map((option, i) => choice(option, first + i === index, width))];
@@ -291,7 +385,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const lead = short?.lead ?? ((room: number) => fit(text(asks ? page.title : page.head ?? page.title), room, cells));
     const aided = aid(page), does = aided || (short?.effect ?? said[0] ?? "");
     const effects = does ? split(does) : [];
-    const rest: Line[] = page.spending ? table(page.spending, marks[page.tone ?? "ok"][1], width, cells, ink).map(line => clip(line, width, cells))
+    const rest: Line[] = page.spending ? table(page.spending, marks[page.tone ?? "ok"][1], width, height, cells, ink).map(line => clip(line, width, cells))
       : (short?.rest ?? (short ? said.filter(s => s !== does) : aided ? said : said.slice(1))).flatMap(split).map(s => [[s, "quiet"]]);
     const options = page.options ?? [], order = [...options.filter(o => o.id === "no"), ...options.filter(o => o.id !== "no")];
     const chosen = options[Math.max(0, Math.min(page.index ?? 0, options.length - 1))]?.id;
