@@ -222,6 +222,11 @@ that `GEMINI_API_KEY` is set where `agy` starts. Never ask for its value.
 {{harness_name}} keeps its own models: a missing hepos Gateway is unsupported, not broken. Registry
 agents are unsupported too: only Cursor's editor reads user agents.
 {{else}}
+{{#if grok}}
+Grok runs its own models: hepos models are not there yet. `models_later` in hep's report is no fault, and there is
+nothing to set up or repair. With permission `hep usage --env {{env}}` says what is left on each subscription, key
+and hepos limit, and when it resets. What was not read is not known, not used up.
+{{else}}
 For a requested but unconfigured Gateway, suggest the `{{skill:setup}}` skill, not a new MCP server.
 For `gateway.installs` use only `harness: {{harness}}` in this scope. Separate configured
 (`gateway.config`), loaded, authenticated, catalog pending, model listed, selected and turn verified.
@@ -237,16 +242,6 @@ Selecting a different provider is valid. `sign_in.models.ok` can attest to a cat
 - Claude Code shares one Gateway configuration. With permission compare just Claude Code installs in
   `hep status --json --env {{other_env}}` for conflicts. If both environments claim it, identify the
   active one and ask which to keep before any repair. Preserve the other environment's sessions.
-{{/if}}
-{{#if grok}}
-Check `/model` for names that start with `{{provider}}/`, or `grok models` in a terminal, and which one is selected; one of
-Grok's own is a valid choice. "credential helper failed" or a 401 on a hepos model points to
-`hep login --env {{env}}` privately. "Not signed in" although they chose a hepos model means that the model is gone:
-have them choose another with `/model`. After a workspace switch the list is stale until
-`hep gateway refresh --harness grok --env {{env}}` and a new session. Never run the token helper.
-A refusal over a limit is no sign-in problem: with permission `hep usage --env {{env}}` says what is left on each
-subscription, key and hepos limit, and when it resets. What was not read is not known, not used up. Until then
-another model can work.
 {{/if}}
 {{#if copilot}}
 Check `/model` for `{{provider}}` and `{{provider}}-messages`, and which model is selected; one GitHub
@@ -276,6 +271,7 @@ confirmed sign-in problem in login mode, use the native provider login in this s
 {{/if}}
 {{#if opencode}}
 `/connect`, type `hep` and choose {{gateway_name}}. Use `/models` for selection. A slow catalog is not an MCP failure.
+{{/if}}
 {{/if}}
 {{/if}}
 {{/if}}

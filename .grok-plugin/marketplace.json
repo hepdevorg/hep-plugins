@@ -5,7 +5,7 @@
     "url": "https://github.com/hepdevorg"
   },
   "metadata": {
-    "description": "hepos for Grok Build: models through the hepos Gateway, hepm's tools including Brain, the skills and agents the workspace approved, and built-in skills that teach the agent hepos."
+    "description": "hepos for Grok Build: hepm's tools including Brain, the skills the workspace approved, and built-in skills that teach the agent hepos."
   },
   "plugins": [
     {
@@ -16,7 +16,6 @@
       "category": "development",
       "tags": [
         "hepos",
-        "gateway",
         "mcp",
         "brain"
       ]
@@ -29,7 +28,6 @@
       "category": "development",
       "tags": [
         "hepos",
-        "gateway",
         "mcp",
         "brain",
         "qa"

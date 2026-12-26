@@ -28,7 +28,6 @@ it; never do that for them. **Otherwise:**
 3. Below it, one line for each thing that needs the user, with what to do. Nothing needs them: say only that.
    - hepm needs a sign-in: {{hepm_sign_in}}.
    - hep is signed out: `hep login --env {{env}}` in their own terminal.
-   - Models are missing or broken: `{{skill:setup}}`.
    - MCP servers wait for their account or setup: `/{{plugin}} mcp` names them.
    - A limit is used up or nearly: `/{{plugin}} usage` shows all of them.
    - Anything else: `{{skill:doctor}}`.

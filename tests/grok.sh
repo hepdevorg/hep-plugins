@@ -64,36 +64,31 @@ check 'Grok: the person reads where to sign in to hepm' \
 check 'Grok: a line past the 256 characters that Grok shows waits, and nothing is for the agent' eq "$(lines "$shown"):$context" '1:'
 start s2
 check 'Grok: a missing hep is optional, and Setup installs it, which the next start says' \
-  contains "$shown" "is not installed. It is optional: hepm's tools work without it. /hep-setup installs it for hepos models and Brain in repositories."
+  contains "$shown" "is not installed. It is optional: hepm's tools work without it. /hep-setup installs it for Brain in repositories."
 start s3
 check 'Grok: each notice comes once' eq "$status:$shown" '0:'
 
-new_case grok-models grok/hep-qa
+new_case grok-no-models grok/hep-qa
 status_json qa '' > "$case_dir/fake/status-qa.json"
 start s1
-check 'Grok QA: missing models are an offer, with the QA names' \
-  contains "$shown" "hepos QA models are not set up in Grok Build. They are optional: hepm's tools work without them. /hep-qa-setup adds them."
-check 'Grok QA: names its own server, and both lines fit' \
-  eq "$(contains "$shown" 'Plugin: hep-qa, select hepm-qa' && lines "$shown"):$([ "${#shown}" -le 256 ] && echo short)" 2:short
-status_json qa "$grok_install" | sed 's/"signed_in":true/"signed_in":false/' > "$case_dir/fake/status-qa.json"
+check 'Grok QA: names its own server, and offers no hepos models, which Grok does not get yet' eq "$shown" \
+  'hepm, the server with the hepos tools, needs one sign-in: type /mcps, press Enter on Plugin: hep-qa, select hepm-qa and press i.'
+# What an earlier hep wrote for Grok is no reason either to speak of its models.
+status_json qa "$grok_install" > "$case_dir/fake/status-qa.json"
 start s2
-ended="hepos QA models in Grok Build do not work: they use hep's sign-in, which has ended. To sign in again, run \`hep login --env qa\` in a terminal."
-check 'Grok: the person reads that the sign-in of the models has ended' eq "$shown" "$ended"
+wait_for_update "$case_dir/state/hep-plugin/grok-hep-qa"
+check 'Grok: and never writes any' eq "$shown:$(calls 'gateway refresh')" ':0'
+sign_in_ended qa "$grok_install"
 start s3
-check 'Grok: again at the next start, because nothing answers until then' eq "$shown" "$ended"
-rm -r "$case_dir/state"
+signed_out="hep, the hepos command, is signed out. It is optional: hepm's tools have their own sign-in. /hep-qa-setup signs hep in for Brain in repositories."
+check 'Grok: a sign-in of hep that has ended is an offer, as no model needs it' eq "$shown" "$signed_out"
 start s4
-check 'Grok: an ended sign-in goes before a line that does not fit beside it' eq "$shown" "$ended"
+check 'Grok: which comes once' eq "$status:$shown" '0:'
 start s4 load
 check 'Grok: nothing when a session is opened again' eq "$status:$shown" '0:'
 
-new_case grok-refresh grok/hep
-status_json prod "$grok_install" > "$case_dir/fake/status-prod.json"
-start s1
-check 'Grok: refreshes the models hep wrote, also while hep-qa is set up' wait_for_calls 1 '^gateway refresh --harness grok --env prod --json$'
-
 new_case grok-update grok/hep
-status_json prod "$grok_install" > "$case_dir/fake/status-prod.json"
+status_json prod '' > "$case_dir/fake/status-prod.json"
 git init -q "$case_dir/source"
 git -C "$case_dir/source" commit -q --allow-empty -m release
 git -C "$case_dir/source" tag hep--v9.0.0
@@ -108,7 +103,7 @@ check 'Grok: a newer release names the command that updates the plugin' eq "$sho
 # --- The Brain line -----------------------------------------------------------------------
 
 new_case grok-brain grok/hep
-status_json prod "$grok_install" > "$case_dir/fake/status-prod.json"
+status_json prod '' > "$case_dir/fake/status-prod.json"
 git init -q "$case_dir/project"
 start s0
 start s1
@@ -208,7 +203,7 @@ check 'Grok: and not again with its first tool result, though Grok reports its t
 # --- Everything once --------------------------------------------------------------------------
 
 new_case grok-twice grok/hep
-status_json prod "$grok_install" > "$case_dir/fake/status-prod.json"
+status_json prod '' > "$case_dir/fake/status-prod.json"
 start s1
 mkdir -p "$case_dir/home/.claude/skills/hepos-brain" "$case_dir/home/.grok"
 : > "$case_dir/home/.claude/skills/hepos-brain/SKILL.md"

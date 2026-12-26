@@ -70,16 +70,12 @@ provider, so neither the plugin nor the agent edits it. The model refresh works 
 
 ### Grok Build
 
-`hep install`, `hep uninstall`, `hep gateway token`, `hep gateway refresh`, `hep doctor` and the entry in `hep status --json`
-mean for `grok` what they mean for `copilot`. `hep skills` installs the shared copy in `~/.agents/skills`; there are no agents.
+hep sets up no hepos models in Grok Build yet. It writes no provider, model or default there, and `hep gateway token` and
+`hep gateway refresh` refuse `grok`. In `hep doctor`,
+`gateway.config`, `gateway.session` and `gateway.selection` say `not_applicable`/`models_later`, which is no fault.
+`hep skills` installs the shared copy in `~/.agents/skills`; there are no agents.
 hep installs the plugin with `grok plugin install hepdevorg/hep-plugins#grok/<plugin> --trust`. It never runs
 `grok plugin marketplace remove hepos`: Grok shares Claude Code's marketplaces, and Claude Code then loads the plugin no more.
-
-hep owns these tables in `$GROK_HOME/config.toml` (default `~/.grok/config.toml`) and nothing else there: `[auth_provider.<provider>]`,
-`[model_providers.<provider>]` and one `[model."<provider>/<model id>"]` per model. Grok runs `hep gateway token --harness grok` from
-the first, holds no credential itself, and reads the file at start. Grok rewrites the whole file when a person installs or
-disables a plugin: it drops comments and turns inline tables into `[…]` and `[[…]]` blocks. So compare values, never text. `/model` saves its choice as `[models] default`; `hep uninstall` removes that when it names a
-hepos model that is gone.
 
 ### Hermes Agent and OpenClaw
 
@@ -116,7 +112,7 @@ there: for OpenClaw and Cursor CLI the shared copy in `~/.agents/skills`, for He
 
 | Command | Used by | Status |
 |---|---|---|
-| `hep status --json --env <env>` | hook (Setup, Brain offer, Model refresh), `doctor` | exists. Cursor, Kiro and Antigravity read only `gateway.session.signed_in` from it |
+| `hep status --json --env <env>` | hook (Setup, Brain offer, Model refresh), `doctor` | exists. Cursor, Grok Build, Kiro and Antigravity read only `gateway.session.signed_in` from it |
 | `hep --env <env> brain api GET /v1/resolve?project=<slug> --json` | hook (task recall): each typed prompt; in Claude Code also each subagent, except in auto mode (the interactive default), where it gets only the fixed Brain line; in omp a burst of subagents shares one successful read for 30 s. `git config --local hep.brainRecallSubagents false` leaves subagents out in both | exists. The request carries the project only, never task text; the hook reads `chain`, `items` (`scope.id`, `rendered_body`, `next_action`) and, when present, `under_evaluation` |
 | `hep --env <env> brain scope show /company --json` | `brain-init` (task recall) | exists. `id` is the company scope the recall setting pins |
 | `hep status --json --env <other>` | Claude Code only: hook (environment conflict), `doctor` | exists |
@@ -220,7 +216,7 @@ fixed order, so the hook reads the `gateway` member by matching braces, not by p
 | omp, Pi and OpenCode entry: `sign_in.signed_in`, `sign_in.how`, `sign_in.models.ok`, `sign_in.models.error`, `sign_in.error` | `doctor` (omp, Pi, OpenCode) | the Gateway extension's own sign-in (as it last reported it), what to run to sign in (`/login <provider> inside omp …`), and its `/v1/models` check | exists |
 | Codex entry: `sign_in.by`, `sign_in.how`, `sign_in.signed_in`, `sign_in.models.ok`, `sign_in.models.error`, `sign_in.error` | `setup`, `doctor` (Codex) | `by` is `codex` for Codex 0.166 and later, which keep their own sign-in: then `how` is "Codex signs in itself in the browser when it starts" and hep reports neither `signed_in: true` nor a model check. `by` is `hep` for Codex 0.164 and 0.165: hep's sign-in and its `/v1/models` check, with `how` `hep login --env <env>` when signed out | exists |
 | `hepm.installs[]`: `harness`, `profile` | `doctor` (omp, Pi, OpenCode, Codex) | an omp entry for the running profile, or a Pi, OpenCode or Codex entry, is a stdio hepm hep added | exists |
-| `gateway.session.signed_in`, `gateway.session.error` | hook (Claude Code, Copilot CLI and Codex before 0.166 in login mode: sign-in ended; Cursor, Kiro and Antigravity: Setup), `setup`, `doctor` | hep's sign-in. One that has ended is `signed_in: false` with an `error`, which the hook never repeats. It is the sign-in which Claude Code's `apiKeyHelper` (`hep gateway token`) and every `hep` command use; present without any Gateway install | exists |
+| `gateway.session.signed_in`, `gateway.session.error` | hook (Claude Code, Copilot CLI and Codex before 0.166 in login mode: sign-in ended; Cursor, Grok Build, Kiro and Antigravity: Setup), `setup`, `doctor` | hep's sign-in. One that has ended is `signed_in: false` with an `error`, which the hook never repeats. It is the sign-in which Claude Code's `apiKeyHelper` (`hep gateway token`) and every `hep` command use; present without any Gateway install | exists |
 | `gateway.session.models.ok`, `.error` | `doctor` | the Gateway answers `/v1/models` | exists |
 | `gateway.installs[].sign_in.models.ok` | `doctor` | the same, for the Claude Code entry | exists |
 | `registry.packages[]`: `kind`, `name`, `harness`, `pending` | `doctor` | Registry skills and agents installed for Claude Code | exists |

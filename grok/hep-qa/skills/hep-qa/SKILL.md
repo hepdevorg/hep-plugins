@@ -27,7 +27,6 @@ it; never do that for them. **Otherwise:**
 3. Below it, one line for each thing that needs the user, with what to do. Nothing needs them: say only that.
    - hepm needs a sign-in: run `/mcps` in Grok, press Enter on `Plugin: hep-qa`, select `hepm-qa` and press `i`, then open the address that Grok shows (`c` copies it).
    - hep is signed out: `hep login --env qa` in their own terminal.
-   - Models are missing or broken: `/hep-qa-setup`.
    - MCP servers wait for their account or setup: `/hep-qa mcp` names them.
    - A limit is used up or nearly: `/hep-qa usage` shows all of them.
    - Anything else: `/hep-qa-doctor`.

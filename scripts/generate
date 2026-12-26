@@ -583,6 +583,8 @@ sub generate_cli_catalog { # These CLIs prefer their own catalog to .claude-plug
   my $name = $harnesses{$harness}{name};
   my $description = $harness eq 'cursor'
     ? "hepos for $name: hepm's tools including Brain, Registry skills and built-in skills."
+    : $harness eq 'grok'
+    ? "hepos for $name: hepm's tools including Brain, the skills the workspace approved, and built-in skills that teach the agent hepos."
     : $omp_catalog->{description} =~ s/\bomp\b/$name/r =~ s/ Registry agents/ Registry/r;
   spew("$out_root/$dir/marketplace.json", json_text({
     name => $omp_catalog->{name},
@@ -594,7 +596,7 @@ sub generate_cli_catalog { # These CLIs prefer their own catalog to .claude-plug
       description => $_->{description} =~ s/\bomp\b/$name/r,
       version => $version,
       category => $_->{category},
-      tags => [grep { $harness ne 'cursor' || $_ ne 'gateway' } @{ $_->{tags} }],
+      tags => [grep { $harness !~ /^(?:cursor|grok)$/ || $_ ne 'gateway' } @{ $_->{tags} }],
     } } @{ $omp_catalog->{plugins} }],
   }));
 }
