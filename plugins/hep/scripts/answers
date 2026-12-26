@@ -12,7 +12,8 @@
 # In omp the note and hep's own status go to the extension.
 umask 077
 read -r env < "${0%/*}/../env" || exit 0
-case $env in prod | qa) ;; *) exit 0 ;; esac
+# hep names its files after the environment's domain, and after its name when the hosts are overridden.
+case $env in prod) domain=hep.dev ;; qa) domain=qa.hep.dev ;; *) exit 0 ;; esac
 harness=${1:-} process=${2:-}
 if [ "$harness" = omp ]; then
   session=${3:-}
@@ -29,7 +30,7 @@ sessions=${XDG_STATE_HOME:-$HOME/.local/state}/hep/approvals/sessions
 found=''
 for file in "$sessions"/*-"$session".json; do [ ! -e "$file" ] || found=1; done
 if [ -z "$found" ]; then
-  rm -f "$sessions/process-$process-$env"*
+  rm -f "$sessions/process-$process-$domain" "$sessions/process-$process-$env-"*
   exit 0
 fi
 

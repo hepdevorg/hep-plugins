@@ -20,7 +20,7 @@ const note = 'Ana Souza approved your proposal "Checkout" (checkout).\nRun `hep 
 
 const hep = script => writeFileSync(join(bin, "hep"), `#!/bin/sh\necho "$$ $*" >> '${ran}'\n${script}\n`, { mode: 0o700 });
 const says = `printf '%s\\n' '${note}'`;
-const proposed = id => { mkdirSync(sessions, { recursive: true }); writeFileSync(join(sessions, `qa-${id}.json`), "{}"); };
+const proposed = id => { mkdirSync(sessions, { recursive: true }); writeFileSync(join(sessions, `qa.hep.dev-${id}.json`), "{}"); };
 const runs = () => existsSync(ran) ? readFileSync(ran, "utf8").trim().split("\n") : [];
 const until = async condition => { for (let i = 0; !condition(); i++) { if (i > 300) assert.fail("it never happened"); await sleep(10); } };
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -29,9 +29,9 @@ beforeEach(() => { rmSync(state, { recursive: true, force: true }); rmSync(ran, 
 // The command as Claude Code runs it, with the arguments of the hook itself.
 const hooks = JSON.parse(readFileSync(new URL("../plugins/hep-qa/hooks/hooks.json", import.meta.url), "utf8")).hooks;
 const answersHook = event => hooks[event].flatMap(({ hooks }) => hooks).filter(({ args }) => args?.at(-1).endsWith("/scripts/answers"));
-function claude(event, id = session) {
+function claude(event, id = session, plugin = "hep-qa") {
   const [hook] = answersHook(event);
-  const args = hook.args.map(a => a.replace("${CLAUDE_PLUGIN_ROOT}", new URL("../plugins/hep-qa", import.meta.url).pathname));
+  const args = hook.args.map(a => a.replace("${CLAUDE_PLUGIN_ROOT}", new URL(`../plugins/${plugin}`, import.meta.url).pathname));
   return spawnSync(hook.command, args, { input: JSON.stringify({ session_id: id, cwd: "/x", hook_event_name: event }), encoding: "utf8" });
 }
 
@@ -62,10 +62,16 @@ test("a hep without the command, or with nothing to tell, never starts Claude Co
 test("a session that proposed nothing runs no hep, and ends the listener of the one before it", () => {
   proposed(other);
   hep(says);
-  const mine = join(sessions, `process-${process.pid}-qa`), prod = join(sessions, `process-${process.pid}-prod`);
-  for (const claim of [mine, prod]) writeFileSync(claim, "x");
-  assert.equal(claude("SessionStart").status, 0);
-  assert.deepEqual([runs(), existsSync(mine), existsSync(prod)], [[], false, true]);
+  // As hep v0.1.35 names them.
+  const claims = ["qa.hep.dev", "qa-qu3jnri3byee6inchlszr3yj64", "hep.dev"].map(name => join(sessions, `process-${process.pid}-${name}`));
+  const left = plugin => {
+    for (const claim of claims) writeFileSync(claim, "x");
+    assert.equal(claude("SessionStart", session, plugin).status, 0);
+    return claims.map(existsSync);
+  };
+  assert.deepEqual(left("hep-qa"), [false, false, true]);
+  assert.deepEqual(left("hep"), [true, true, false]);
+  assert.deepEqual(runs(), []);
 });
 
 function omp(id = session, { kind = "main", mode = "tui" } = {}) {
