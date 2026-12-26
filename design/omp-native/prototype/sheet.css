@@ -1,0 +1,29 @@
+/* The prototype's own stylesheet (TSP `s`, feature `styles`). Hooks: kinds, data-role and Tern's variables. */
+.sf-list[data-role='hepos.rows'].sf, .sf-list[data-role='hepos.side'].sf { --sf-row: 32px; }
+[data-role='hepos.line'] { width: 100%; padding: 6px 0; }
+[data-role='hepos.line'] > .sf-icon { flex: none; margin-top: 2px; }
+[data-role='hepos.says'] { flex-basis: 0; }
+[data-role='hepos.left'] { font: 400 13px/22px var(--sans); }
+[data-role='hepos.table'] { width: 100%; }
+[data-role='hepos.name'], [data-role='hepos.server'], [data-role='hepos.says'] { font: 400 13px/20px var(--sans); }
+[data-role='hepos.name'] { width: 84px; flex: none; }
+[data-role='hepos.server'] { width: 170px; flex: none; }
+[data-role='hepos.detail'] { font: 400 12px/17px var(--sans); }
+[data-role='hepos.head'] { padding: 12px 10px 4px; font: 500 12px/16px var(--sans); }
+[data-role='hepos.head']:first-child { padding-top: 0; }
+[data-role='hepos.title'] { font: 500 13px/18px var(--sans); }
+[data-role='hepos.tiles'], [data-role='hepos.tiles.on'] { border-radius: 10px; box-shadow: inset 0 0 0 1px var(--l1); background: var(--fill-1); }
+[data-role='hepos.tiles.on'] { background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--l3); }
+[data-role='hepos.tile'] { padding: 12px 16px; flex-basis: 170px; }
+[data-role='hepos.tile.name'] { font: 500 12px/16px var(--sans); color: var(--t3); }
+[data-role='hepos.tile.value'] { font: 550 20px/26px var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+[data-role='hepos.search'] .sf-input { font-family: var(--sans); }
+[data-role='hepos.side'] { width: 220px; }
+[data-role='hepos.preview'] { padding: 6px 4px 6px 20px; margin-left: 12px; box-shadow: inset 1px 0 0 var(--l1); }
+[data-role='hepos.preview.name'] { font: 600 15px/20px var(--sans); }
+/* A row's empty parts take no room: Tern shares it out to them too. */
+[data-role='hepos.rows'] .sf-item > :empty { display: none; }
+[data-role='hepos.calm'] { padding: 8px 10px 4px; }
+/* The green of the approved panel. */
+[data-role='omp.overlay.hepos'] { --sf-c-success: light-dark(#008e32, #86d489); }
+[data-role='hepos.session'] { padding: 8px 16px 10px; font: 400 12px/17px var(--sans); box-shadow: inset 0 1px 0 var(--l1); }
