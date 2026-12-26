@@ -1,6 +1,7 @@
 // Session start, the Brain line and task recall for hep-qa in omp. Only the host API the
 // extension calls is typed here, so the plugin needs no host package.
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +21,7 @@ interface ExecResult {
 interface SessionContext {
   mode: string;
   hasUI: boolean;
-  sessionManager: { getBranch(): readonly { type: string }[] };
+  sessionManager: { getBranch(): readonly { type: string }[]; getSessionId(): string };
   cwd: string;
   agent?: { kind: string };
   ui: {
@@ -50,12 +51,15 @@ interface HostAPI extends PanelHost<LiveContext>, LiveHost {
   on(event: "session_shutdown", handler: () => void): void;
   on(event: "session_start" | "session_switch", handler: (event: { reason?: string }, ctx: LiveContext) => Promise<void>): void;
   on(event: "before_agent_start", handler: (event: AgentStart, ctx: SessionContext) => { systemPrompt: string[] } | void): void;
+  on(event: "agent_end", handler: (event: unknown, ctx: LiveContext) => void): void;
+  sendMessage(message: { customType: string; content: string; display: boolean }, options: { triggerTurn: boolean; deliverAs: "aside" }): void;
   on(event: "message_end", handler: (event: { message: { role: string; provider?: string; stopReason?: string } }, ctx: LiveContext) => void): void;
   on(event: "context", handler: (event: { messages: Message[] }, ctx: SessionContext) => Promise<{ messages: Message[] } | void>): void;
   exec(command: string, args: string[], options: { timeout: number; cwd: string }): Promise<ExecResult>;
 }
 
 const script = fileURLToPath(new URL("./scripts/session-start", import.meta.url));
+const answers = fileURLToPath(new URL("./scripts/answers", import.meta.url));
 const stateHome = process.env.XDG_STATE_HOME || join(homedir(), ".local", "state");
 const dataDir = join(stateHome, "hep-plugin", "omp-hep-qa");
 
@@ -200,12 +204,51 @@ export default function hepSessionStart(host: HostAPI): void {
     lesson: saveLesson("hep-qa", "qa", brainConfig, ctx => ((ctx as LiveContext).modelRegistry?.getProviderModels?.("hep-qa-infra") ?? []).map(m => m.id)),
     project: cwd => brainConfig(cwd)?.project,
   });
-  host.on("session_shutdown", () => { ++session; panel.reset(); });
+  // While the agent is idle, hep waits for people's answers to what this session proposed in hepos
+  // Approvals, and its note starts the agent again. scripts/answers says who answered, never what.
+  let listener: ChildProcess | undefined;
+  const hush = () => {
+    listener?.kill();
+    listener = undefined;
+  };
+  const listen = (ctx: LiveContext) => {
+    if (listener || !ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return;
+    // hep keeps a file for each session that proposed something. The others start no process.
+    let proposed: string[];
+    try {
+      proposed = readdirSync(join(stateHome, "hep", "approvals", "sessions"));
+    } catch {
+      return;
+    }
+    const id = ctx.sessionManager.getSessionId();
+    if (!proposed.some((file) => file.endsWith(`-${id}.json`))) return;
+    let note = "";
+    const child = spawn("sh", [answers, "omp", String(process.pid), id], { cwd: ctx.cwd, stdio: ["ignore", "pipe", "ignore"] });
+    listener = child;
+    child.stdout.setEncoding("utf8").on("data", (text: string) => { note += text; });
+    child.on("error", () => { if (listener === child) listener = undefined; });
+    child.on("close", (code) => {
+      if (listener !== child) return; // It listened for another session.
+      listener = undefined;
+      note = note.trim();
+      // Nobody catches what a callback throws, and omp would end.
+      try {
+        if (code === 0 && note) host.sendMessage({ customType: "hep-qa-answer", content: `hepos Approvals: ${note}`, display: true }, { triggerTurn: true, deliverAs: "aside" });
+      } catch {
+        // The session is closing. hep tells the next one that opens it.
+      }
+    });
+  };
+  host.on("agent_end", (_event, ctx) => listen(ctx));
+  host.on("session_shutdown", () => { ++session; panel.reset(); hush(); });
   const start = async ({ reason }: { reason?: string }, ctx: LiveContext): Promise<void> => {
     reset();
     const active = ++session;
     panel.reset();
     attempted = false;
+    // Also in a session that was closed: it hears what people answered since.
+    hush();
+    listen(ctx);
     if (!ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return;
     if (reason && reason !== "startup" && reason !== "new") return;
     // --continue can report startup rather than a switch to an existing conversation.

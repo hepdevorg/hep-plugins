@@ -73,6 +73,26 @@
             "command": "sh",
             "args": ["-c", "[ ! -r \"$1\" ] || sh \"$@\" || :", "sh", "${CLAUDE_PLUGIN_ROOT}/scripts/session-start"],
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "sh",
+            "args": ["-c", "[ ! -r \"$1\" ] || { sh \"$@\" claude \"$PPID\"; [ $? -ne 10 ] || exit 2; }", "sh", "${CLAUDE_PLUGIN_ROOT}/scripts/answers"],
+            "asyncRewake": true,
+            "timeout": 1209600
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": ["-c", "[ ! -r \"$1\" ] || { sh \"$@\" claude \"$PPID\"; [ $? -ne 10 ] || exit 2; }", "sh", "${CLAUDE_PLUGIN_ROOT}/scripts/answers"],
+            "asyncRewake": true,
+            "timeout": 1209600
           }
         ]
       }
