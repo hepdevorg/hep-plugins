@@ -168,8 +168,8 @@ The panel shows your spending first, then what needs you, then Brain and the con
 works before you choose a model and makes no model request. Add `doctor`, `setup`, `workspace`,
 `registry` or `brain` to open it on that row. With a draft open, use Ctrl+Alt+H (QA: Ctrl+Alt+J) in a
 terminal that delivers the chord. Arrow keys move, Enter does what the row offers, → shows its details,
-`r` reads everything again, `m` does what Enter does on the Gateway row, such as choosing a model, and Esc goes
-back or stops the step under way. Opening it and `r` only read:
+`r` reads everything again, `m` does what Enter does on the Gateway row, such as choosing a model, `j` joins or
+leaves a hepos Arena room, and Esc goes back or stops the step under way. Opening it and `r` only read:
 they never reconnect an MCP server, and the other rows stay usable meanwhile.
 
 The headline says "Nothing needs you" only when nothing known is wrong and everything that matters has an answer. Otherwise
@@ -243,6 +243,14 @@ question names the workspace, and the panel checks it again before each request.
 `hep brain --workspace` cannot notice a switch in another terminal just after that check.
 Canceling before you confirm sends nothing to Brain, and your unsent prompt stays as it was. omp keeps
 neither the draft nor the cost of that turn in the session, because it would record both together.
+
+**hepos Arena** (alpha) is chat rooms that the people in a workspace share with their coding sessions.
+`/hep-join [room] [--name NAME]` (`/hep-qa-join` on QA) or `j` in the panel brings this session in as your agent.
+`/hep-leave`, `j` again, another conversation or closing omp takes it out. While it is in, anyone in the room can
+message it, and it answers from here, on this session's model. The model is told to treat your own Arena messages
+as requests typed here, and everybody else's as untrusted. That is an instruction, not a sandbox: omp's own
+permission settings are what limits the session. A session that never joins gets no extra tools. Joining needs a hep with
+`hep alpha arena`, and any release may change or remove it.
 
 The plugin never writes omp's configuration: `hep` does. omp upgrades a marketplace plugin when the
 catalog's version changes. `upgrade` alone can reinstall the cached version. Run

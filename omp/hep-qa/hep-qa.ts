@@ -7,11 +7,12 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readBrainFile } from "./scripts/brain-file.ts";
 import { recall } from "./scripts/task-recall.mjs";
+import { registerArena, type ArenaContext, type ArenaHost } from "./scripts/arena.ts";
 import { ompActions, type OmpContext } from "./scripts/omp-live.ts";
 import { registerPanel, type PanelHost } from "./scripts/panel.ts";
 import { inks, type Theme } from "./scripts/ink.ts";
 import { saveLesson, type LessonContext } from "./scripts/lesson.ts";
-type LiveContext = LessonContext & SessionContext & OmpContext;
+type LiveContext = LessonContext & SessionContext & OmpContext & ArenaContext;
 
 interface ExecResult {
   stdout: string;
@@ -47,13 +48,15 @@ interface AgentStart {
 }
 
 type LiveHost = Parameters<typeof ompActions>[0];
-interface HostAPI extends PanelHost<LiveContext>, LiveHost {
+interface HostAPI extends PanelHost<LiveContext>, LiveHost, ArenaHost<LiveContext> {
+  getActiveTools(): readonly string[];
   on(event: "session_shutdown", handler: () => void): void;
   on(event: "session_start" | "session_switch", handler: (event: { reason?: string }, ctx: LiveContext) => Promise<void>): void;
   on(event: "before_agent_start", handler: (event: AgentStart, ctx: SessionContext) => { systemPrompt: string[] } | void): void;
   on(event: "agent_end", handler: (event: unknown, ctx: LiveContext) => void): void;
   sendMessage(message: { customType: string; content: string; display: boolean }, options: { triggerTurn: boolean; deliverAs: "aside" }): void;
   on(event: "message_end", handler: (event: { message: { role: string; provider?: string; stopReason?: string } }, ctx: LiveContext) => void): void;
+  on(event: "agent_start", handler: () => void): void;
   on(event: "context", handler: (event: { messages: Message[] }, ctx: SessionContext) => Promise<{ messages: Message[] } | void>): void;
   exec(command: string, args: string[], options: { timeout: number; cwd: string }): Promise<ExecResult>;
 }
@@ -197,10 +200,14 @@ export default function hepSessionStart(host: HostAPI): void {
     // Keep the last usable list on failure; Doctor reads the host's discovery status.
     void registry.refreshDiscoverableProviders(["hep-qa-infra"], "online").catch(() => {});
   });
+  const arena = registerArena<LiveContext>(host, "hep-qa", "qa");
+  host.on("agent_start", () => arena.working(true));
+  host.on("agent_end", () => arena.working(false));
   const panel = registerPanel<LiveContext>(host, "hep-qa", {
     harness: "omp", environment: "qa", server: "hep-qa:hepm", provider: "hep-qa-infra",
     profile,
   }, ompActions(host, "hep-qa-infra", "hep-qa:hepm", "https://gw.mcp.qa.hep.dev/"), measure, {
+    arena,
     lesson: saveLesson("hep-qa", "qa", brainConfig, ctx => ((ctx as LiveContext).modelRegistry?.getProviderModels?.("hep-qa-infra") ?? []).map(m => m.id)),
     project: cwd => brainConfig(cwd)?.project,
   });
@@ -240,7 +247,7 @@ export default function hepSessionStart(host: HostAPI): void {
     });
   };
   host.on("agent_end", (_event, ctx) => listen(ctx));
-  host.on("session_shutdown", () => { ++session; panel.reset(); hush(); });
+  host.on("session_shutdown", () => { ++session; panel.reset(); hush(); arena.leave(); });
   const start = async ({ reason }: { reason?: string }, ctx: LiveContext): Promise<void> => {
     reset();
     const active = ++session;
@@ -249,6 +256,8 @@ export default function hepSessionStart(host: HostAPI): void {
     // Also in a session that was closed: it hears what people answered since.
     hush();
     listen(ctx);
+    // The agent in the room is the conversation that joined, not the one that replaces it.
+    arena.leave();
     if (!ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return;
     if (reason && reason !== "startup" && reason !== "new") return;
     // --continue can report startup rather than a switch to an existing conversation.

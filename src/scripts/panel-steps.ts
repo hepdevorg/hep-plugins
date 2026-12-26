@@ -100,6 +100,7 @@ export interface Extras<C> {
   extra?: Extra<C>;
   beforeReload?(ctx: C): void;
   lesson?: Lesson<C>;
+  arena?: { joined(): boolean; toggle(ctx: C): void };
 }
 export interface Tools<C> {
   hep: Omit<HepTools, "diagnose">;
@@ -116,7 +117,7 @@ export interface Tools<C> {
 export const releases = "https://github.com/hepdevorg/hep-cli/releases/latest";
 
 export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: string, target: Target, actions: Actions<C>,
-  { hep, diagnose, checkout, delay, copy, unfinished, show }: Tools<C>, { project, beforeReload, lesson, extra }: Extras<C>) {
+  { hep, diagnose, checkout, delay, copy, unfinished, show }: Tools<C>, { project, beforeReload, lesson, extra, arena }: Extras<C>) {
   const env = target.environment, app = apps[target.harness];
   const skill = target.harness === "claude-code" ? `/${name}:brain-init` : `${target.harness === "opencode" ? "@" : "/skill:"}${name}-brain-init`;
   const { askHep, runHep, startHep } = hep;
@@ -172,7 +173,8 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
       // Every open page and step ends with the panel.
       const closed = deferred<undefined>();
       signal.addEventListener("abort", () => closed.resolve(undefined), { once: true });
-      const model: Model = { hub: describe(state), focus: "", render: none, act: none, more: none, refresh: none, close: none, fail: none };
+      const model: Model = { hub: describe(state), focus: "", render: none, act: none, more: none, refresh: none, close: none, fail: none,
+        arena: arena && { label: arena.joined() ? "Leave Arena" : "Join Arena", toggle() { model.close(); arena.toggle(ctx); } } };
       let failed = false;
       model.fail = () => {
         if (failed) return;
