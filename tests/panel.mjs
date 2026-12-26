@@ -103,15 +103,12 @@ exit 0
   };
 }
 
-test("in a Tern pane omp draws the panel as a full page, whose width is the one it tells", async t => {
-  t.after(() => { delete process.env.TERN_PANE; delete process.env.TMUX; });
+test("omp draws the panel as a full page, also where nothing names Tern", async t => {
   const pi = { harness: "pi", environment: "qa", provider: "hep-qa-infra", server: "hepm-qa" }, wide = { overlay: true, overlayOptions: { width: "100%", anchor: "bottom-center" } };
-  for (const [target, env, options] of [[omp, {}, { overlay: true }], [omp, { TERN_PANE: "7" }, { overlay: true, fullscreen: true }], [omp, { TERN_PANE: "7", TMUX: "/tmp/tmux,1,0" }, { overlay: true }], [pi, { TERN_PANE: "7" }, wide]]) {
-    delete process.env.TERN_PANE; delete process.env.TMUX;
-    Object.assign(process.env, env);
+  for (const [target, options] of [[omp, { overlay: true, fullscreen: true }], [pi, wide]]) {
     const f = fixture(t, { target }), done = f.open();
     await f.until(/Connections/); f.press("esc"); await done;
-    assert.deepEqual(f.drawn, [options], JSON.stringify(env));
+    assert.deepEqual(f.drawn, [options], target.harness);
   }
 });
 

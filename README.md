@@ -1043,6 +1043,16 @@ review in the console. Private memory stays personal. Ask for activity to inspec
 and correct an entry; the plugin does not poll for changes or vote from a session hook.
 Use the matching environment throughout (`--env qa` for `hep-qa`, `--env prod` for `hep`).
 
+### Answers from hepos Approvals
+
+In omp and Claude Code, an agent that proposed something with `hep approvals propose` starts again when a person
+answers: approves, asks for changes, rejects or comments. It is the same session, also hours later. If you closed the
+session, the agent gets the answer when you open it again. It needs hep 0.1.35 or later.
+
+The plugin only says who answered which proposal, and the agent reads the answer with `hep approvals answers`. It says
+so once while the session runs. A session that proposed nothing starts no process and asks hepos nothing; one that did
+asks for 14 days after its last proposal. Other tools wait with `hep approvals wait`.
+
 ### Approved skills and agents
 
 Your workspace approves skills and agents in hepos Registry. Run `hep skills` in a terminal to see them all, with
