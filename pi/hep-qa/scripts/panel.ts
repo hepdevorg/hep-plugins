@@ -48,12 +48,12 @@ export function registerPanel<C extends PanelContext>(host: PanelHost<C>, name: 
     async show({ ui }) {
       const cells = await measure();
       if (!ui.custom) return;
-      // In a Tern pane omp draws an overlay in a sheet of its own, narrower than the width it tells the panel, and cuts
-      // every long line there. Its full page has the width it tells. Tern does not draw what runs inside tmux.
-      const page = process.env.TERN_PANE && !process.env.TMUX;
+      // In Tern omp draws an overlay in a sheet of its own, narrower than the width it tells the panel, and cuts every
+      // long line there. Its full page has the width it tells. No variable says whether Tern draws: WSL gets none of
+      // Tern's, and omp can fall back to plain rows. There an overlay would leave the transcript above the panel.
       return (model, signal) => ui.custom!(view(model, cells, signal), target.harness === "pi"
         ? { signal, overlay: true, overlayOptions: { width: "100%", anchor: "bottom-center" } }
-        : { signal, overlay: true, ...(page && { fullscreen: true }) });
+        : { signal, overlay: true, fullscreen: true });
     },
   }, extras);
 }
