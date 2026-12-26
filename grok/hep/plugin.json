@@ -1,10 +1,10 @@
 {
   "name": "hep",
-  "version": "0.12.0",
-  "description": "Set up hepos (prod) in Grok Build with Gateway models, hepm tools, Brain and approved skills.",
+  "version": "0.13.0",
+  "description": "Set up hepos (prod) in Grok Build with hepm tools, Brain and approved skills.",
   "author": { "name": "hepdevorg", "url": "https://github.com/hepdevorg" },
   "homepage": "https://github.com/hepdevorg/hep-plugins#readme",
   "repository": "https://github.com/hepdevorg/hep-plugins",
   "license": "MIT",
-  "keywords": ["hepos", "gateway", "mcp", "brain", "registry"]
+  "keywords": ["hepos", "mcp", "brain", "registry"]
 }

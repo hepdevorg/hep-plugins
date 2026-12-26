@@ -120,6 +120,21 @@ const connection = (provider, ...limits) => ({ provider, name: { anthropic: "Cla
 const scarce = [connection("anthropic", [5, 62, 1], [168, 71, 72]), connection("openai", [5, 4, 30]), connection("openrouter", [5, null, 1, { kind: "key_limit", reading: "never" }])];
 const withLimits = (limits = scarce) => { const all = overview(); return { ...all, spending: { ...all.spending, today_usd: "1.23", budgets: [], limits } }; };
 
+test("a panel that cannot be drawn closes with one sentence, and the harness goes on", async t => {
+  const pi = { harness: "pi", environment: "qa", provider: "hep-qa-infra", server: "hepm-qa" };
+  for (const [target, doctor] of [[omp, "hep doctor --harness omp --env qa --omp-profile fallback"], [pi, "hep doctor --harness pi --env qa"]]) {
+    let broken = false;
+    const f = fixture(t, { target, terminal: { size() { if (broken) throw new Error("private"); return { cols: 80, rows: 24 }; } } }), done = f.open();
+    await f.until(/At a glance/);
+    broken = true;
+    assert.doesNotThrow(() => { f.shown(); f.shown(); f.press("down"); });
+    await done;
+    assert.deepEqual([f.isOpen(), f.notices], [false, [`The hepos panel closed, because it could not be drawn. In a terminal: ${doctor}`]]);
+    broken = false;
+    const again = f.open(); await f.until(/At a glance/); f.press("esc"); await again;
+  }
+});
+
 test("one line under the spending says what is left, and it goes before what needs the person on a short screen", async t => {
   const f = fixture(t, { answer: withLimits(), live: { ...connected, mcp: { state: "signed_out" } }, actions: { session: () => session } }), done = f.open();
   await f.until(/Month +charged by hepos \$45\.60 *\n +Left +ChatGPT 4%, back \w{3} \d\d:\d\d {3}Claude 62% of 5 h *\n +Session/);
@@ -153,6 +168,7 @@ test("the page of the spending begins with what is left, follows what hep says w
   await f.until(/Your weekly quota +[#-]{10} {2}45% left[^]*Your last year {2}7 requests on 1 day · since Dec 10/);
   assert.match(f.shown(), /Open in the browser/);
   f.size(80, 26); assert.doesNotMatch(f.shown(), /Your last year/); f.size(80, 18); assert.match(f.shown(), /PgDn More/);
+  f.press(...Array(9).fill("\x1b[6~")); assert.match(f.shown(), /Open in the browser {3}Esc Back/, "nothing comes after the end"); f.press("\x1b[5~"); assert.match(f.shown(), /PgDn More/); f.press(...Array(9).fill("\x1b[5~"));
   f.press("\x1b[6~", "\x1b[6~", "\x1b[6~", "\x1b[6~"); assert.match(f.shown(), /\$45\.60/, "the rest scrolls into view"); assert.doesNotMatch(f.shown(), /What you have left/);
   f.press("esc"); await f.until(/At a glance/);
   f.put("usage", usage([connection("anthropic", [5, 11, 1])])); f.press("r"); await f.until(/^(?![^]*Refreshing)/);
@@ -203,7 +219,7 @@ test("spending is always the first row, and focus starts on what needs the perso
   await f.until(/› ▲ MCP/);
   const lines = (await f.until(/\$45\.60/)).split("\n");
   assert.ok(lines.findIndex(l => / Spend /.test(l)) < lines.findIndex(l => /need you/.test(l)));
-  assert.match(lines.join("\n"), /Budget +▰+▱+ +45% of \$100\.00 monthly · resets Jan 1\n +Session 182k in · 9\.4k out · \$0\.42 · not hepos\n/);
+  assert.match(lines.join("\n"), /Budget +▰+▱+ +45% of \$100\.00 monthly · resets \w{3} [\d:]+\n +Session 182k in · 9\.4k out · \$0\.42 · not hepos\n/);
   f.press("esc"); await done;
 });
 
@@ -251,7 +267,7 @@ test("this session is counted by model from the harness's records and kept apart
   assert.deepEqual(usage.models.map(m => [m.name, m.ours, m.input, m.cached, m.output]), [["gpt", true, 1000, 0, 50], ["opus", false, 200, 180, 10]]);
   assert.deepEqual([usage.input, usage.cached, usage.output, usage.cost], [1200, 180, 60, .5]);
   const [spend] = hub({}, { session: usage }).items;
-  assert.deepEqual(spend.session, ["1.2k in · 60 out · $0.50+ · partly hepos", "1.2k in · $0.50+ · partly hepos"]);
+  assert.deepEqual(spend.session, ["1.2k in · 60 out · $0.50+ · partly hepos", "1.2k in · $0.50+ · partly hepos", "$0.50+ · partly hepos", "$0.50+"]);
   assert.match(hub({}, { session: { ...usage, models: usage.models.filter(m => m.ours) } }).items[0].session[0], /\$0\.50\+$/);
   assert.equal(spend.value, "Month: charged by hepos $45.60");
   assert.equal(sessionUsage({ getEntries: () => [] }, "hep"), undefined);
@@ -1049,6 +1065,8 @@ test("typing asks hep once it stops, with the words as one argument, and keeps t
   // An arrow or a chord is no text, and a paste is.
   f.press("\x1b[D", "right", "\x01"); assert.match(f.shown(), /Search -google drive ▏/);
   f.press("\x1b[200~ x\x1b[201~"); assert.match(f.shown(), /Search -google drive {2}x▏/);
+  // Several lines are one, and an Enter among them chooses nothing.
+  f.press("\x1b[200~\r\ny\r\n\tz\n\x1b[201~", "a\rb"); assert.match(f.shown(), /Search -google drive {2}xy za b▏/); assert.deepEqual(f.opened, []);
   f.press("esc", "esc"); await f.done;
 });
 
@@ -1641,7 +1659,7 @@ test("the details hold for unknown payers and prices, a late start, budgets and 
   const text = page(sections, 80, { rows: 40 }).join("\n");
   assert.match(text, /claude-opus-5\.5 [^\n]*not known/);
   assert.match(text, /new +12\.2M *\n/, "no amount without a payer");
-  assert.match(text, /Budget +▰+▱+ +45% of \$100\.00 monthly · resets Jan 1 *\n +Shared budget +▰+▱+ +60% weekly/);
+  assert.match(text, /Budget +▰+▱+ +45% of \$100\.00 monthly · resets \w{3} [\d:]+ *\n +Shared budget +▰+▱+ +60% weekly/);
   assert.match(text, /models since Dec 10/);
   for (const [cols, rows] of [[80, 24], [48, 14], [30, 24], [80, 6]]) {
     const lines = page(sections, cols, { rows });
@@ -1688,6 +1706,25 @@ test("emoji appear only where the terminal can draw them", () => {
   const sign = (env, theme = {}, platform = "linux") => inks({ ...plain, ...theme }, { TERM: "xterm", ...env }, platform).sign("🔑");
   assert.deepEqual([sign({ LANG: "en_US.UTF-8" }), sign({ LC_ALL: "C", LANG: "en_US.UTF-8" }), sign({}), sign({}, {}, "darwin"), sign({ LANG: "C.utf8" }, { symbols: { preset: "ascii" } })], ["🔑 ", "", "", "🔑 ", ""]);
   for (const s of Object.values(signs)) assert.match(s, /^\p{Emoji_Presentation}$/u, "two cells in every terminal, and no selector");
+});
+
+test("the page of the spending draws amounts wider than the screen, and a long month gives way", () => {
+  const costs = { hepos: "$1,234.56", byok: "~$1,234.56+" }, load = ["12.1M in · 96k out", "12.1M in"], long = "claude-opus-5.5-with-a-longer-name";
+  const spending = { month: "September", today: { ...costs, load }, total: { ...costs, load }, partial: false, budgets: [], notes: ["~ estimate at list prices, not a bill"],
+    models: [{ name: long, tokens: 9, amount: "12.1M+", ...costs, workspace: true }, { name: "b", tokens: 0, amount: "" }] };
+  const page = { title: "Spend", spending, options: [], done() {} }, { step, pane } = layout(width, { sign: s => `${s} ` }), text = rows => rows.map(({ line }) => line.map(([s]) => s).join(""));
+  for (let cols = 16; cols <= 100; cols++) for (const height of [3, 12, 40]) for (const rows of [step({ hub: { env: "QA" } }, page, cols, height).rows, pane({ hub: { env: "QA" }, page }, cols, height)]) {
+    const wide = text(rows).find(line => width(line) > cols);
+    assert.ok(cols < 21 || wide === undefined, `${cols}x${height}: ${wide}`);
+  }
+  assert.match(text(step({ hub: { env: "QA" } }, page, 34, 40).rows)[0], /› 💰 Spend +September$/); assert.doesNotMatch(text(step({ hub: { env: "QA" } }, page, 30, 40).rows)[0], /September/);
+});
+
+test("a budget says its reset in the person's own time, as the page and hep do", () => {
+  const { TZ } = process.env, resets = (at, zone) => { process.env.TZ = zone; return readOverview(JSON.stringify(overview({ spending: { state: "ok", budgets: [{ name: "x", kind: "own", used_percent: 1, resets_at: "2027-01-01T00:00:00Z" }] } })), "qa", Date.parse(at)).spending.budgets[0].resets; };
+  try {
+    assert.deepEqual([resets("2026-12-20T12:00:00Z", "America/Sao_Paulo"), resets("2026-12-30T12:00:00Z", "America/Sao_Paulo"), resets("2026-12-31T12:00:00Z", "America/Sao_Paulo"), resets("2026-12-20T12:00:00Z", "UTC")], ["Dec 31", "Thu 21:00", "21:00", "Jan 1"]);
+  } finally { if (TZ === undefined) delete process.env.TZ; else process.env.TZ = TZ; }
 });
 
 test("color and emoji change no width and no word, on the first screen and in the table", t => {

@@ -1,6 +1,6 @@
 // Turns keys into choices, and draws the omp and Pi panel in the harness's own theme.
 import { inks, type Ink, type Theme } from "./ink.ts";
-import { choose, layout, matching, move, picksModel, retype, type Model, type Page, type Row } from "./panel-layout.ts";
+import { choose, insert, layout, matching, move, picksModel, retype, safely, type Model, type Page, type Row } from "./panel-layout.ts";
 import { fit, graphemes, text, type Cells } from "./panel-state.ts";
 
 export { matching };
@@ -82,11 +82,10 @@ export function screen(model: Model, cells: Cells, ink: Pick<Ink, "sign">, termi
         } else if (key === "\x1b[6~" || key === "\x1b[5~") scroll = Math.max(0, Math.min(maxScroll, scroll + (key === "\x1b[6~" ? 5 : -5)));
         else if (enter.includes(key)) return choose(page);
         else if (page.filter !== undefined) {
-          // A paste comes between two marks.
-          const typed = graphemes(key).length === 1 ? key : raw.replace(/\x1b\[20[01]~/g, "");
+          const typed = graphemes(key).length === 1 ? key : raw;
           if (key === "backspace") retype(page, graphemes(page.filter).slice(0, -1).join(""));
-          else if (typed && !/\p{Cc}/u.test(typed)) retype(page, page.filter + typed);
-          else return;
+          // A paste comes after a mark. Any other control sequence is a key without a use here.
+          else if (/^\x1b(?!\[200~)|^\p{Cc}$/u.test(typed) || !insert(page, typed)) return;
         } else return;
       } else if (esc.includes(key)) return close();
       else if (down.includes(key) || up.includes(key)) {
@@ -98,6 +97,9 @@ export function screen(model: Model, cells: Cells, ink: Pick<Ink, "sign">, termi
       else if (key === "m" && picksModel(hub)) return model.act("gateway");
       else return;
       terminal.requestRender();
+    },
+    paste(words: string) {
+      if (insert(model.page, words)) terminal.requestRender();
     },
     rows(width: number, height: number): Row[] {
       if (model.page !== shown) { shown = model.page; scroll = 0; }
@@ -123,11 +125,13 @@ export function view(model: Model, cells: Cells, signal: AbortSignal): Factory {
     return {
       invalidate() {},
       dispose() { signal.removeEventListener("abort", close); model.render = () => {}; },
-      handleInput: data => key(chord(data), data),
+      handleInput: data => safely(model, () => key(chord(data), data), undefined),
       render(cols) {
         if (cols < 28) return [fit("Widen the panel · Esc Close", cols, cells)];
-        const tall = terminal.size?.().rows ?? terminal.terminal?.rows ?? 24;
-        return rows(Math.min(cols - 2, 96), Math.max(5, tall - 3, Math.min(tall, 8))).map(({ line, on }) => ` ${on ? ink.selected(ink.line(line)) : ink.line(line)}`);
+        return safely(model, () => {
+          const tall = terminal.size?.().rows ?? terminal.terminal?.rows ?? 24;
+          return rows(Math.min(cols - 2, 96), Math.max(5, tall - 3, Math.min(tall, 8))).map(({ line, on }) => ` ${on ? ink.selected(ink.line(line)) : ink.line(line)}`);
+        }, [""]);
       },
     };
   };

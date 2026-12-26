@@ -137,7 +137,6 @@ case $harness in
     update_command="run cursor-agent plugin marketplace update hepos in a terminal, then restart Cursor CLI"
     ;;
   grok)
-    install_entry='"harness":"grok"'
     update_command="run grok plugin update $plugin in a terminal, then start a new session"
     ;;
   kiro)
@@ -182,11 +181,11 @@ tell() {
   case $harness:${2:+agent}:$ended in
     omp:* | pi:*) say "$1" ;;
     # Grok has no panel to open: the longer line names the skill or the command. It shows 256 characters
-    # of all this, so a line that does not fit waits for the next start, or for an ended sign-in.
+    # of all this, so a line that does not fit waits for the next start.
     grok:*)
       set -- "$person${person:+
-}${2:-$1}" "${2:-$1}"
-      if [ "${#1}" -le 256 ] || [ -z "$person" ]; then person=$1; elif [ -n "$ended" ]; then person=$2 told=''; else return 1; fi
+}${2:-$1}"
+      if [ "${#1}" -le 256 ] || [ -z "$person" ]; then person=$1; else return 1; fi
       ;;
     claude-code::* | codex::* | copilot::1) person="$person${person:+ }$1" ;;
     *)
@@ -378,7 +377,7 @@ judge_status() {
     if [ "$state" = configured ] && [ "$(printf '%s' "$entry" | json_member auth)" = '"login"' ]; then
       # Whose sign-in the models use. Codex before 0.166 and these two use hep's.
       case $harness in
-        claude-code | copilot | grok) sign_in=hep ;;
+        claude-code | copilot) sign_in=hep ;;
         codex) case $entry in *'"by":"hep"'*) sign_in=hep ;; esac ;;
       esac
       refresh=ok
@@ -598,7 +597,7 @@ open_scope() {
 refreshable() {
   case $refresh:$asked in ok:* | key:1 | project:1) ;; *) return 1 ;; esac
   [ "$state" = configured ] && [ -n "$live" ] &&
-    { [ "$harness" = copilot ] || [ "$harness" = grok ] || { [ "$there" = missing ] && [ -n "$there_live" ]; }; }
+    { [ "$harness" = copilot ] || { [ "$there" = missing ] && [ -n "$there_live" ]; }; }
 }
 
 # refused: why hep did not write Claude Code's models, as an exit code for the panel.
@@ -614,7 +613,7 @@ refused() {
 
 # A refresh that the Gateway did not answer in time exits zero too, and says what it skipped.
 # It never installs anything.
-# The model lists hep writes (Claude Code, Copilot CLI, Grok Build) go stale; the other
+# The model lists hep writes (Claude Code, Copilot CLI) go stale; the other
 # harnesses list the Gateway's models themselves.
 write_models() {
   take "$data/models" || return

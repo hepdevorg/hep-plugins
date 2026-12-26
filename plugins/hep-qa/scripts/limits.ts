@@ -67,12 +67,12 @@ const now = (source: Source, limit: Limit, at: number): Limit => source.signedOu
 
 const day = 86_400, hour = 3600;
 const low = 10;
-// "18:40", "Mon 18:40" or "Jan 3", in the person's own time. hepos counts in UTC days, and its dates are those everywhere.
-export function moment(at: number, from: number, utc = false): string {
+// "18:40", "Mon 18:40" or "Jan 3", in the person's own time.
+export function moment(at: number, from: number): string {
   const when = new Date(at), today = new Date(from);
   const clock = when.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   if (when.toDateString() === today.toDateString()) return clock;
-  return at - from < 6 * day * 1000 ? `${when.toLocaleDateString("en", { weekday: "short" })} ${clock}` : when.toLocaleDateString("en", { month: "short", day: "numeric", ...(utc && { timeZone: "UTC" }) });
+  return at - from < 6 * day * 1000 ? `${when.toLocaleDateString("en", { weekday: "short" })} ${clock}` : when.toLocaleDateString("en", { month: "short", day: "numeric" });
 }
 const families: Record<string, string | undefined> = { opus: "Opus", sonnet: "Sonnet", fable: "Fable", other: "other models" };
 // The models that a limit is for, when it is not for all of them.
@@ -97,7 +97,8 @@ function tightest(source: Source, at: number, counts = (_: Limit) => true): Limi
 const stale = (source: Source, limit: Limit, at: number) => at - (limit.read ?? source.read ?? at) > day * 1000 && !(limit.reached && limit.resets !== undefined);
 // One entry for each subscription or key of the person's own that has a figure, the least left first, in words from the
 // longest to the shortest. An old figure is only there when there is no other, and says how old it is.
-export interface Left { text: string[]; low: boolean }
+// The name comes apart from what is said of it: only a name can be cut.
+export interface Left { text: [[name: string, says: string], ...[name: string, says: string][]]; low: boolean }
 export function least(sources: readonly Source[] | undefined, at: number): Left[] {
   const find = (old: boolean) => (sources ?? []).filter(source => !source.hepos).flatMap(source => {
     const counts = (limit: Limit) => stale(source, limit, at) === old;
@@ -111,8 +112,9 @@ export function least(sources: readonly Source[] | undefined, at: number): Left[
     const { name } = source, age = fresh.length ? "" : `, read ${ago((limit.read ?? source.read)!, at)}`;
     const scarce = limit.reached || limit.left! < low, back = scarce && limit.resets !== undefined ? `, back ${/^\d/.test(moment(limit.resets, at)) ? "at " : ""}${moment(limit.resets, at)}` : "";
     const figure = limit.reached ? "used up" : `${limit.left}%`, of = span(limit), models = family(limit);
-    const brief = `${name}${models ? ` ${models}` : ""} ${figure}`;
-    return { text: [`${name} ${figure}${back || limit.reached || !of ? "" : ` of ${of}`}${models ? ` for ${models}` : ""}${back}${age}`, ...(models && back ? [`${brief}${back}${age}`] : []), `${brief}${age}`], low: scarce };
+    const own = `${name}${models ? ` ${models}` : ""}`;
+    return { text: [[name, ` ${figure}${back || limit.reached || !of ? "" : ` of ${of}`}${models ? ` for ${models}` : ""}${back}${age}`], ...(models && back ? [[own, ` ${figure}${back}${age}`] as [string, string]] : []), [own, ` ${figure}${age}`],
+      ...(age ? [[own, ` ${figure}, ${ago((limit.read ?? source.read)!, at).replace(/ days?/, " d")}`] as [string, string]] : [])], low: scarce };
   });
 }
 // The subscription that answers this model through hepos, when it is used up for it: its name, and when it is back.
@@ -181,7 +183,7 @@ export function limitLines(sources: readonly Source[], at: number, room: number,
   const plain = !ink.sign("▰"), full = plain ? "#" : "▰", empty = plain ? "-" : "▱";
   const rows = sources.map(source => ({ source, limits: source.limits.map(old => {
     const limit = now(source, old, at), { said, role } = state(source, limit), figure = limit.reading === "read" && (limit.reached || limit.left !== undefined);
-    const resets = !figure ? [] : limit.resets !== undefined ? [`resets ${moment(limit.resets, at, source.hepos)}`, moment(limit.resets, at, source.hepos)]
+    const resets = !figure ? [] : limit.resets !== undefined ? [`resets ${moment(limit.resets, at)}`, moment(limit.resets, at)]
       // Only a window always resets.
       : limit.kind === "window" ? ["reset not known", "not known"] : [];
     return { name: title(source, limit), said, role, resets, notes: figure ? notes(source, limit, at) : [], bar: figure ? limit.reached ? 0 : limit.left! : undefined };
@@ -193,13 +195,19 @@ export function limitLines(sources: readonly Source[], at: number, room: number,
       const names = widest(all.map(row => row.name[name] ?? row.name[0])), words = widest(figures.map(row => row.said[said] ?? row.said.at(-1)!)), back = widest(figures.map(row => row.resets[resets] ?? ""));
       if (names + 2 + (bar && bar + 2) + words + (back && back + 2) <= room - 2) return { name, names, bar, said, resets, words };
     }
-    return { name: 1, names: Math.max(8, Math.min(room - 24, widest(all.map(row => row.name[1] ?? row.name[0])))), bar: 0, said: 1, resets: 1, words: widest(figures.map(row => row.said.at(-1)!)) };
+    // Then the names are cut, and at last nothing says when it resets.
+    const names = widest(all.map(row => row.name[1] ?? row.name[0])), words = widest(figures.map(row => row.said.at(-1)!)), back = widest(figures.map(row => row.resets.at(-1) ?? "")), left = room - 4 - words;
+    return { name: 1, names: Math.max(4, Math.min(names, left - back - 2 >= 8 ? left - back - 2 : left)), bar: 0, said: 1, resets: left - back - 2 >= 8 ? 1 : 2, words };
   })();
   return rows.flatMap(({ source, limits }): Line[] => {
     const read = source.read === undefined ? "" : `read ${ago(source.read, at)}`;
     const note = source.signedOut ? "signed out" : source.failing ? `${read && `${read}, `}its last answers had no limits`
-      : at - (source.read ?? at) >= hour * 1000 && limits.some(row => row.bar !== undefined) ? read : "", about = [source.plan && `${source.plan} plan`, note].filter(Boolean).join(" · ");
-    const head: Line = [[source.name, undefined, true], ...(about ? [[`  ${fit(about, Math.max(0, room - cells(source.name) - 2), cells)}`, "quiet"]] as Line : [])];
+      : at - (source.read ?? at) >= hour * 1000 && limits.some(row => row.bar !== undefined) ? read : "", bought = source.plan ? `${source.plan} plan` : "";
+    // How old the figures are says more than the plan, and than all of a long name.
+    const beside = (words: string) => cells(source.name) + 2 + cells(words) <= room, brief = source.failing && read ? read : note;
+    const about = [bought && note ? `${bought} · ${note}` : "", note].find(s => s && beside(s)) ?? (brief || (bought && beside(bought) ? bought : ""));
+    const title = fit(source.name, room - (about ? cells(about) + 2 : 0), cells);
+    const head: Line = [[title, undefined, true], ...(about ? [[`  ${about}`, "quiet"]] as Line : [])];
     if (!limits.length) return [head, [[`  ${source.signedOut ? signedOut[0] : "No limit"}`, "quiet"]]];
     return [head, ...limits.flatMap((row): Line[] => {
       const name: Line = [["  "], [start(fit(row.name[plan.name] ?? row.name[0], plan.names, cells), plan.names + 2, cells), "quiet"]], rest = room - 4 - plan.names;
@@ -207,7 +215,7 @@ export function limitLines(sources: readonly Source[], at: number, room: number,
       if (row.bar === undefined) return [[...name, [row.said.find(s => cells(s) <= rest) ?? fit(row.said.at(-1)!, rest, cells), row.role]]];
       const filled = row.bar ? Math.max(1, Math.round(row.bar / 100 * plan.bar)) : 0, words = row.said[plan.said] ?? row.said.at(-1)!;
       return [[...name, ...(plan.bar ? [[full.repeat(filled), row.role ?? (source.hepos ? "hepos" : "byok")], [`${empty.repeat(plan.bar - filled)}  `, "faint"]] as Line : []),
-        [start(words, row.resets.length ? plan.words + 2 : 0, cells), row.role, row.role !== undefined], ...(row.resets.length ? [[row.resets[plan.resets]!, "quiet"]] as Line : [])],
+        [start(words, row.resets[plan.resets] ? plan.words + 2 : 0, cells), row.role, row.role !== undefined], ...(row.resets[plan.resets] ? [[row.resets[plan.resets]!, "quiet"]] as Line : [])],
         ...row.notes.map((note): Line => [[" ".repeat(4 + (cells(note) <= rest ? plan.names : 0))], [note, "faint"]])];
     })];
   });
@@ -238,7 +246,8 @@ export function yearLines({ from, to, since, days }: Year, room: number, ink: Pi
     if ((begins || (at.getUTCDate() === 1 && key >= since)) && week >= months.length + (months ? 1 : 0) && week <= weeks - 3 && at.getUTCMonth() !== last) { last = at.getUTCMonth(); months = months.padEnd(week) + at.toLocaleDateString("en", { month: "short", timeZone: "UTC" }); }
   }
   const active = [...days.values()].filter(n => n > 0), requests = active.reduce((sum, n) => sum + n, 0);
-  const about = `${requests.toLocaleString("en")} request${requests === 1 ? "" : "s"} on ${count(active.length, "day")}${since > from ? ` · since ${spell(since)}` : ""}`;
+  const often = `on ${count(active.length, "day")}`, begun = since > from ? ` · since ${spell(since)}` : "";
+  const about = [`${requests.toLocaleString("en")} request${requests === 1 ? "" : "s"} ${often}${begun}`].find(s => 16 + s.length <= room) ?? `requests ${often}${begun}`;
   return [[["Your last year", undefined, true], [`  ${about}`, "quiet"]], [[`    ${months}`, "quiet"]],
     ...rows.map((row, i): Line => [[["Mon ", "    ", "Wed ", "    ", "Fri ", "    ", "    "][i]!, "quiet"], [row.join("").trimEnd(), "quiet"]]),
     [[`    less ${shades.slice(1).join("")} more, by UTC day`, "faint"]]];

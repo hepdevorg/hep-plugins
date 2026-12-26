@@ -11,7 +11,7 @@ const limit = more => ({ id: "x", name: null, reached: false, window_seconds: nu
 const hours5 = more => limit({ kind: "window", window_seconds: 18000, models: "all", resets_at: at(3), ...more }), week = more => limit({ kind: "window", window_seconds: 604800, models: "all", resets_at: at(70), ...more });
 const names = { anthropic: "Claude", openai: "ChatGPT", openrouter: "OpenRouter", huggingface: "Hugging Face", hepos: "hepos" };
 const source = (provider, limits, more) => ({ provider, name: names[provider], status: "active", read_at: at(-.1), ...(provider !== "hepos" && { plan: "Max 20x" }), limits, ...more });
-const read = (...sources) => readSources(sources), said = (sources, when = now) => least(sources, when).map(({ text, low }) => `${low ? "! " : ""}${text[0]}`);
+const read = (...sources) => readSources(sources), said = (sources, when = now) => least(sources, when).map(({ text, low }) => `${low ? "! " : ""}${text[0].join("")}`);
 const cells = s => [...s].length, utf = inks({ fg: (_, s) => s, bold: s => s }, { LANG: "C.UTF-8", TERM: "x" }, "linux"), ascii = inks({ fg: (_, s) => s, bold: s => s }, { LANG: "C", TERM: "x" }, "linux");
 const draw = (sources, room = 76, ink = utf) => limitLines(sources, now, room, cells, ink).map(line => line.map(([s]) => s).join("").trimEnd());
 
@@ -27,7 +27,7 @@ test("the first screen gets the least that is left on each subscription, the sca
 });
 
 test("a limit for some models never speaks for the whole subscription", () => {
-  const out = { left_percent: 0, reached: true }, both = limits => least(read(source("anthropic", limits)), now).map(({ text }) => text)[0];
+  const out = { left_percent: 0, reached: true }, both = limits => least(read(source("anthropic", limits)), now).map(({ text }) => text.map(part => part.join("")))[0];
   assert.deepEqual(both([hours5({ left_percent: 62 }), week({ ...out, models: "opus" }), week({ left_percent: 9, models: "sonnet" })]), ["Claude used up for Opus, back Sun 13:00", "Claude Opus used up, back Sun 13:00", "Claude Opus used up"]);
   assert.deepEqual(both([hours5({ left_percent: 62 }), week({ left_percent: 9, models: "sonnet" })]), ["Claude 9% for Sonnet, back Sun 13:00", "Claude Sonnet 9%, back Sun 13:00", "Claude Sonnet 9%"]);
   assert.deepEqual(both([hours5({ left_percent: 62 }), week({ left_percent: 41, models: "opus" })]), ["Claude 41% of the week for Opus", "Claude Opus 41%"]);
@@ -80,7 +80,7 @@ test("only the subscription that pays this model, and only for this model, is us
   assert.equal(exhausted(used([hours5({ left_percent: 0 })]), "claude-opus-5.5", now), undefined, "0 alone is not used up");
 });
 
-test("the page names every limit in the console's words, and hepos counts in UTC days", () => {
+test("the page names every limit in the console's words, and every reset in the person's own time", () => {
   const sources = read(source("anthropic", [hours5({ left_percent: 62 }), week({ left_percent: 9, models: "opus" }), week({ left_percent: 0, reached: true, models: "sonnet" })], { status: "failing", read_at: at(-1) }),
     source("hepos", [limit({ kind: "quota", period: "week", name: "Mine", left_percent: 45, unknown_charges: 2, resets_at: at(90) }), limit({ kind: "budget", period: "month", left_percent: 0, rounded: true, resets_at: "2027-01-01T00:00:00Z" }), limit({ kind: "credits", reading: "available" })], { plan: undefined }));
   assert.deepEqual(draw(sources), [
@@ -90,9 +90,9 @@ test("the page names every limit in the console's words, and hepos counts in UTC
     "  7 days, Sonnet            ▱▱▱▱▱▱▱▱▱▱  Used up           resets Sun 13:00",
     "hepos",
     "  Your weekly quota         ▰▰▰▰▰▱▱▱▱▱  At most 45% left  resets Mon 09:00",
-    "  Workspace monthly budget  ▱▱▱▱▱▱▱▱▱▱  Under 5% left     resets Jan 1",
+    "  Workspace monthly budget  ▱▱▱▱▱▱▱▱▱▱  Under 5% left     resets Dec 31",
     "  hepos credits             Available"]);
-  assert.deepEqual(draw(sources, 44).slice(5), ["  Weekly quota    ▰▰▱▱  Max 45%   Mon 09:00", "  Monthly budget  ▱▱▱▱  Under 5%  Jan 1", "  Credits         Available"]);
+  assert.deepEqual(draw(sources, 44).slice(5), ["  Weekly quota    ▰▰▱▱  Max 45%   Mon 09:00", "  Monthly budget  ▱▱▱▱  Under 5%  Dec 31", "  Credits         Available"]);
   assert.match(draw(sources, 76, ascii)[1], /^ {2}5 hours +######---- {2}62% left/);
   for (const [more, words] of [[{ reading: "never_funded" }, "None added"], [{ left_percent: 0, reached: true }, "None left"], [{ left_percent: 0 }, "0% left"], [{}, "Some charges are not known"]]) assert.match(draw(read(source("hepos", [limit({ kind: "credits", ...more })])))[1], new RegExp(`${words}$`));
   const two = draw(read(source("hepos", [limit({ kind: "quota", period: "day", name: "A", left_percent: 5 }), limit({ kind: "quota", period: "day", name: "B", left_percent: 6 })])));
@@ -126,7 +126,7 @@ test("the examples of hep's contract read as it says, by the clock of the Gatewa
     "OpenRouter  read 3 h ago",
     "  Key credit limit        ▰▰▰▰▰▰▰▱▱▱  74% left",
     "hepos",
-    "  Your monthly quota      ▰▰▰▰▰▰▰▱▱▱  At most 68% left  resets Jan 1",
+    "  Your monthly quota      ▰▰▰▰▰▰▰▱▱▱  At most 68% left  resets Dec 31",
     "  Workspace daily budget  ▰▰▰▰▰▱▱▱▱▱  45% left          resets 21:00",
     "  hepos credits           Available"]);
   assert.deepEqual(said(usage.limits, answered), ["Claude 62% of 5 h", "OpenRouter 74% of the key's limit"]);
@@ -137,7 +137,7 @@ test("the examples of hep's contract read as it says, by the clock of the Gatewa
 
 test("a used-up quota that moves requests to another model does not say that it stops them", () => {
   const quota = (action, more) => limit({ kind: "quota", period: "month", left_percent: 0, reached: true, action, resets_at: "2027-01-01T00:00:00Z", ...more }), hepos = (...limits) => read(source("hepos", limits));
-  assert.deepEqual(draw(hepos(quota("fallback"))), ["hepos", "  Your monthly quota  ▱▱▱▱▱▱▱▱▱▱  Used up  resets Jan 1", "                      Another model answers if one fits"]);
+  assert.deepEqual(draw(hepos(quota("fallback"))), ["hepos", "  Your monthly quota  ▱▱▱▱▱▱▱▱▱▱  Used up  resets Dec 31", "                      Another model answers if one fits"]);
   assert.deepEqual(draw(hepos(quota("hard"))).length, 2);
   const roles = action => limitLines(hepos(quota(action)), now, 76, cells, utf).flat().map(([, role]) => role);
   assert.ok(roles("hard").includes("bad") && !roles("fallback").includes("bad"));
@@ -162,12 +162,21 @@ test("the page says how old the figures of a subscription are, from an hour on",
   assert.equal(about[1], "quiet");
 });
 
+test("a long name is cut before the age of its figures", () => {
+  const old = more => read(source("custom-1", [week({ left_percent: 62, read_at: at(-72) })], { name: "A provider of this company's own abcdefg", read_at: at(-72), ...more }));
+  assert.equal(draw(old(), 76)[0], "A provider of this company's own abcdefg  Max 20x plan · read 3 days ago");
+  assert.equal(draw(old(), 60)[0], "A provider of this company's own abcdefg  read 3 days ago");
+  assert.equal(draw(old(), 42)[0], "A provider of t…n abcdefg  read 3 days ago");
+  assert.equal(draw(old(), 26)[0], "A prov…fg  read 3 days ago");
+  assert.equal(draw(old({ status: "failing" }), 42)[0], "A provider of t…n abcdefg  read 3 days ago");
+});
+
 test("the first screen shows a figure older than a day only when there is no other, with its age", () => {
   const old = (provider, left_percent, hours, more) => source(provider, [week({ left_percent, read_at: at(hours), ...more })], { read_at: at(hours) }), chat = source("openai", [week({ left_percent: 88 })]);
   assert.deepEqual(said(read(old("anthropic", 5, -25), chat)), ["ChatGPT 88% of the week"]);
   assert.deepEqual(said(read(old("anthropic", 62, -24), chat)), ["Claude 62% of the week", "ChatGPT 88% of the week"], "a day is not old yet");
   assert.deepEqual(said(read(source("anthropic", [week({ left_percent: 5, read_at: at(-72) }), hours5({ left_percent: 62 })]))), ["Claude 62% of 5 h"], "the newer figure of the same subscription");
-  assert.deepEqual(least(read(old("anthropic", 62, -72)), now), [{ text: ["Claude 62% of the week, read 3 days ago", "Claude 62%, read 3 days ago"], low: false }]);
+  assert.deepEqual(least(read(old("anthropic", 62, -72)), now), [{ text: [["Claude", " 62% of the week, read 3 days ago"], ["Claude", " 62%, read 3 days ago"], ["Claude", " 62%, 3 d ago"]], low: false }]);
   assert.deepEqual(said(read(old("anthropic", 62, -72), old("openai", 40, -30))), ["ChatGPT 40% of the week, read 1 day ago"], "one is enough");
   // Until its reset, used up stays used up. Without one, nobody knows.
   const used = { reached: true }, out = old("anthropic", 0, -72, used), open = old("anthropic", 0, -72, { ...used, resets_at: null });
@@ -183,7 +192,7 @@ test("no email leaves the reader, wherever it stands", () => {
 });
 
 test("a reset is told in the person's own time, as short as it can be", () => {
-  assert.deepEqual([moment(Date.parse(at(3)), now), moment(Date.parse(at(12)), now), moment(Date.parse(at(24 * 9)), now), moment(Date.parse("2027-01-01T00:00:00Z"), now), moment(Date.parse("2027-01-01T00:00:00Z"), now, true)], ["18:00", "Fri 03:00", "Jan 2", "Dec 31", "Jan 1"]);
+  assert.deepEqual([moment(Date.parse(at(3)), now), moment(Date.parse(at(12)), now), moment(Date.parse(at(24 * 9)), now), moment(Date.parse("2027-01-01T00:00:00Z"), now)], ["18:00", "Fri 03:00", "Jan 2", "Dec 31"]);
 });
 
 test("the last year is a quiet block: a day without a record has no mark, and one without requests is no unknown", () => {

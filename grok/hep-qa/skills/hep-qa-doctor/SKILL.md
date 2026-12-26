@@ -96,19 +96,9 @@ switch, reconnect, profile or root change; re-read in the new scope before proce
 
 ## 4. Check requested features
 
-For a requested but unconfigured Gateway, suggest the `/hep-qa-setup` skill, not a new MCP server.
-For `gateway.installs` use only `harness: grok` in this scope. Separate configured
-(`gateway.config`), loaded, authenticated, catalog pending, model listed, selected and turn verified.
-Selecting a different provider is valid. `sign_in.models.ok` can attest to a catalog read, not a turn.
-
-Check `/model` for names that start with `hep-qa-infra/`, or `grok models` in a terminal, and which one is selected; one of
-Grok's own is a valid choice. "credential helper failed" or a 401 on a hepos model points to
-`hep login --env qa` privately. "Not signed in" although they chose a hepos model means that the model is gone:
-have them choose another with `/model`. After a workspace switch the list is stale until
-`hep gateway refresh --harness grok --env qa` and a new session. Never run the token helper.
-A refusal over a limit is no sign-in problem: with permission `hep usage --env qa` says what is left on each
-subscription, key and hepos limit, and when it resets. What was not read is not known, not used up. Until then
-another model can work.
+Grok runs its own models: hepos models are not there yet. `models_later` in hep's report is no fault, and there is
+nothing to set up or repair. With permission `hep usage --env qa` says what is left on each subscription, key
+and hepos limit, and when it resets. What was not read is not known, not used up.
 
 Approved skills and agents are optional (`/hep-qa-setup`), so none installed is normal.
 `registry.packages` lists the installed ones. `pending` is incomplete, and installed does not mean loaded. Check

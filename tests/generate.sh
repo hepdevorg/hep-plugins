@@ -32,6 +32,13 @@ check 'plugins/hep: the panel compares plugin releases with its own' \
 
 built_in=$(sed -n 's/^skill hepos-\(.*\)$/hepos-\1 \1/p; s/^skill \(.*\)$/\1/p' "$tree/src/skills.lock" | tr '\n' ' ')
 
+# offers_models <directory>: the lines that promise hepos models in Grok. Not looked at: the vendored Gateway skill, which
+# speaks of every tool, and session-start, whose notices tests/grok.sh reads as Grok gets them.
+offers_models() {
+  grep -rnE 'Gateway models|hepos (QA )?models|models through|/model hep|credential helper|hep (install|gateway [a-z]+) --harness grok' \
+    --exclude-dir='*-gateway' --exclude=session-start "$1" | grep -vE 'hepos models are not (in Grok Build|there) yet'
+}
+
 for plugin_dir in plugins/hep plugins/hep-qa omp/hep omp/hep-qa pi/hep pi/hep-qa opencode/hep opencode/hep-qa codex/hep codex/hep-qa \
   copilot/hep copilot/hep-qa cursor/hep cursor/hep-qa grok/hep grok/hep-qa kiro/hep kiro/hep-qa antigravity/hep antigravity/hep-qa \
   hermes/hep hermes/hep-qa openclaw/hep openclaw/hep-qa; do
@@ -88,10 +95,9 @@ for plugin_dir in plugins/hep plugins/hep-qa omp/hep omp/hep-qa pi/hep pi/hep-qa
         eq "$(contains "$setup" "hep skills add <name> --harness cursor --env $env" && lacks "$setup$doctor" 'hep subagent' && echo ok)" ok
       ;;
     grok)
-      check "$plugin_dir: the user sets models up in their own terminal, for this harness and scope" \
-        contains "$setup" "
-hep install --harness grok --env $env
-"
+      check "$plugin_dir: Setup and Doctor say that hepos models are not in Grok yet" \
+        eq "$(contains "$setup" 'hepos models are not in Grok Build yet' && contains "$doctor" '`models_later` in hep'"'"'s report is no fault' && echo ok)" ok
+      check "$plugin_dir: nothing in it offers hepos models" eq "$(offers_models "$dir")" ''
       check "$plugin_dir: it can install skills, and Grok takes no agents" \
         eq "$(contains "$setup" "hep skills add <name> --harness grok --env $env" && lacks "$setup$doctor" 'hep subagent' && echo ok)" ok
       check "$plugin_dir: Setup signs hepm in where Grok does it, and offers no other hep installer" \
@@ -372,6 +378,7 @@ check 'generate --check: fails when an output is missing' refuses_stale
 scratch catalog
 rm "$stale/.omp-plugin/marketplace.json"
 check 'generate --check: fails when the omp catalog is missing' refuses_stale
+check 'Grok: the texts at the root of the repository offer no hepos models either' eq "$(offers_models "$tree/.grok-plugin")" ''
 scratch root-package
 printf '\n' >> "$stale/package.json"
 check 'generate --check: fails when the root package.json was edited' refuses_stale

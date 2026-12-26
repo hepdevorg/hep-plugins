@@ -10,7 +10,7 @@ description: Set up or resume hepos in {{harness_name}}. Use for native hepm sig
 description: Set up or resume hepos in {{harness_name}}. Use for native hepm sign-in alone, hep CLI recovery, workspace changes or optional Brain setup.
 {{else}}
 {{#if grok}}
-description: Set up or resume hepos in {{harness_name}}. Use for native hepm sign-in alone, hepos models, hep CLI recovery, workspace changes, approved skills or optional Brain setup.
+description: Set up or resume hepos in {{harness_name}}. Use for native hepm sign-in alone, hep CLI recovery, workspace changes, approved skills or optional Brain setup.
 {{else}}
 {{#if cursor}}
 description: Set up or resume hepos in {{harness_name}}. Use for native hepm sign-in alone, hep CLI recovery, workspace changes, approved skills and agents or optional Brain setup.
@@ -59,8 +59,8 @@ first incomplete step; preserve working connections and previous choices. If the
   Gateway install for it. Brain and other hep commands are optional.
 {{/if}}
 {{#if grok}}
-- **Full setup:** confirm the CLI workspace, offer native hepm, and configure only requested products. A
-  working non-hepos model can stay selected.
+- **Full setup:** confirm the CLI workspace, offer native hepm, and configure only requested products.
+  Grok keeps its own models.
 {{/if}}
 {{#if kiro}}
 - Keep Kiro's own models: hep has no Gateway install for it. CLI setup is optional for Brain or other
@@ -341,30 +341,10 @@ substitute another harness or environment.
 
 {{/if}}
 {{#if grok}}
-## hepos models, only if requested
+## Models
 
-Check `gateway` access. Then have the user run this **in their own terminal**. It asks before it changes anything,
-so never run it for them. hep needs Grok Build 2.0.25 or later:
-
-```sh
-hep install --harness {{harness}} --env {{env}}
-```
-
-It adds the workspace's models to `~/.grok/config.toml`, next to their own, and a command that gets the
-sign-in from hep; the file holds no credential. With `--dry-run` it only shows the changes. Exit 4 means that they
-changed a value hep wrote: show hep's message and keep their change. Only they decide on `--force`, which overwrites it.
-An unknown harness means hep needs an upgrade first. Tell them that Grok drops the comments in that file when it
-installs a plugin or saves a model choice; hep keeps a backup.
-
-Then they start a new session and choose a model: `/model {{provider}}/<id>`, with the full ID, or `/model` alone
-for the list, where hepos models say hepos after their name. Say first:
-
-- No Grok sign-in is needed for these models. Until they choose one, Grok uses its own.
-- Everything that Grok asks the chosen model goes through hepos and is charged there or counts on their own
-  subscription, also small requests of its own, such as the session's title and the suggestion for the next message.
-  `hep usage --env {{env}}` shows what is left.
-- A signed-out hep shows as "credential helper failed": `hep login --env {{env}}` in a terminal, then send
-  the message again.
+hepos models are not in Grok Build yet. Say so if the user asks: there is nothing to set up, and Grok keeps its own.
+`hep usage --env {{env}}` shows what is left on their subscriptions and hepos limits.
 
 {{/if}}
 {{#if claude-code,omp,pi,opencode,codex,copilot}}

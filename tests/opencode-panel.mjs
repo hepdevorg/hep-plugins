@@ -75,7 +75,7 @@ esac`);
   const api = {
     // Not every field is there, so this one is not strict.
     get location() { return Object.assign(Object.create(null), { directory: app.folder }); },
-    theme: { surface: () => ({ text: { base: "base", muted: "muted", faint: "faint", feedback: { success: state("success"), warning: state("warning"), error: state("error"), info: state("info") } }, hue: { accent: { 200: color("accent") } }, background: { raised: { high: "raised" } } }) },
+    theme: { surface: () => app.broken ? undefined : ({ text: { base: "base", muted: "muted", faint: "faint", feedback: { success: state("success"), warning: state("warning"), error: state("error"), info: state("info") } }, hue: { accent: { 200: color("accent") } }, background: { raised: { high: "raised" } } }) },
     get themeMode() { return app.mode; },
     renderer: { get width() { return app.width; }, get height() { return app.height; }, on: (_, run) => resize.push(run), off: (_, run) => { resize = resize.filter(r => r !== run); }, getSelection: () => null, copyToClipboardOSC52(text) { app.calls.push(["osc52", text]); return true; } },
     client: {
@@ -172,6 +172,15 @@ test("/hep-qa and the palette open it with spending first, and nothing goes to a
   assert.deepEqual([f.isOpen(), f.resizes()], [false, 0]);
 });
 
+test("a panel that cannot be drawn closes with one sentence, and OpenCode goes on", async t => {
+  const f = await fixture(t);
+  await f.ready();
+  f.app.broken = true;
+  await f.key("down");
+  for (let i = 0; i < 100 && f.isOpen(); i++) await sleep(10);
+  assert.deepEqual([f.isOpen(), f.app.toasts], [false, ["The hepos panel closed, because it could not be drawn. In a terminal: hep doctor --harness opencode --env qa"]]);
+});
+
 test("only the os of hepos and what it charged are green, in each mode, and NO_COLOR draws words alone", async t => {
   for (const [mode, green] of [["dark", "#86d489"], ["light", "#008e32"]]) {
     const f = await fixture(t);
@@ -229,6 +238,11 @@ test("Enter on a connected MCP searches, a press takes a server, and a server on
   await f.until(/MCP servers +Acme\n[^]*› ● Alpha +Connected/);
   await f.key("tab", "home", "right");
   assert.match(f.shown(), /Search ▏/, "the name of a key is no text");
+  f.box().onPaste({ bytes: new TextEncoder().encode("no\r\nsuch") });
+  await f.until(/Search no such▏ *\n/);
+  assert.equal(f.log().filter(line => line.includes("mcp list")).at(-1), "repo: mcp list --env qa --json --limit 20 -- no such");
+  for (let i = 0; i < 7; i++) await f.key("backspace");
+  await f.key("escape"); await f.key("return"); await f.until(/Search ▏[^]*› ● Alpha +Connected/);
   await f.key("n", "o");
   await f.until(/Search no▏ *\n[^]*› ◆ Notion[^]*⏎ Connect/);
   f.box().child.onMouseUp({ y: 3 + f.shown().split("\n").findIndex(line => line.includes("Notion")) });
@@ -357,6 +371,23 @@ test("with an older hep or OpenCode opening the panel and r work as before, and 
     await f.key("escape", "r");
     await f.until(/^(?![^]*Refreshing)/);
     assert.doesNotMatch(f.shown(), /did not work|Update/);
+    await f.key("escape");
+  }
+});
+
+test("r asks hep's doctor once, after the new list, also when OpenCode tells about the change", async t => {
+  for (const news of [false, true]) {
+    const f = await fixture(t, { server: { status: "connected" }, connections: [{}], listed: list({ reason: "reported_models_listed", age: 5 * 3600 }) });
+    const own = id => ({ id, name: id, providerID: provider, status: "active" }), doctors = () => f.log().filter(line => line.includes("doctor")).length;
+    Object.assign(f.app, { models: [own("gpt-5.6")], chosen: { providerID: provider, modelID: "gpt-5.6" }, relist: async () => {} });
+    await f.ready(); await sleep(500);
+    const before = doctors();
+    let old;
+    f.app.relist = async () => { await sleep(100); old = doctors(); f.app.models.push(own("new")); if (news) f.emit("model.updated"); };
+    await f.key("r");
+    await f.until(/^(?![^]*Refreshing)/);
+    await sleep(600);
+    assert.deepEqual([old, doctors()], [before, before + 1]);
     await f.key("escape");
   }
 });
