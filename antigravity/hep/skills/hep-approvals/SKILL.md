@@ -116,6 +116,9 @@ The answer is the next step of your work, not a report to pass on:
 
 - **Asked for changes:** make them, then capture and propose again with the same `--id`. In the summary, say
   what you did about each point, and what you didn't do and why.
+- **Numbered notes:** people click a spot and write there. Each line is one note: what it is on, where, what your
+  code calls it, and after the colon what they want. For example, `1. On the button “Track your order” (after,
+  desktop, light, at 412,380, button.track): Make it blue`. Act on every line, also when they come with an approval.
 - **Approved:** go on with what the approval was for. After a choice, that is step 5.
 - **A comment without a decision:** if it asks for a change to this proposal, make it and propose again. If it
   asks something, answer in the summary of the next revision, or ask the person here if you can't go on.
