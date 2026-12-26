@@ -7,6 +7,7 @@ plugin for OpenCode, the `hep` power for Kiro and native plugins for Antigravity
 tools, including Brain. hepos Gateway models work in all of them except Grok Build (not yet), Cursor CLI, Kiro and the
 Antigravity App and IDE. In [Antigravity CLI](#antigravity) you set them up by hand, which we have checked
 on hepos QA only.
+[OpenBot](#openbot) by CopilotKit runs on a server, so it gets a connector and skills for its chat instead of a plugin.
 Hermes and OpenClaw use explicit local commands instead of session-start notices. Terms are defined in
 [GLOSSARY.md](GLOSSARY.md); the design is in the
 [spec](https://github.com/hepdevorg/planning/blob/main/products/hep-plugin/spec.md).
@@ -836,6 +837,70 @@ openclaw plugins uninstall hep
 If you set `HEPOS_GATEWAY_API_KEY` for the OpenClaw Gateway, remove it from the service's environment. Then
 restart the OpenClaw Gateway.
 
+### OpenBot
+
+For [OpenBot](https://github.com/CopilotKit/OpenBot) by CopilotKit on a server of your own, checked against the API of
+version 1.3.3 and tried in one, but not yet with a real hepos sign-in. Your Bots get hepos's memory, to-do list, approvals
+and pages through **one connector**, and four skills for the chat. Nothing of hepos is installed on the server. One person
+sets the server up once; everybody else needs only the browser.
+
+#### Once: whoever runs the server
+
+You need to be an admin of that OpenBot, `git` and Python 3.8 or later on any computer, and:
+
+- **An `https://` name with a valid certificate** for OpenBot, such as `https://bot.example.com`, and the same address in
+  its `BETTER_AUTH_URL` (`OPENBOT_PUBLIC_URL` where nobody signs in). hepos sends people back there after they sign in, and
+  refuses plain `http`, `localhost` too, and private IP addresses. With a bare public IP address the browser stops at the
+  certificate.
+- **An API key**: in OpenBot under **Settings > API keys > Create key**, for one day.
+
+```sh
+git clone --depth 1 https://github.com/hepdevorg/hep-plugins
+python3 hep-plugins/openbot/hep/setup.py --dry-run https://bot.example.com   # only shows what it would do
+python3 hep-plugins/openbot/hep/setup.py https://bot.example.com
+```
+
+It asks for the key without showing or saving it. Then it adds the connector for everybody, makes OpenBot **ask before every
+hepos action that changes something**, in every approval mode, and gives the connector to every Bot. The card offers
+**Allow once** or **Deny**, and only an admin can loosen that. Reading gets no such rule.
+
+Run the same command again after the first person has signed in, because OpenBot learns hepos's actions only then, and after
+an update of this repository. It changes only what is missing. Then revoke the key.
+
+An OpenBot that nobody signs in to, on a private network, has no API keys. There, run `setup.py` on the server with
+`--install-token` and `http://localhost:<port>`, and give it the `OPENBOT_INSTALL_TOKEN` from OpenBot's `.env`. Everybody who can
+reach such an OpenBot uses the same hepos sign-in.
+
+**Tell the people who use it:** whoever runs the server can technically read the chats on it and use the hepos sign-ins
+that OpenBot keeps there, even though OpenBot does not show them to an admin.
+
+#### Every person: in the browser
+
+1. **Sign in to hepos.** In OpenBot open **Plugins > Connectors**, choose **hepos** and press **Connect**. The hepos page
+   opens: sign in, choose your workspace and agree.
+2. **Add the skills.** Download [hep-skills.zip](https://github.com/hepdevorg/hep-plugins/raw/main/openbot/hep/hep-skills.zip).
+   In OpenBot open **Plugins > Skills > Add skill > Upload skill** and pick the file. Don't unzip it.
+3. **Try it.** Under **Chats**, type `/hep`, choose it from the list and send. You see what waits for you, with links.
+
+From then on just talk: "What did we decide about the summer menu?", "Remember that I prefer short emails", "Put these three
+things on my list." With `/hep-brain`, `/hep-todo` and `/hep-publish` you choose one part yourself.
+
+**When a card asks,** something in hepos is about to change. Read what it says. **Allow once** does it, **Deny** leaves
+everything as it was.
+
+**"hepos isn't connected"?** Your sign-in ended. Repeat step 1. **New skills?** Upload the new zip: it replaces the old ones.
+
+#### Take it out
+
+- **Only for you:** disconnect hepos on its page under **Plugins > Connectors**, and delete the four skills under **Plugins >
+  Skills**. Then check in [hepos Accounts](https://app.accounts.hep.dev/profile#harness-sessions), under **Profile and
+  sign-in**, that OpenBot is gone, and sign it out there if not. You can do that without the server too.
+- **For everybody:** `python3 hep-plugins/openbot/hep/setup.py --remove https://bot.example.com`, with a new API key. It ends every
+  sign-in, then removes the connector and its rules. Each person deletes their own skills.
+
+What you saved in hepos stays in hepos. For hepos QA use `openbot/hep-qa`: the connector is **hepos QA** and the skills
+are `/hep-qa`, `/hep-qa-brain` and so on.
+
 ### Private provider access
 
 In Hermes and OpenClaw use **one** credential source. For CLI login, run `hep login --env prod` privately
@@ -1052,6 +1117,9 @@ both `hep` and `hep-qa`. So each kind of thing has one place:
 - **The workspace's Registry skills** go to `~/.agents/skills`, one folder each. The tools with a folder of their
   own (Claude Code, Hermes, OpenClaw) get theirs there as well. Never a third copy: Codex lists every copy, also an
   equal one, and only a link counts as the same. omp lists copies that differ. The others take one by name.
+- **OpenBot** gets hepos's skills only from the zip that each person uploads, and hepm only as the one connector for
+  everybody. Uploading again updates the skills in place, and `setup.py` uses a connector to hepos that is already there. It cannot
+  see one that somebody added for themselves alone: they delete that one first.
 - **The plugin** is installed from one place per tool. Grok Build loads Claude Code's plugins as well, so ours for Claude Code
   is empty there ([Grok Build](#grok-build)). In Pi a second one, such as a checkout beside the
   package, stays silent but for a warning that names the one in use.
@@ -1250,6 +1318,7 @@ src/                              the Plugin source; edit only here
   kiro-instructions.md              the Kiro power's dev.kiro/INSTRUCTIONS.md (a template)
   copilot/, cursor/, grok/          native manifest, MCP server and hook templates
   hermes/, openclaw/                native plugin and provider templates
+  openbot/                          the skills for OpenBot's chat, and its connector and rules
   skills/                           own skills (templates) and Built-in skills
   skills.lock                       the pinned hepdevorg/skills commit and its skills
 plugins/hep/, plugins/hep-qa/     the Claude Code plugins (generated); their .grok-plugin/ makes them empty in Grok Build
@@ -1264,6 +1333,7 @@ kiro/hep/, kiro/hep-qa/           the Kiro powers (generated)
 antigravity/hep/, antigravity/hep-qa/  the Antigravity plugins (generated)
 hermes/hep/, hermes/hep-qa/       Hermes plugins with separate provider entry points (generated)
 openclaw/hep/, openclaw/hep-qa/   OpenClaw plugin packages (generated)
+openbot/hep/, openbot/hep-qa/     skills, their zip and setup.py for a CopilotKit OpenBot (generated)
 scripts/generate                  generates every plugin from src/
 scripts/package-branches          moves the package branches to HEAD's packages
 scripts/release                   releases hep
@@ -1295,6 +1365,8 @@ Copilot CLI, Cursor CLI and Grok Build get the rendered `src/<harness>/` tree (m
 `env`, `session-start` and the skills, and in Copilot CLI and Grok Build the subagent, task recall and commit scripts.
 Grok Build also loads Claude Code's plugins, and of two with one name it takes Claude Code's. So the Claude Code plugins
 have a `.grok-plugin/plugin.json`, which Grok reads before Claude Code's manifest: another name and nothing in it.
+OpenBot gets no plugin: `openbot/<plugin>` has the skills of `src/openbot/skills`, one zip of them, and `setup.py` with the list of
+hepos's actions that ask and that read (`setup.json`). A new action of hepos belongs in that list.
 Hermes and OpenClaw get the same without `session-start`, hooks or `mcp.json`. Both environments carry the release version. `plugin_provider`
 selects their template blocks; `gateway_url` (also in Antigravity), `gateway_key` and `realm` identify the compiled
 origin, environment variable name and CLI credential realm.

@@ -12,7 +12,7 @@ import argparse, collections, glob, json, os, re, shutil, subprocess, sys, tempf
 TOOLS = {  # package directory: where the package names its MCP servers
     "plugins": ".mcp.json", "omp": ".mcp.json", "codex": ".mcp.json", "copilot": "mcp.json", "cursor": "mcp.json",
     "grok": ".mcp.json",    "kiro": "mcp.json", "antigravity": "mcp_config.json", "pi": "*.ts", "opencode": "server.ts",
-    "hermes": None, "openclaw": None,  # there the person adds hepm
+    "hermes": None, "openclaw": None, "openbot": None,  # there the person adds hepm
 }
 SERVERS = re.compile(r"registerMcpServer\?\.\(|editor\.set\(")
 PREFIXED = ("plugins", "codex")  # these two put the plugin's name before a skill's themselves
@@ -63,7 +63,7 @@ def npx_copies(where, skills, root):
 
 
 def packages(root):
-    npx_copies("src", glob.glob(f"{root}/src/skills/*/SKILL.md"), root)
+    npx_copies("src", glob.glob(f"{root}/src/skills/*/SKILL.md") + glob.glob(f"{root}/src/openbot/skills/*/SKILL.md"), root)
     for tool, pattern in TOOLS.items():
         listed = []
         for plugin in ("hep", "hep-qa"):
