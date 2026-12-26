@@ -3,8 +3,10 @@
 import { brainHere, setupBrain, type Checkout } from "./brain-setup.ts";
 import { deferred, type HepTools } from "./hep-tools.ts";
 import { apps, describe, gatewayProof, loading, patience, readOverview, unanswered, type Can, type Item, type Live, type Mcp, type Notice, type Overview, type State } from "./hub.ts";
+import { readUsage } from "./limits.ts";
 import { directory, flags, forget, hepCommands, sameChoice, sections, switchDetail, switchEffect, switchQuestion, switchTitle, terminal, text, verified, type Target } from "./panel-state.ts";
-import { support, type Address, type Model, type Page } from "./panel-layout.ts";
+import { support, type Address, type Model, type Page, type Search } from "./panel-layout.ts";
+import { ranked, readRefusal, readServers, type Listing, type Refusal } from "./mcp-search.ts";
 import type { Copied } from "./clipboard.ts";
 import type { Report } from "./report.ts";
 import type { SessionUsage } from "./session-usage.ts";
@@ -156,6 +158,11 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         // Only a hep that does not know the command, or no hep at all, has no overview.
         return code === 2 || code === -1 ? null : (code === 0 ? readOverview(stdout, env, Date.now()) : undefined) ?? unanswered(Date.now());
       };
+      // What is left on every limit in full, and the year. An older hep has no such command.
+      const askUsage = async () => {
+        const { code, stdout } = await startHep(["usage", "--env", env, "--json"], cwd, signal, 8000, undefined, { line: true }).result;
+        return code === 0 ? readUsage(stdout, env, Date.now()) : undefined;
+      };
       if (!draw) {
         [state.report, state.overview] = await Promise.all([diagnose(target, cwd, signal), askOverview()]);
         const { headline, scope, items } = describe(state);
@@ -165,7 +172,17 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
       // Every open page and step ends with the panel.
       const closed = deferred<undefined>();
       signal.addEventListener("abort", () => closed.resolve(undefined), { once: true });
-      const model: Model = { hub: describe(state), focus: "", render: none, act: none, more: none, refresh: none, close: none };
+      const model: Model = { hub: describe(state), focus: "", render: none, act: none, more: none, refresh: none, close: none, fail: none };
+      let failed = false;
+      model.fail = () => {
+        if (failed) return;
+        failed = true;
+        // Not in the middle of drawing.
+        void Promise.resolve().then(() => {
+          controller.abort();
+          ui.notify(`The hepos panel closed, because it could not be drawn. In a terminal: hep doctor ${flags(target)}`, "warning");
+        });
+      };
       // The person's own focus wins over a repair that turns up while the panel loads.
       let moved = reloaded || (section !== "doctor" && section !== "setup"), chosen = reloaded ? "gateway" : moved ? section : model.hub.start;
       model.focus = chosen;
@@ -174,6 +191,8 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         Object.assign(state, change, { now: Date.now() });
         if (model.focus !== chosen) moved = true;
         model.hub = describe(state);
+        // The page of the spending follows what is read while it is open.
+        if (model.page?.spending) model.page.spending = model.hub.items[0]!.spending ?? model.page.spending;
         if (!moved || !model.hub.items.some(item => item.id === model.focus)) model.focus = model.hub.start;
         chosen = model.focus;
         model.render();
@@ -285,8 +304,9 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
       };
       const openHere = async (url: string, name?: string) => { if (await openPage(url, name)) await showAddress(url); };
       // From a row: the panel stays usable while the browser starts.
-      const openBeside = ({ url, name }: { url: string; name: string }) => void openPage(url, name)
-        .then(unseen => unseen && (acting ? update({ notice: { words: [`No browser opened here. Open ${name} again for the address`, "No browser · open it again for the address"], failed: true } }) : start(() => showAddress(url))))
+      // here takes over the address where another page than the first one is open.
+      const openBeside = ({ url, name }: { url: string; name: string }, here?: (work: () => Promise<void>) => boolean) => void openPage(url, name)
+        .then(unseen => unseen && !here?.(() => showAddress(url)) && (acting ? update({ notice: { words: [`No browser opened here. Open ${name} again for the address`, "No browser · open it again for the address"], failed: true } }) : start(() => showAddress(url))))
         .catch(() => update({ notice: "That did not work. Try again" }));
       // For where no browser opened, or not the right one: the address is in the clipboard before anybody asks.
       const byHand = (url: string, step: AbortSignal, lead = ""): Address => {
@@ -318,8 +338,11 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
 
       // Each reading replaces what an older one said, and only while it is the newest.
       let reading = 0, answering: Promise<unknown> | undefined;
+      // When hep was last asked for its report. Infinity: it is about to be.
+      let asked = 0;
       // Until then the rows keep what they said. Only a switch makes that wrong, and clears it itself.
-      const readHep = async (probe = false) => {
+      // after is what the report has to be newer than. The rest is read at once.
+      const readHep = async (probe = false, after?: Promise<unknown>) => {
         if (away) return;
         const turn = ++reading;
         const newest = () => turn === reading && !signal.aborted;
@@ -333,13 +356,17 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         update({ since: Date.now() });
         void delay(patience).then(() => { if (turn === reading) update(); }).catch(none);
         void readBrain().then(off => { if (newest()) update({ brainOff: off }); }, none);
-        const overview = answering = askOverview();
+        const overview = askOverview();
+        answering = Promise.all([overview, askUsage().then(usage => { if (newest()) update({ usage }); }, none)]);
         void overview.then(value => {
           if (!newest()) return;
           // Another terminal can switch too. The newer answer wins.
           const moved = value?.workspace && value.workspace.id !== state.workspaces?.find(w => w.current)?.id;
           update({ overview: value, ...(moved ? { workspaces: undefined } : {}) });
         });
+        asked = Infinity;
+        await after;
+        asked = Date.now();
         const report = await diagnose(target, cwd, signal);
         if (!newest()) return;
         state.keyed = report.checks.get("gateway.session")?.reason === "key_present";
@@ -414,7 +441,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
           if (step.aborted) return;
           // From here on nothing known about workspaces holds.
           ++reading;
-          if (state.report) update({ report: forget(state.report), overview: undefined, workspaces: undefined, since: undefined });
+          if (state.report) update({ report: forget(state.report), overview: undefined, usage: undefined, workspaces: undefined, since: undefined });
           const use = hepCommands.use(env, next.id);
           const { result, exited } = startHep(use.args, cwd, step, use.timeout);
           hold(exited);
@@ -457,7 +484,8 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         const { pending } = state.live.mcp;
         if (!pending || following) return;
         following = true;
-        void pending.catch(none).then(() => delay(250)).then(() => { following = false; if (!signal.aborted) return readLive(); }).catch(none);
+        let at = 0;
+        void pending.catch(none).then(() => { at = Date.now(); return delay(250); }).then(() => { following = false; if (!signal.aborted) return readLive(asked < at); }).catch(none);
       };
       let awaiting = false;
       const later = () => {
@@ -469,10 +497,11 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
           update({ live: { ...state.live, mcp }, ...(news ? { notice: "MCP is connected" } : {}) });
         }).catch(none).finally(() => { awaiting = false; });
       };
-      const readLive = async () => {
+      // report: whether hep is asked too. Not where that follows anyway.
+      const readLive = async (report = true) => {
         update({ live: await actions.live(ctx) });
         // Whether hepos accepts OpenCode's sign-in is in hep's report, and the last one is older than this change.
-        if (target.harness === "opencode" && state.report && !state.probing && !state.live.lost && state.live.gateway.state === "unchecked") {
+        if (report && target.harness === "opencode" && state.report && !state.probing && !state.live.lost && state.live.gateway.state === "unchecked") {
           const turn = reading, report = await diagnose(target, cwd, signal);
           if (turn === reading && !state.probing && report.status === "ok" && setup(report) !== tried) {
             update({ report, keyed: report.checks.get("gateway.session")?.reason === "key_present" });
@@ -528,9 +557,132 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         }
         update({ live: { ...state.live, mcp }, notice: mcp.state === "connected" ? "MCP is connected" : mcp.state === "signed_out" ? mcp.why : undefined });
       };
+      // What hep listed last without a search, so that the page opens with it the next time.
+      let listed: Listing | undefined;
+      const servers = async (search: string, limit: number, cursor: string | undefined, step: AbortSignal): Promise<Listing | Refusal> => {
+        const { args, timeout } = hepCommands.servers(env, search, limit, cursor);
+        for (let again = false; ; again = true) {
+          let heard = "";
+          const result = await startHep(args, cwd, step, timeout, undefined, { line: true, heard: chunk => { heard = (heard + chunk).slice(-8192); } }).result;
+          const list = result.code === 0 ? readServers(result.stdout, env) : undefined;
+          if (list) return list;
+          const refusal = readRefusal(result, heard);
+          // Another terminal can have changed the workspace just then.
+          if (refusal.why !== "unsure" || again) return refusal;
+        }
+      };
+      // The person connects, asks or sets up on the server's own page. The panel only finds it.
+      const searchMcp = async () => {
+        let turn = 0, wanted = "", step: AbortController | undefined, cursor: string | undefined, loading = false, visited = 0, went = false, url: string | undefined, workspace = "";
+        let helps: (() => void) | undefined, left = deferred<(() => Promise<void>) | undefined>();
+        const instead = (work: () => Promise<void>) => { const here = model.page === page; if (here) left.resolve(work); return here; };
+        const search: Search = { from: "", behind: false,
+          enter(id) {
+            if (search.told) return helps?.();
+            const at = page.options.findIndex(o => o.id === id), server = page.options[at];
+            // It would open a page from before the search.
+            if (search.behind || !server) return;
+            page.index = at;
+            visited = Date.now();
+            went = true;
+            openBeside({ name: server.label, url: server.url }, instead);
+          },
+          typed() {
+            if (page.filter.trim() === wanted && !search.told) return;
+            if (state.notice) update({ notice: undefined });
+            void ask("new");
+          },
+          moved() { if (cursor && !loading && !search.behind && !search.told && page.index >= page.options.length - 1) void ask("more"); },
+          // Whoever comes back from the browser has changed something there. Two seconds: a second Enter is no return.
+          seen() { if (visited && Date.now() - visited > 2000 && !loading && !search.behind) { visited = 0; update({ notice: undefined }); void ask("again"); } },
+        };
+        const page = { title: "MCP servers", filter: "", index: 0, options: [] as Listing["options"], search,
+          done() { if (model.page === page) model.page = undefined; left.resolve(undefined); model.render(); } };
+        const tell = (words: string, does?: string, help?: () => void, tone: "warn" | "note" = "warn") => { search.told = { words, tone, does }; helps = help; };
+        const fill = (list: Listing) => {
+          ({ cursor, workspace } = list);
+          url = list.url ?? url;
+          search.from = list.name;
+          page.options = wanted ? list.options : ranked(list.options);
+          if (!page.options.length) tell(wanted ? "No MCP server has all these words." : "There is no MCP server here yet.", url && "Add one yourself", () => openBeside({ name: "hepos MCP", url: url! }, instead), "note");
+        };
+        const refuse = ({ why, said }: Refusal) => {
+          const retry = () => void ask("new", 0);
+          // Without an answer the last ones still help. Otherwise they may not be this person's any more.
+          if (why !== "silent") page.options = [];
+          switch (why) {
+          case "missing": return tell("Searching needs the hep command. Install it, then try again.", "Try again", retry);
+          case "signed_out": case "unsure": return tell(why === "unsure" && said ? said : "hep is signed out, and the search needs its sign-in.", "Sign in", () => instead(signInHep));
+          case "access": return tell("You cannot use hepos MCP in this workspace.", "Change workspace", () => instead(switchWorkspace));
+          case "mcp_old": return tell("hepos MCP cannot search yet.", "Try again", retry);
+          // Without any answer before, it is the command that hep does not know.
+          case "search": return wanted && workspace ? tell("This search does not work. Change it.") : tell("This hep cannot search yet. Update hep, then try again.", "Try again", retry);
+          }
+          tell("hepos MCP did not answer.", "Try again", retry);
+        };
+        // new: for what the person typed. more: what comes after the last one. again: the same, as it is now.
+        // Only the answer to the newest of them counts.
+        const ask = async (what: "new" | "more" | "again", wait = 250): Promise<void> => {
+          const own = ++turn, old = () => own !== turn || signal.aborted;
+          step?.abort();
+          step = new AbortController();
+          const both = AbortSignal.any([signal, step.signal]), text = page.filter.trim(), first = what === "new";
+          if (first) { wanted = text; search.told = undefined; search.behind = page.options.length > 0 || text !== ""; search.tail = undefined; }
+          loading = what === "more";
+          if (loading) search.tail = "Loading more…";
+          model.render();
+          if (first && wait) await delay(wait);
+          if (switching) await switching;
+          if (old()) return;
+          const answer = await servers(text, text || loading ? 20 : 50, loading ? cursor : undefined, both);
+          if (old()) return;
+          loading = search.behind = false;
+          const id = page.options[page.index]?.id;
+          if ("why" in answer) {
+            if (what === "more") {
+              if (answer.why === "cursor") return ask("new", 0);
+              search.tail = "More did not load. ↓ tries again";
+              // A list that was not read again is only a little older.
+            } else if (first || answer.why !== "silent") refuse(answer);
+          } else if (what === "more") {
+            search.tail = undefined;
+            cursor = answer.cursor;
+            page.options = [...page.options, ...answer.options.filter(o => !page.options.some(({ id }) => id === o.id))];
+          } else {
+            if (!text) listed = answer;
+            // Pages that came after the first one stay, unless this is another workspace.
+            if (first || workspace !== answer.workspace || page.options.length <= answer.options.length) fill(answer);
+            else page.options = page.options.map(o => answer.options.find(({ id }) => id === o.id) ?? o);
+            page.index = first ? 0 : Math.max(0, page.options.findIndex(o => o.id === id));
+          }
+          model.render();
+        };
+        try {
+          if (listed?.workspace !== state.overview?.workspace?.id) listed = undefined;
+          if (listed) fill(listed);
+          void ask(listed ? "again" : "new", 0);
+          for (;;) {
+            model.page = page;
+            model.render();
+            const work = await Promise.race([left.promise, closed.promise]);
+            if (!work) return;
+            left = deferred();
+            await work();
+            if (signal.aborted) return;
+            void ask(search.told ? "new" : "again", 0);
+          }
+        } finally {
+          turn++;
+          step?.abort();
+          if (model.page === page) model.page = undefined;
+          model.render();
+          // The row counts what is still to connect.
+          if (went) void readHep();
+        }
+      };
       // In OpenCode only a newer hep can list them again, and the first try tells. Until then nothing offers it.
       let lists = target.harness !== "opencode";
-      const refreshModels = async (quietly = false, opening = false) => {
+      const refreshModels = async (quietly = false, opening = false, report = true) => {
         if (!actions.refreshModels) return;
         const ask = async (step: AbortSignal) => await actions.refreshModels!(ctx, step, !opening) ?? "";
         const done = quietly ? await ask(signal) : await control.run("Gateway", (step, say) => { say("Refreshing the hepos model list…"); return ask(step); });
@@ -538,10 +690,10 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         // What an earlier list brought is no news any more.
         if (done === false) update({ live: { ...state.live, gateway: { ...state.live.gateway, news: undefined } } });
         if (done === undefined || done === false) return;
-        await readLive();
+        await readLive(report);
         const news = !done ? state.live.gateway.news : opening ? undefined : done;
         if (news) update({ notice: news });
-        await probeGateway();
+        if (report) await probeGateway();
       };
       // hep's provider renews an expired sign-in while it lists the models, so trying again can repair it.
       // A tool keeps its list for hours, so models added in the workspace show only after a new one. Without a
@@ -673,6 +825,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
           return update(notice ? { notice } : {});
         }
         switch (`${id} ${action}`) {
+        case "hepm Search": return searchMcp();
         case "hepm Sign in": if (target.harness === "opencode" && !state.can.mcpSignIn) return openList("Sign in to MCP?", `Choose ${target.server}.`, item);
           return (actions.signInMcp || target.harness === "pi") && (state.can.mcpSignIn ?? state.can.mcp) ? signInMcp() : stage(item.command!);
         case "hepm Try again": case "hepm Reconnect": return reconnectMcp();
@@ -721,8 +874,10 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         refreshing = true;
         const busy = "Refreshing…";
         update({ notice: busy, lesson: receipt ?? lesson?.row(ctx), session: actions.session?.(ctx) });
+        // Only hep's report says whether hepos accepts OpenCode's sign-in, so there it follows the new list of models.
+        const last = target.harness === "opencode", live = readLive(!last).then(() => listable() ? refreshModels(true, false, !last) : undefined);
         // The overview can answer after the report. Until it did, another refresh would only ask twice.
-        void Promise.all([readHep().then(() => answering), readExtra(), readLive().then(() => listable() ? refreshModels(true) : undefined)])
+        void Promise.all([readHep(false, last ? live.catch(none) : undefined).then(() => answering), readExtra(), live])
           .then(() => state.live.lost ? `${app}'s server does not answer` : undefined, () => "That did not work. Try again")
           .then(notice => { refreshing = false; if (notice || state.notice === busy) update({ notice }); });
       };

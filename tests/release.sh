@@ -108,6 +108,8 @@ check 'release 9.1.0: Codex gets the release in its manifest, hep-qa still none'
   eq "$(sed -n 's/^  "version": *"\([^"]*\)".*/\1/p' "$release/codex/hep/.codex-plugin/plugin.json") $(grep -c '"version"' "$release/codex/hep-qa/.codex-plugin/plugin.json")" '9.1.0 0'
 check 'release 9.1.0: Copilot CLI and Cursor CLI get the release in both manifests' \
   eq "$(sed -n 's/^  "version": *"\([^"]*\)".*/\1/p' "$release/copilot/hep/plugin.json" "$release/copilot/hep-qa/plugin.json" "$release/cursor/hep/.cursor-plugin/plugin.json" "$release/cursor/hep-qa/.cursor-plugin/plugin.json" | tr '\n' ' ')" '9.1.0 9.1.0 9.1.0 9.1.0 '
+check 'release 9.1.0: Grok Build gets the release in both manifests and as the plugin of the repository root' \
+  eq "$(sed -n 's/^  "version": *"\([^"]*\)".*/\1/p' "$release/grok/hep/plugin.json" "$release/grok/hep-qa/plugin.json" "$release/.grok-plugin/plugin.json" | tr '\n' ' ')" '9.1.0 9.1.0 9.1.0 '
 check 'release 9.1.0: Kiro and Antigravity get the release in both manifests, which need a version' \
   eq "$(sed -n 's/^  "version": *"\([^"]*\)".*/\1/p' "$release/kiro/hep/plugin.json" "$release/kiro/hep-qa/plugin.json" "$release/antigravity/hep/plugin.json" "$release/antigravity/hep-qa/plugin.json" | tr '\n' ' ')" '9.1.0 9.1.0 9.1.0 9.1.0 '
 for plugin in hep hep-qa; do

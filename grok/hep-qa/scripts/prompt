@@ -1,0 +1,29 @@
+#!/bin/sh
+# Task recall: Claude Code runs this on every prompt, Agent call and scheduled prompt,
+# Copilot CLI on every prompt. Without Node they go on unchanged instead of failing the hook.
+# Grok Build gives its agent nothing that a prompt hook says. There a prompt only leaves a mark, without
+# its text, and scripts/notes asks after the first tool call (grok tool); scripts/subagent asks for a
+# subagent's task (grok task). Both get the text for a JSON string.
+command -v node > /dev/null 2>&1 || exit 0
+input=$(cat)
+# Most repositories never opted in: ask Git before starting Node, which checks the binding itself.
+cwd=$(printf '%s\n' "$input" | grep -oE '"cwd":[[:space:]]*"([^"\\]|\\.)*"')
+cwd=${cwd#*:*\"}
+cwd=${cwd%%\"*}
+case $cwd in
+  *\\*) ;; # an escaped path is for Node to read
+  *)
+    read -r env < "${0%/*}/../env" || exit 0
+    case $(git -C "$cwd" config --local --no-includes --get hep.brainRecall 2> /dev/null) in "$env":*) ;; *) exit 0 ;; esac
+    ;;
+esac
+if [ "$*" = grok ]; then
+  case $env:$GROK_SESSION_ID in *: | *:*[!A-Za-z0-9-]*) exit 0 ;; prod:*) plugin=hep ;; qa:*) plugin=hep-qa ;; *) exit 0 ;; esac
+  sessions=${XDG_STATE_HOME:-$HOME/.local/state}/hep-plugin/grok-$plugin/sessions
+  case $input in
+    *'"prompt":"/'*) rm -f "$sessions/$GROK_SESSION_ID.prompt" ;; # a skill or a command
+    *) umask 077 && mkdir -p "$sessions" && : > "$sessions/$GROK_SESSION_ID.prompt" ;;
+  esac
+  exit 0
+fi
+printf '%s' "$input" | node "${0%/*}/prompt.mjs" "$@"

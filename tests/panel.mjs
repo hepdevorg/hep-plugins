@@ -6,10 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { failure, listing, mcpCase, server } from "./fake-mcp.mjs";
 import { describe, readOverview } from "../src/scripts/hub.ts";
 import { inks, signs } from "../src/scripts/ink.ts";
 import { layout, support } from "../src/scripts/panel-layout.ts";
 import { registerPanel } from "../src/scripts/panel.ts";
+import { readServers } from "../src/scripts/mcp-search.ts";
 import { text } from "../src/scripts/panel-state.ts";
 import { view } from "../src/scripts/panel-view.ts";
 import { sessionUsage } from "../src/scripts/session-usage.ts";
@@ -55,6 +57,7 @@ case "$1 $2" in
 "login "*) printf 'To sign hep in to hepos (QA), open\\n  https://id.qa.hep.dev/device\\nand confirm the code ABCD-EFGH. Waiting…\\n' >&2
  case " $* " in *" --no-browser "*) ;; *) [ -n "$SSH_CONNECTION" ] || { echo page >> $d/pages; echo 'hep opened that page in your browser.' >&2; };; esac
  while [ ! -f $d/approve ]; do sleep .05; done;;
+${mcpCase}
 "brain scope") [ -f $d/refused ] && exit 5; echo '{"scopes":[{"path":"/company"},{"path":"/projects/accounts"},{"path":"/projects/repo"},{"path":"/projects/BAD SLUG"},{"path":"/teams/core"}]}';;
 "brain api") [ -f $d/refused ] && exit 5; echo '{"id":"'$(cat $d/key 2>/dev/null || echo $current)'"}';;
 "brain init") echo $@ | grep -q -- "--workspace $current" || ! echo $@ | grep -q -- --workspace || exit 10; echo "project: $4" > .brain.yaml; printf '/.brain.local.yaml\\n/CLAUDE.local.md\\n' >> .gitignore; [ -f $d/moves ] && echo ${beta} > $d/current;;
@@ -63,6 +66,7 @@ case "$1 $2" in
  [ "$3" = --check ] && { [ -f $d/drift ] && exit 4; exit 0; }
  [ -f $d/syncfail ] && { read -r code said < $d/syncfail; echo "hep: $said" >&2; echo 'hep: warning: something else' >&2; exit \${code:-1}; }
  echo x >> AGENTS.md; echo x >> CLAUDE.local.md; [ -f $d/moves ] && echo ${beta} > $d/current;;
+"usage "*) [ -f $d/late ] && while [ -f $d/late ]; do sleep .05; done; cat $d/usage 2>/dev/null || exit 2; echo;;
 "install --harness") [ -f $d/refuses ] && exit 4; case " $* " in *" --dry-run "*) cat $d/plan 2>/dev/null || echo '{"harnesses":[{"state":"new","files":["~/.omp/agent/extensions/x/index.ts"]}]}';; *) echo '{}';; esac;;
 esac
 exit 0
@@ -111,6 +115,69 @@ test("in a Tern pane omp draws the panel as a full page, whose width is the one 
   }
 });
 
+const soon = hours => new Date(Date.now() + hours * 3600e3).toISOString();
+const connection = (provider, ...limits) => ({ provider, name: { anthropic: "Claude", openai: "ChatGPT" }[provider] ?? "OpenRouter", status: "active", plan: "Pro", account: { email: "private@example.com" }, limits: limits.map(([hours, left_percent, back, more]) => ({ kind: "window", window_seconds: hours * 3600, models: "all", reading: "read", left_percent, reached: left_percent === 0, resets_at: soon(back), ...more })) });
+const scarce = [connection("anthropic", [5, 62, 1], [168, 71, 72]), connection("openai", [5, 4, 30]), connection("openrouter", [5, null, 1, { kind: "key_limit", reading: "never" }])];
+const withLimits = (limits = scarce) => { const all = overview(); return { ...all, spending: { ...all.spending, today_usd: "1.23", budgets: [], limits } }; };
+
+test("a panel that cannot be drawn closes with one sentence, and the harness goes on", async t => {
+  const pi = { harness: "pi", environment: "qa", provider: "hep-qa-infra", server: "hepm-qa" };
+  for (const [target, doctor] of [[omp, "hep doctor --harness omp --env qa --omp-profile fallback"], [pi, "hep doctor --harness pi --env qa"]]) {
+    let broken = false;
+    const f = fixture(t, { target, terminal: { size() { if (broken) throw new Error("private"); return { cols: 80, rows: 24 }; } } }), done = f.open();
+    await f.until(/At a glance/);
+    broken = true;
+    assert.doesNotThrow(() => { f.shown(); f.shown(); f.press("down"); });
+    await done;
+    assert.deepEqual([f.isOpen(), f.notices], [false, [`The hepos panel closed, because it could not be drawn. In a terminal: ${doctor}`]]);
+    broken = false;
+    const again = f.open(); await f.until(/At a glance/); f.press("esc"); await again;
+  }
+});
+
+test("one line under the spending says what is left, and it goes before what needs the person on a short screen", async t => {
+  const f = fixture(t, { answer: withLimits(), live: { ...connected, mcp: { state: "signed_out" } }, actions: { session: () => session } }), done = f.open();
+  await f.until(/Month +charged by hepos \$45\.60 *\n +Left +ChatGPT 4%, back \w{3} \d\d:\d\d {3}Claude 62% of 5 h *\n +Session/);
+  assert.match(f.shown(), /2 things need you/, "news, not a repair");
+  f.size(48, 40); assert.match(f.shown(), /\n +Left +ChatGPT 4%(?:, back \w{3} [\d:]+)? {3}Claude 62%(?: of 5 h)? *\n/);
+  let gone = false;
+  for (let rows = 40; rows >= 9; rows--) {
+    f.size(80, rows);
+    const shown = f.shown(), left = / Left +ChatGPT/.test(shown);
+    assert.match(shown, /Today +charged[^]*Month +charged[^]*\$45\.60/, `${rows}: never the spending`);
+    if (left) assert.ok(!gone && /MCP +Signed out[^]*Approvals +2/.test(shown), `${rows}: not in the place of what needs the person`);
+    gone ||= !left;
+  }
+  assert.ok(gone);
+  f.press("esc"); await done;
+  const none = fixture(t, { answer: withLimits([connection("openrouter", [5, null, 1, { reading: "never" }])]) }), ended = none.open();
+  await none.until(/Month +charged/); assert.doesNotMatch(none.shown(), / Left /);
+  none.press("esc"); await ended;
+});
+
+test("the page of the spending begins with what is left, follows what hep says while it is open, and r reads it again", async t => {
+  const f = fixture(t, { answer: withLimits() }), days = [{ day: "2026-12-20", requests: 7 }], usage = limits => JSON.stringify({ schema: "hep.usage/v1", env: "qa", state: "ok", limits, activity: { from: "2025-12-25", to: "2026-12-24", recorded_from: "2026-12-10", days } });
+  f.put("usage", usage([...scarce, { provider: "hepos", name: "hepos", status: "active", limits: [{ kind: "quota", period: "week", reading: "read", left_percent: 45, unknown_charges: 0, resets_at: soon(200) }] }])); f.put("late", "");
+  const done = f.open();
+  f.size(80, 60);
+  await f.until(/Left +ChatGPT/); await f.focus("Spend"); f.press("enter");
+  const first = await f.until(/What you have left/);
+  assert.match(first, /Claude {2}Pro plan *\n +5 hours +[#-]{10} {2}62% left +resets [^]*ChatGPT {2}Pro plan[^]*OpenRouter[^]*shows after hepos next checks the key[^]*Today +[^]*\$1\.23/);
+  assert.doesNotMatch(first, /Your last year|weekly quota/);
+  rmSync(join(f.root, "../late"));
+  await f.until(/Your weekly quota +[#-]{10} {2}45% left[^]*Your last year {2}7 requests on 1 day · since Dec 10/);
+  assert.match(f.shown(), /Open in the browser/);
+  f.size(80, 26); assert.doesNotMatch(f.shown(), /Your last year/); f.size(80, 18); assert.match(f.shown(), /PgDn More/);
+  f.press(...Array(9).fill("\x1b[6~")); assert.match(f.shown(), /Open in the browser {3}Esc Back/, "nothing comes after the end"); f.press("\x1b[5~"); assert.match(f.shown(), /PgDn More/); f.press(...Array(9).fill("\x1b[5~"));
+  f.press("\x1b[6~", "\x1b[6~", "\x1b[6~", "\x1b[6~"); assert.match(f.shown(), /\$45\.60/, "the rest scrolls into view"); assert.doesNotMatch(f.shown(), /What you have left/);
+  f.press("esc"); await f.until(/At a glance/);
+  f.put("usage", usage([connection("anthropic", [5, 11, 1])])); f.press("r"); await f.until(/^(?![^]*Refreshing)/);
+  f.size(80, 60); await f.focus("Spend"); f.press("enter"); await f.until(/5 hours +[#-]{10} {2}11% left/);
+  assert.equal(f.log().match(/^usage --env qa --json$/gm).length, 2, "when it opens and with r, and never by itself");
+  assert.doesNotMatch(JSON.stringify([f.shown(), f.notices]), /private@/);
+  f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
+});
+
 test("the panel paints before hep answers, then fills in, and closing stops the reads", async t => {
   const f = fixture(t);
   f.put("linger", ""); f.put("held", "");
@@ -152,7 +219,7 @@ test("spending is always the first row, and focus starts on what needs the perso
   await f.until(/› ▲ MCP/);
   const lines = (await f.until(/\$45\.60/)).split("\n");
   assert.ok(lines.findIndex(l => / Spend /.test(l)) < lines.findIndex(l => /need you/.test(l)));
-  assert.match(lines.join("\n"), /Budget +▰+▱+ +45% of \$100\.00 monthly · resets Jan 1\n +Session 182k in · 9\.4k out · \$0\.42 · not hepos\n/);
+  assert.match(lines.join("\n"), /Budget +▰+▱+ +45% of \$100\.00 monthly · resets \w{3} [\d:]+\n +Session 182k in · 9\.4k out · \$0\.42 · not hepos\n/);
   f.press("esc"); await done;
 });
 
@@ -200,7 +267,7 @@ test("this session is counted by model from the harness's records and kept apart
   assert.deepEqual(usage.models.map(m => [m.name, m.ours, m.input, m.cached, m.output]), [["gpt", true, 1000, 0, 50], ["opus", false, 200, 180, 10]]);
   assert.deepEqual([usage.input, usage.cached, usage.output, usage.cost], [1200, 180, 60, .5]);
   const [spend] = hub({}, { session: usage }).items;
-  assert.deepEqual(spend.session, ["1.2k in · 60 out · $0.50+ · partly hepos", "1.2k in · $0.50+ · partly hepos"]);
+  assert.deepEqual(spend.session, ["1.2k in · 60 out · $0.50+ · partly hepos", "1.2k in · $0.50+ · partly hepos", "$0.50+ · partly hepos", "$0.50+"]);
   assert.match(hub({}, { session: { ...usage, models: usage.models.filter(m => m.ours) } }).items[0].session[0], /\$0\.50\+$/);
   assert.equal(spend.value, "Month: charged by hepos $45.60");
   assert.equal(sessionUsage({ getEntries: () => [] }, "hep"), undefined);
@@ -906,8 +973,208 @@ test("opening and refreshing only read hepm. Its own row connects again, after a
   await f.focus("MCP");
   f.press("r"); await f.until(/Refreshing/); await f.until(/needs you *\n/);
   assert.equal(connects, 1);
-  assert.match(f.shown(), /MCP +14 tools ready +⏎ Reconnect/);
+  assert.match(f.shown(), /MCP +14 tools ready +⏎ Search/);
+  // Connecting again stays with the details.
+  f.press("right"); await f.until(/› +Search *\n +Reconnect/); f.press("down", "enter"); await f.until(/Connect to MCP again\?[^]*› +Cancel/); f.press("enter"); await f.until(/At a glance/);
+  assert.equal(connects, 1);
   f.press("esc"); await done;
+});
+
+test("a connected MCP row searches, and tells what is still to connect without an alarm", () => {
+  const row = (mcp, state) => { const { items, headline } = hub({ approvals: { state: "ok", waiting: 0 }, mcp }, state); return [...["value", "tone", "health", "action", "also"].map(key => items.find(({ id }) => id === "hepm")[key]), headline]; };
+  const quiet = "Nothing needs you", some = { state: "ok", connected: 3, needs_you: 2, more: false };
+  assert.deepEqual(row(some), ["14 tools ready · 2 to connect", "wait", "fine", "Search", "Reconnect", quiet]);
+  assert.deepEqual(row({ ...some, more: true })[0], "14 tools ready · 2+ to connect");
+  for (const none of [undefined, { ...some, needs_you: 0 }, { state: "signed_out" }, { state: "unsupported" }, { state: "ok", needs_you: "2" }]) assert.deepEqual(row(none), ["14 tools ready", "ok", "fine", "Search", "Reconnect", quiet]);
+  assert.deepEqual(hub({ mcp: some }).items.find(({ id }) => id === "hepm").brief, ["2 to connect"], "a narrow window says why the row is blue");
+  // Where the connections fold into one line, it is not among those with nothing to do.
+  const folded = layout(width, { sign: () => "" }).hub({ hub: hub({ approvals: { state: "ok", waiting: 0 }, mcp: some }), focus: "spend" }, 78, 13).map(({ line }) => line.map(([s]) => s).join("")).join("\n");
+  assert.match(folded, /◆ MCP +14 tools ready · 2 to connect\n +● Workspace, Gateway, Registry: nothing to do/);
+  // Its own connection comes first.
+  for (const [mcp, action] of [[{ state: "signed_out" }, "Sign in"], [{ state: "failed" }, "Try again"], [{ state: "unknown" }, "Test"], [{ state: "off" }, "Turn on"]]) {
+    const [value, , , does] = row(some, { live: { ...connected, mcp } });
+    assert.deepEqual([does, /to connect/.test(value)], [action, false]);
+  }
+  const far = describe({ target: { ...omp, harness: "opencode" }, away: true, live: connected, can: { mcp: true }, now: 0 }).items.find(({ id }) => id === "hepm");
+  assert.equal(far.action, "Manage", "hep here knows nothing about the other computer");
+});
+
+test("each state of a server has its shape, its words and what Enter does", () => {
+  const said = (state, next, more) => { const [{ tone, says, does, about }] = readServers(listing([server("x", state, next, more)]), "qa").options; return [tone, says[0], does, about]; };
+  const about = "About x";
+  for (const [state, next, ...rest] of [
+    ["connected", "none", "ok", "Connected", "Open", about], ["needs_connecting", "connect", "wait", "Needs your account", "Connect", about], ["needs_connecting", "reconnect", "warn", "Needs connecting again", "Connect again", about],
+    ["needs_setup", "set_up", "wait", "Needs your setup", "Set it up", about], ["needs_setup", "turn_on", "note", "Not on; you can turn it on", "Turn it on", about], ["needs_setup", "ask", "note", "Needs an admin's setup", "Ask an admin", about],
+    ["needs_setup", "wait", "busy", "Waiting for an admin", "Open", about], ["can_request", "request", "note", "Not on in this workspace", "Ask for it", about], ["requested", "wait", "busy", "You asked; waiting for an admin", "Open", about],
+    ["not_allowed", "ask", "off", "Not allowed here", "Open", "Your workspace's rules refuse it. Its page says more."], ["not_allowed", "review_rules", "off", "Not allowed here", "Open", "Your workspace's rules refuse it. Its page leads to them."],
+    ["unavailable", "try_again", "warn", "Not responding", "Open", about], ["unavailable", "none", "off", "Not available", "Open", about], ["something_new", "connect", "off", "Not available", "Open", about], ["constructor", "none", "off", "Not available", "Open", about],
+  ]) assert.deepEqual(said(state, next), rest, `${state} ${next}`);
+  assert.deepEqual([12, 1, 0, null, "7"].map(tools => said("connected", "none", { tools })[1]), ["Connected · 12 tools", "Connected · 1 tool", "Connected · 0 tools", "Connected", "Connected"]);
+});
+
+test("only hepos pages are taken from a server list, and other people's words cannot steer the terminal", () => {
+  const list = readServers(listing([server("good", "connected", "none", { name: "\x1b[31mGood\n", description: "a\u202eb\x07" }), ...["https://evil.example/x", "http://app.mcp.qa.hep.dev/x", "https://evilhep.dev/", undefined].map(url => server("bad", "connected", "none", { url })), null]), "qa");
+  assert.deepEqual(list.options.map(({ label, about }) => [label, about]), [["Good", "a b"]]);
+  assert.deepEqual([readServers(listing([]), "prod"), readServers("{}", "qa"), readServers("nonsense", "qa")], [undefined, undefined, undefined]);
+});
+
+const servers = [server("alpha", "can_request", "request"), server("linear", "connected", "none", { tools: 12 }), server("notion", "needs_connecting", "connect"), server("own", "not_allowed", "ask")];
+const acmeServers = { ...linked, approvals: { state: "ok", waiting: 0 }, mcp: { state: "ok", connected: 1, needs_you: 1, more: false } };
+// A panel on its page of servers.
+async function searching(t, lists = { "list--": listing(servers) }, { openPage = () => true, clipboard } = {}) {
+  const f = opening(t, openPage, clipboard);
+  f.put("overview", JSON.stringify(overview(acmeServers)));
+  for (const [name, text] of Object.entries(lists)) f.put(name, text);
+  const done = f.open();
+  await f.focus("MCP");
+  return Object.assign(f, { done, asked: () => f.log().split("\n").filter(line => line.startsWith("mcp ")), async enter() { f.press("enter"); await f.until(/MCP servers/); }, type: words => f.press(...words) });
+}
+
+test("Enter on MCP shows the workspace's servers, what is connected first, and Enter on one opens its page and stays", async t => {
+  const f = await searching(t);
+  assert.match(f.shown(), /◆ MCP +14 tools ready · 1 to connect +⏎ Search/);
+  await f.enter(); await f.until(/Alpha/);
+  assert.match(f.shown(), /› MCP servers +Acme\n[^]*Search ▏\n[^]*› ● Linear +Connected · 12 tools *\n +About linear\n +◆ Notion +Needs your account\n +○ Alpha +Not on in this workspace\n +· Own +Not allowed here\n[^]*⏎ Open +Esc Back/);
+  f.press("down"); assert.match(f.shown(), /› ◆ Notion[^]*About notion[^]*⏎ Connect +Esc/);
+  f.press("down"); assert.match(f.shown(), /⏎ Ask for it/);
+  f.press("down"); assert.match(f.shown(), /› · Own +Not allowed here *\n +Your workspace's rules refuse it\. Its page says more\.[^]*⏎ Open/);
+  f.press("up", "up", "enter"); await f.until(/MCP servers[^]*Opening Notion in your browser · address copied\n/);
+  assert.deepEqual([f.opened, f.copied()], [["https://app.mcp.qa.hep.dev/catalog/notion"], "https://app.mcp.qa.hep.dev/catalog/notion"]);
+  assert.doesNotMatch(f.shown(), /https:/);
+  assert.deepEqual(f.asked(), ["mcp list --env qa --json --limit 50"]);
+  const before = f.log().match(/^overview/gm).length;
+  f.press("esc"); await f.until(/At a glance/); await sleep(50);
+  assert.equal(f.log().match(/^overview/gm).length, before + 1, "the row counts again");
+  // The next time the page opens with what it knew.
+  f.put("list--.hold", ""); f.press("enter"); assert.match(f.shown(), /MCP servers[^]*Linear/); rmSync(join(f.root, "../list--.hold"));
+  f.press("esc", "esc"); await f.done;
+});
+
+test("typing asks hep once it stops, with the words as one argument, and keeps the old list until the answer", async t => {
+  const f = await searching(t, { "list--": listing(servers), "list--google drive-": listing([server("gdrive", "can_request", "request")]), "list--google drive-.hold": "" });
+  await f.enter(); await f.until(/Linear/);
+  f.type("-google drive"); await f.until(/Search -google drive▏ +Searching…/);
+  for (let i = 0; i < 100 && f.asked().length < 2; i++) await sleep(10);
+  assert.deepEqual(f.asked().slice(1), ["mcp list --env qa --json --limit 20 -- -google drive"]);
+  // The rows are from before the search, so Enter takes none of them.
+  assert.match(f.shown(), /Linear[^]*Esc Back/); assert.doesNotMatch(f.shown(), /⏎/);
+  f.press("enter"); await sleep(20); assert.deepEqual(f.opened, []);
+  rmSync(join(f.root, "../list--google drive-.hold")); await f.until(/› ○ Gdrive/);
+  assert.doesNotMatch(f.shown(), /Linear|Searching/);
+  f.type(" "); await sleep(300); assert.equal(f.asked().length, 2, "the same words");
+  // An arrow or a chord is no text, and a paste is.
+  f.press("\x1b[D", "right", "\x01"); assert.match(f.shown(), /Search -google drive ▏/);
+  f.press("\x1b[200~ x\x1b[201~"); assert.match(f.shown(), /Search -google drive {2}x▏/);
+  // Several lines are one, and an Enter among them chooses nothing.
+  f.press("\x1b[200~\r\ny\r\n\tz\n\x1b[201~", "a\rb"); assert.match(f.shown(), /Search -google drive {2}xy za b▏/); assert.deepEqual(f.opened, []);
+  f.press("esc", "esc"); await f.done;
+});
+
+test("an older answer never replaces a newer one, and its hep is stopped", async t => {
+  const f = await searching(t, { "list--": listing(servers), "list-n-": listing([server("nope")]), "list-n-.hold": "", "list-no-": listing([server("notion", "needs_connecting", "connect")]) });
+  await f.enter(); await f.until(/Linear/);
+  f.type("n"); for (let i = 0; i < 100 && f.asked().length < 2; i++) await sleep(10);
+  await sleep(50); f.type("o"); await f.until(/› ◆ Notion/);
+  rmSync(join(f.root, "../list-n-.hold")); await sleep(100);
+  assert.doesNotMatch(f.shown(), /Nope/);
+  // On a busy computer the first list can have answered and still be ending when it is stopped too: an empty line.
+  assert.equal(readFileSync(join(f.root, "../stopped"), "utf8").trim(), "n");
+  // Back to the words from before, while an answer is on its way.
+  f.put("list-nox-.hold", ""); f.type("x"); await sleep(20); f.press("\x7f"); await f.until(/› ◆ Notion[^]*⏎ Connect/);
+  f.press("esc", "esc"); await f.done;
+});
+
+test("the end of the list brings more, once, without a server twice and without a way round to the first", async t => {
+  const many = (from, to) => Array.from({ length: to - from }, (_, i) => server(`s${from + i}`)), end = f => f.press(...Array(60).fill("down"));
+  const f = await searching(t, { "list--": listing(many(0, 20), "c1"), "list--c1": listing(many(19, 30), "c2"), "list--c1.hold": "", "list--c2.fail": failure(1, "failure", "timeout") });
+  await f.enter(); await f.until(/S0 /); f.press("up"); assert.match(f.shown(), /› ● S0 /);
+  end(f); await f.until(/› ● S19[^]*Loading more…/); end(f); await sleep(20);
+  assert.equal(f.asked().filter(line => line.includes("--cursor c1")).length, 1);
+  rmSync(join(f.root, "../list--c1.hold")); await f.until(/S20/);
+  assert.equal(f.shown().match(/S19 /g).length, 1); assert.match(f.shown(), /› ● S19/);
+  end(f); await f.until(/› ● S29[^]*More did not load\. ↓ tries again/);
+  rmSync(join(f.root, "../list--c2.fail")); f.put("list--c2", listing(many(30, 31))); end(f); await f.until(/S30/); end(f); assert.match(f.shown(), /› ● S30/);
+  assert.doesNotMatch(f.shown(), /Loading|More did/);
+  f.press("esc", "esc"); await f.done;
+  // A cursor that hep does not take any more begins the list again.
+  const g = await searching(t, { "list--": listing(many(0, 20), "c1"), "list--c1.fail": failure(2, "usage", "cursor_invalid") });
+  await g.enter(); await g.until(/S0 /); end(g); await g.until(/› ● S0 /);
+  g.press("esc", "esc"); await g.done;
+});
+
+test("without a list the page says why in one sentence, and Enter does what helps", async t => {
+  for (const [why, fail, words, does] of [
+    ["no answer", failure(1, "failure", "timeout"), "hepos MCP did not answer\\.", "Try again"], ["an old hep", "2\nunknown command \"mcp\"\n", "This hep cannot search yet\\. Update hep, then try again\\.", "Try again"],
+    ["an old hepm", failure(6, "blocked", "unsupported"), "hepos MCP cannot search yet\\.", "Try again"], ["no access", failure(5, "auth", "access_denied"), "You cannot use hepos MCP in this workspace\\.", "Change workspace"],
+    ["signed out", failure(5, "auth", "signed_out"), "hep is signed out, and the search needs its sign-in\\.", "Sign in"], ["no workspace", failure(5, "auth", undefined, "Select a workspace first."), "Select a workspace first\\.", "Sign in"],
+  ]) await t.test(why, async t => {
+    const f = await searching(t, { "list--": listing(servers), "list--.fail": fail });
+    await f.enter(); await f.until(new RegExp(`${words}\\n[^]*› +${does}[^]*⏎ ${does} +Esc Back`));
+    assert.equal(f.asked().length, why === "no workspace" ? 2 : 1, "asked again only where another terminal may have changed the workspace");
+    assert.deepEqual(f.opened, []);
+    rmSync(join(f.root, "../list--.fail"));
+    f.press("enter");
+    if (does === "Sign in") { await f.until(/Sign hep in to hepos\?[^]*› +Cancel/); f.press("enter"); }
+    if (does === "Change workspace") { await f.until(/Search ▏[^]*Beta/); f.press("esc"); }
+    await f.until(/MCP servers[^]*› ● Linear/);
+    f.press("esc", "esc"); await f.done;
+  });
+});
+
+test("a search that fails keeps the old list in sight, and one with no match offers to add a server", async t => {
+  const f = await searching(t, { "list--": listing(servers), "list-a-.fail": failure(1, "failure"), "list-ab-.fail": failure(2, "usage", "request_invalid"), "list-abc-": listing([]) });
+  await f.enter(); await f.until(/Linear/);
+  f.type("a"); await f.until(/did not answer[^]*Linear/); assert.doesNotMatch(f.shown(), /› ●/);
+  f.type("b"); await f.until(/This search does not work\. Change it\./); assert.doesNotMatch(f.shown(), /⏎|Linear/); f.press("enter");
+  f.type("c"); await f.until(/No MCP server has all these words\.[^]*› +Add one yourself/);
+  f.press("enter"); await f.until(/Opening hepos MCP in your browser · address copied/);
+  assert.deepEqual(f.opened, ["https://app.mcp.qa.hep.dev/connections"]);
+  f.press("esc", "esc"); await f.done;
+});
+
+test("Esc while hep still answers goes back at once and stops it", async t => {
+  const f = await searching(t, { "list--": listing(servers), "list--.hold": "" });
+  await f.enter(); await f.until(/Reading the servers/);
+  for (let i = 0; i < 100 && !f.asked().length; i++) await sleep(10);
+  await sleep(30); f.press("esc"); assert.match(f.shown(), /At a glance/);
+  for (let i = 0; i < 100 && !f.has("stopped"); i++) await sleep(10);
+  assert.ok(f.has("stopped")); assert.match(f.shown(), /› ◆ MCP/);
+  f.press("esc"); await f.done;
+});
+
+test("back from the browser, the first key reads the list again and keeps the place", async t => {
+  const f = await searching(t);
+  await f.enter(); await f.until(/Linear/); f.press("down", "enter"); await f.until(/Opening Notion/);
+  f.press("down"); await sleep(50); assert.equal(f.asked().length, 1, "no return yet");
+  f.press("up"); f.put("list--", listing(servers.map(s => s.id === "notion" ? server("notion", "connected", "none", { tools: 9 }) : s)));
+  await sleep(2050); assert.equal(f.asked().length, 1, "nobody polls");
+  f.press("down"); await f.until(/Notion +Connected · 9 tools/); assert.match(f.shown(), /› ○ Alpha/); assert.doesNotMatch(f.shown(), /Opening/);
+  f.press("up"); await sleep(50); assert.equal(f.asked().length, 2);
+  f.press("esc", "esc"); await f.done;
+});
+
+test("without a browser and a clipboard the address has a page, and Esc leads back to the servers", async t => {
+  const f = await searching(t, undefined, { openPage: () => false, clipboard: "exit 1" });
+  await f.enter(); await f.until(/Linear/); f.press("enter"); await f.until(/No browser could be opened[^]*a Show address/);
+  f.press("esc"); await f.until(/MCP servers[^]*› ● Linear/);
+  f.press("esc"); await f.until(/At a glance/); f.press("esc"); await f.done;
+});
+
+test("the page of servers fits every window, with the search, the chosen server and the way out", () => {
+  const { options } = readServers(listing([...servers, server("long".repeat(30), "requested", "wait", { description: "words ".repeat(33) })]), "qa"), notice = { words: ["Opening Linear in your browser · address copied", "Opening Linear"], failed: false };
+  const search = { from: "Acme", behind: false }, cells = width;
+  for (const cols of [26, 46, 78, 94]) for (const height of [3, 4, 5, 6, 8, 10, 11, 12, 21, 47]) for (const index of [0, 4]) for (const extra of [{}, { notice }, { told: { words: "hepos MCP did not answer.", tone: "warn", does: "Try again" } }, { behind: true }, { tail: "Loading more…" }]) {
+    const { notice, ...more } = extra, page = { title: "MCP servers", filter: "li", index, options, search: { ...search, ...more } };
+    const rows = layout(cells, inks(plain)).pane({ hub: { ...hub(), notice }, focus: "hepm", page }, cols, height).map(({ line }) => line.map(([s]) => s).join("")), all = rows.join("\n"), where = JSON.stringify([cols, height, index, extra]);
+    assert.ok(rows.length <= height && rows.every(row => cells(row) <= cols), where);
+    if (!notice || height > 3) assert.match(all, /Search li▏/, where);
+    if (notice) assert.match(all, /Opening Linear/, where);
+    assert.match(all, more.told ? /hepos MCP did/ : more.behind ? /Esc/ : /^› [○◌] \S/m, where);
+    if (height > 3) assert.match(all, /Esc Back/, where);
+    // A sentence that does not fit ends early: its middle never goes.
+    if (index && cols === 46 && height === 21 && !more.told) assert.match(all, /^ {4}(?:words ){6}words…$/m, where);
+    if (!more.told && !more.behind && height > 4) assert.match(all, index ? /⏎ Open/ : /⏎ Ask for it/, where);
+  }
 });
 
 test("after an unfinished sign-in the row asks to sign in again, and can check for one made in another session", async t => {
@@ -953,7 +1220,7 @@ test("a second quick Enter agrees to nothing", async t => {
   const did = [], no = name => async () => { did.push(name); };
   const all = { signInMcp: no("hepm"), signInGateway: no("gateway"), reconnectMcp: no("connect"), models: () => [{ id: "gpt", name: "GPT" }], useModel: no("model") };
   const cases = [
-    ["MCP", { live: signedOut }], ["MCP", { live: connected }], ["Gateway", { live: { ...connected, gateway: { ...connected.gateway, state: "expired" } } }],
+    ["MCP", { live: signedOut }], ["MCP", { live: failed }], ["Gateway", { live: { ...connected, gateway: { ...connected.gateway, state: "expired" } } }],
     ["Gateway", { live: connected }], ["Gateway", { live: { ...connected, gateway: { ...connected.gateway, count: 0, state: "missing" } } }],
     ["Workspace", { answer: null, checks: '{"id":"cli.session","state":"failed","reason":"signed_out","source":"credential_store"}' }],
     ["Brain", { drift: true }],
@@ -1392,7 +1659,7 @@ test("the details hold for unknown payers and prices, a late start, budgets and 
   const text = page(sections, 80, { rows: 40 }).join("\n");
   assert.match(text, /claude-opus-5\.5 [^\n]*not known/);
   assert.match(text, /new +12\.2M *\n/, "no amount without a payer");
-  assert.match(text, /Budget +▰+▱+ +45% of \$100\.00 monthly · resets Jan 1 *\n +Shared budget +▰+▱+ +60% weekly/);
+  assert.match(text, /Budget +▰+▱+ +45% of \$100\.00 monthly · resets \w{3} [\d:]+ *\n +Shared budget +▰+▱+ +60% weekly/);
   assert.match(text, /models since Dec 10/);
   for (const [cols, rows] of [[80, 24], [48, 14], [30, 24], [80, 6]]) {
     const lines = page(sections, cols, { rows });
@@ -1439,6 +1706,25 @@ test("emoji appear only where the terminal can draw them", () => {
   const sign = (env, theme = {}, platform = "linux") => inks({ ...plain, ...theme }, { TERM: "xterm", ...env }, platform).sign("🔑");
   assert.deepEqual([sign({ LANG: "en_US.UTF-8" }), sign({ LC_ALL: "C", LANG: "en_US.UTF-8" }), sign({}), sign({}, {}, "darwin"), sign({ LANG: "C.utf8" }, { symbols: { preset: "ascii" } })], ["🔑 ", "", "", "🔑 ", ""]);
   for (const s of Object.values(signs)) assert.match(s, /^\p{Emoji_Presentation}$/u, "two cells in every terminal, and no selector");
+});
+
+test("the page of the spending draws amounts wider than the screen, and a long month gives way", () => {
+  const costs = { hepos: "$1,234.56", byok: "~$1,234.56+" }, load = ["12.1M in · 96k out", "12.1M in"], long = "claude-opus-5.5-with-a-longer-name";
+  const spending = { month: "September", today: { ...costs, load }, total: { ...costs, load }, partial: false, budgets: [], notes: ["~ estimate at list prices, not a bill"],
+    models: [{ name: long, tokens: 9, amount: "12.1M+", ...costs, workspace: true }, { name: "b", tokens: 0, amount: "" }] };
+  const page = { title: "Spend", spending, options: [], done() {} }, { step, pane } = layout(width, { sign: s => `${s} ` }), text = rows => rows.map(({ line }) => line.map(([s]) => s).join(""));
+  for (let cols = 16; cols <= 100; cols++) for (const height of [3, 12, 40]) for (const rows of [step({ hub: { env: "QA" } }, page, cols, height).rows, pane({ hub: { env: "QA" }, page }, cols, height)]) {
+    const wide = text(rows).find(line => width(line) > cols);
+    assert.ok(cols < 21 || wide === undefined, `${cols}x${height}: ${wide}`);
+  }
+  assert.match(text(step({ hub: { env: "QA" } }, page, 34, 40).rows)[0], /› 💰 Spend +September$/); assert.doesNotMatch(text(step({ hub: { env: "QA" } }, page, 30, 40).rows)[0], /September/);
+});
+
+test("a budget says its reset in the person's own time, as the page and hep do", () => {
+  const { TZ } = process.env, resets = (at, zone) => { process.env.TZ = zone; return readOverview(JSON.stringify(overview({ spending: { state: "ok", budgets: [{ name: "x", kind: "own", used_percent: 1, resets_at: "2027-01-01T00:00:00Z" }] } })), "qa", Date.parse(at)).spending.budgets[0].resets; };
+  try {
+    assert.deepEqual([resets("2026-12-20T12:00:00Z", "America/Sao_Paulo"), resets("2026-12-30T12:00:00Z", "America/Sao_Paulo"), resets("2026-12-31T12:00:00Z", "America/Sao_Paulo"), resets("2026-12-20T12:00:00Z", "UTC")], ["Dec 31", "Thu 21:00", "21:00", "Jan 1"]);
+  } finally { if (TZ === undefined) delete process.env.TZ; else process.env.TZ = TZ; }
 });
 
 test("color and emoji change no width and no word, on the first screen and in the table", t => {
@@ -1641,16 +1927,4 @@ test("Brain setup stops at a file that turned Brain off while the panel was open
   f.press("enter"); await f.until(/Brain is turned off in this repository\.[^]*remove enabled: false/);
   assert.doesNotMatch(f.log(), /brain (?:scope|init|sync)/);
   f.press("esc", "esc"); await done;
-});
-
-test("the page of the spending draws amounts wider than the screen, and a long month gives way", () => {
-  const costs = { hepos: "$1,234.56", byok: "~$1,234.56+" }, load = ["12.1M in · 96k out", "12.1M in"], long = "claude-opus-5.5-with-a-longer-name";
-  const spending = { month: "September", today: { ...costs, load }, total: { ...costs, load }, partial: false, budgets: [], notes: ["~ estimate at list prices, not a bill"],
-    models: [{ name: long, tokens: 9, amount: "12.1M+", ...costs, workspace: true }, { name: "b", tokens: 0, amount: "" }] };
-  const page = { title: "Spend", spending, options: [], done() {} }, { step, pane } = layout(width, { sign: s => `${s} ` }), text = rows => rows.map(({ line }) => line.map(([s]) => s).join(""));
-  for (let cols = 16; cols <= 100; cols++) for (const height of [3, 12, 40]) for (const rows of [step({ hub: { env: "QA" } }, page, cols, height).rows, pane({ hub: { env: "QA" }, page }, cols, height)]) {
-    const wide = text(rows).find(line => width(line) > cols);
-    assert.ok(cols < 21 || wide === undefined, `${cols}x${height}: ${wide}`);
-  }
-  assert.match(text(step({ hub: { env: "QA" } }, page, 34, 40).rows)[0], /› 💰 Spend +September$/); assert.doesNotMatch(text(step({ hub: { env: "QA" } }, page, 30, 40).rows)[0], /September/);
 });

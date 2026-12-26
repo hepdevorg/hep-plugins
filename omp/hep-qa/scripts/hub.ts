@@ -1,6 +1,7 @@
 // What the panel says, in every harness. Facts come in, rows go out: nothing here runs or draws anything.
-import { brainOff, terminal, text, type Target, type Workspace } from "./panel-state.ts";
+import { ago, brainOff, terminal, text, type Target, type Workspace } from "./panel-state.ts";
 import type { Report } from "./report.ts";
+import { exhausted, least, moment, moves, readSources, type Source, type Usage as Left } from "./limits.ts";
 import type { SessionUsage } from "./session-usage.ts";
 import type { Budget, Costs, Spending } from "./spend-view.ts";
 
@@ -121,19 +122,21 @@ export interface Overview {
   at: number;
   workspace?: { id: string; name: string };
   spending?: Section<{ today?: number; month?: number; unpriced?: number; openToday: boolean; budgets: { name: string; own: boolean; period?: string; used?: number; least: boolean; limit?: number; resets?: string }[]; url?: string;
-    usage?: { since?: string; today?: Usage; month?: Usage; models: ModelRow[]; others?: Usage & { count: number } } }>;
+    usage?: { since?: string; today?: Usage; month?: Usage; models: ModelRow[]; others?: Usage & { count: number } }; limits?: Source[] }>;
   approvals?: Section<{ waiting?: number; more: boolean; oldest: string; url?: string }>;
   brain?: Section<{ entries?: number; attention?: number; changed?: number; more: boolean; project?: { slug: string; exists?: boolean }; url?: string }>;
   // The skills and agents that the workspace approved.
   registry?: Section<{ skills?: number; subagents?: number; more: boolean; url?: string }>;
   todo?: Section<{ decisions?: number; more: boolean; all: boolean; oldest: string; url?: string }>;
+  // The MCP servers that this person can finish: their account, or their part of the setup.
+  mcp?: Section<{ open?: number; more: boolean }>;
 }
 
 const count = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 const usd = (value: unknown) => typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : undefined;
 const words = (value: unknown, size = 120) => typeof value === "string" ? text(value).slice(0, size) : "";
 // Titles and addresses come from other people: only a hepos page can be opened from here.
-const link = (value: unknown) => {
+export const link = (value: unknown) => {
   if (typeof value !== "string" || !URL.canParse(value)) return;
   const { protocol, hostname, username, href } = new URL(value);
   if (protocol === "https:" && !username && hostname.endsWith(".hep.dev")) return href;
@@ -144,11 +147,12 @@ type WireUsage = { [key: string]: unknown };
 type WireItem = Maybe<"id" | "title"> | null;
 interface Wire extends Maybe<"schema" | "env"> {
   workspace?: Maybe<"id" | "name">;
-  spending?: Maybe<"state" | "today_usd" | "month_usd" | "unpriced_requests" | "today_unpriced_requests" | "url"> & { budgets?: (Maybe<"name" | "kind" | "period" | "used_percent" | "limit_usd" | "unpriced_requests" | "resets_at"> | null)[]; usage?: { since?: unknown; today?: WireUsage; month?: WireUsage; models?: (WireUsage & Maybe<"model" | "paid_by"> | null)[]; other_models?: WireUsage & Maybe<"count"> } };
+  spending?: Maybe<"state" | "today_usd" | "month_usd" | "unpriced_requests" | "today_unpriced_requests" | "url"> & { budgets?: (Maybe<"name" | "kind" | "period" | "used_percent" | "limit_usd" | "unpriced_requests" | "resets_at"> | null)[]; usage?: { since?: unknown; today?: WireUsage; month?: WireUsage; models?: (WireUsage & Maybe<"model" | "paid_by"> | null)[]; other_models?: WireUsage & Maybe<"count"> }; limits?: unknown };
   approvals?: Maybe<"state" | "waiting" | "more" | "url"> & { items?: WireItem[] };
   brain?: Maybe<"state" | "entries" | "needs_attention" | "changed_7d" | "changed_7d_more" | "url"> & { project?: Maybe<"slug" | "exists"> };
   registry?: Maybe<"state" | "skills" | "subagents" | "more" | "url">;
   todo?: Maybe<"state" | "scope" | "decisions" | "more" | "url"> & { items?: WireItem[] };
+  mcp?: Maybe<"state" | "needs_you" | "more">;
 }
 const oldest = (items: WireItem[] | undefined) => Array.isArray(items) ? words(items[0]?.title) || words(items[0]?.id) : "";
 
@@ -183,11 +187,11 @@ export function readOverview(stdout: string, env: string, now: number): Overview
         // Without a share, nobody knows what the requests cost. The person's own limit is still worth showing.
         const own = b?.kind === "own", used = typeof b?.used_percent === "number" && b.used_percent >= 0 ? Math.round(b.used_percent) : undefined;
         if (!b || !words(b.name) || (used === undefined && !own)) continue;
-        const resets = new Date(typeof b.resets_at === "string" ? b.resets_at : NaN);
+        const resets = Date.parse(typeof b.resets_at === "string" ? b.resets_at : "");
         budgets.push({ name: words(b.name, 40), own, period: periods[words(b.period)], used, least: !!count(b.unpriced_requests), limit: own ? usd(b.limit_usd) : undefined,
-          resets: Number.isFinite(resets.getTime()) ? resets.toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" }) : undefined });
+          resets: Number.isFinite(resets) ? moment(resets, now) : undefined });
       }
-      return { today: usd(s.today_usd), month: usd(s.month_usd), unpriced: count(s.unpriced_requests), openToday: !!count(s.today_unpriced_requests), budgets, url: link(s.url), usage: s.usage && {
+      return { today: usd(s.today_usd), month: usd(s.month_usd), unpriced: count(s.unpriced_requests), openToday: !!count(s.today_unpriced_requests), budgets, url: link(s.url), limits: readSources(s.limits), usage: s.usage && {
         since: typeof s.usage.since === "string" ? s.usage.since : undefined, today: s.usage.today && usage(s.usage.today), month: s.usage.month && usage(s.usage.month),
         models: (Array.isArray(s.usage.models) ? s.usage.models.slice(0, 5) : []).flatMap(m => {
           const model = words(m?.model, 60);
@@ -204,6 +208,7 @@ export function readOverview(stdout: string, env: string, now: number): Overview
     }),
     registry: section(data.registry, r => ({ skills: count(r.skills), subagents: count(r.subagents), more: r.more === true, url: link(r.url) })),
     todo: section(data.todo, t => ({ decisions: count(t.decisions), more: t.more === true, all: t.scope === "workspace", oldest: oldest(t.items), url: link(t.url) })),
+    mcp: section(data.mcp, m => ({ open: count(m.needs_you), more: m.more === true })),
   };
 }
 
@@ -215,10 +220,6 @@ export const unanswered = (at: number): Overview => {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 const money = (n: number) => n > 0 && n < .01 ? "under $0.01" : `$${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-export function ago(at: number, now: number) {
-  const minutes = Math.floor((now - at) / 60_000);
-  return minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.floor(minutes / 60)} h ago` : `${plural(Math.floor(minutes / 1440), "day")} ago`;
-}
 const hour = 3_600_000;
 const quiet = { unsupported: "Not available yet", unavailable: "No answer right now" };
 // A section says signed_out also when the sign-in is there but lacks this product.
@@ -231,6 +232,8 @@ export interface State {
   report?: Report;
   // null: this hep has no overview, or there is no hep.
   overview?: Overview | null;
+  // What is left on every limit, and the requests of the last year. Absent until hep gave them.
+  usage?: Left;
   workspaces?: Workspace[]; checkedAt?: number;
   // A switch that hep has not finished: nothing said about workspaces counts until it does.
   switching?: boolean;
@@ -255,7 +258,16 @@ export interface State {
 
 const lostServer = ({ harness }: Target) => `${apps[harness]} lost its server and tries to reach it again.`;
 
-function hepmItem({ target, live: { mcp, lost }, can, now }: State): Item {
+// Enter on a connection that works searches the servers behind it. What the harness does with the connection stays with the facts.
+function hepmItem(state: State): Item {
+  const item = hepmRow(state), { overview, away, live } = state;
+  // hep here may not even know the workspace of the other computer.
+  if (away || live.lost || live.mcp.state !== "connected") return item;
+  const { open = 0, more } = overview?.mcp?.state === "ok" ? overview.mcp : {}, waits = open ? `${open}${more ? "+" : ""} to connect` : "";
+  // They can wait, so the headline does not count them.
+  return { ...item, action: "Search", also: item.action, ...(waits && { value: `${item.value} · ${waits}`, brief: [waits] }), ...(waits && item.health === "fine" ? { tone: "wait" as const } : {}) };
+}
+function hepmRow({ target, live: { mcp, lost }, can, now }: State): Item {
   const { server, environment, harness } = target;
   const app = apps[harness], pi = harness === "pi", servers = harness === "opencode" ? "/mcps" : "/mcp";
   // The harness's own list of servers does more with one that is connected.
@@ -603,7 +615,8 @@ function overviewItems(state: State): Item[] {
   return items;
 }
 
-const tokens = (n: number) => n < 1000 ? `${n}` : n < 999_500 ? `${(n / 1000).toFixed(n < 9950 ? 1 : 0)}k` : `${(n / 1_000_000).toFixed(1)}M`;
+// From a thousand million on as hep writes them.
+const tokens = (n: number) => n < 1000 ? `${n}` : n < 999_500 ? `${(n / 1000).toFixed(n < 9950 ? 1 : 0)}k` : n < 999_500_000 ? `${(n / 1_000_000).toFixed(1)}M` : `${(n / 1_000_000_000).toFixed(1)}B`;
 // A price of nothing means that the harness knows none.
 const price = (n: number) => n > 0 ? money(n) : "cost not known";
 // The line, then shorter ones. It says itself when the amounts above it leave this session out.
@@ -615,7 +628,7 @@ function sessionLine({ session: s, cost: total, live }: State): Item["session"] 
   // Which models subagents used is not known for sure, so with them it says nothing about hepos.
   const apart = s.subagents || s.hidden || ours === s.models.length ? "" : ours ? " · partly hepos" : " · not hepos";
   const used = `${tokens(s.input)}${more} in`, cost = `${price(s.cost)}${least}${apart}`;
-  return [`${used} · ${tokens(s.output)}${more} out · ${cost}`, `${used} · ${cost}`];
+  return [`${used} · ${tokens(s.output)}${more} out · ${cost}`, `${used} · ${cost}`, cost, ...(s.cost > 0 ? [`${price(s.cost)}${least}`] : [])];
 }
 
 type Paid = { usd: number; unknown: number; estimate: boolean };
@@ -712,14 +725,23 @@ function spendItem(state: State): Item {
   }
   if (spending?.state === "unsupported") return without("Your Gateway does not report spending yet", "Not reported yet", "unavailable");
   if (spending?.state !== "ok") return without("Spending did not load. Press r to try again", "Did not load. Press r");
-  const own = spending.budgets.filter(b => b.own).sort((a, b) => (b.used ?? 0) - (a.used ?? 0))[0], amounts = spent(spending, state.now);
+  const own = spending.budgets.filter(b => b.own).sort((a, b) => (b.used ?? 0) - (a.used ?? 0))[0], sources = spending.limits, left = least(sources, state.now);
+  const known = spent(spending, state.now) ?? (left.length ? { month: "", partial: false, models: [], budgets: [], notes: [] } : undefined);
+  const amounts: Spending | undefined = known && { ...known, left, limits: (state.usage?.limits ?? sources) && { sources: (state.usage?.limits ?? sources)!, at: state.now + (state.usage?.ahead ?? 0) }, year: state.usage?.year };
   // Requests without a price are an answer too.
   if (!amounts) return spending.unpriced || spending.openToday ? without("Your requests have no known price", "No known price", "fine") : without("Amount not known", "Amount not known");
   const pair = (name: string, c: Costs | undefined) => c && `${name}: ${[c.hepos && `${amounts.partial ? "charged by hepos" : "hepos"} ${c.hepos}`, c.byok && `BYOK ${c.byok === "not known" ? "cost not known" : c.byok}`].filter(Boolean).join(" · ")}`;
   // Requests can be refused at a shared limit too. Below it, it is not this person's to watch.
   const name = `our ${own?.period ? `${own.period} ` : ""}limit`, used = own?.used ?? 0, shared = spending.budgets.some(b => !b.own && (b.used ?? 0) >= 100);
-  const [tone, limit]: [Tone, string?] = used >= 100 ? ["bad", `Y${name} is reached`] : shared ? ["warn", "A shared budget is used up"] : used >= 80 ? ["warn", `Close to y${name}`] : ["ok"];
-  return { ...base, health: "fine", limit, spending: amounts, value: [pair("Today", amounts.today), pair("Month", amounts.total), limit].filter(Boolean).join(". "), tone };
+  // A subscription that is used up stops this session only where its model is paid with it. It comes back by itself.
+  const { gateway } = state.live, id = gateway.id ?? gateway.model ?? "", payers = spending.usage?.models.filter(m => slug(id, [m.model])).map(m => m.payer) ?? [];
+  const over = gateway.ours && (!payers.length || payers.includes("own_connection")) ? exhausted(sources, id, state.now) : undefined;
+  // Some quotas move requests to another model instead of refusing them.
+  const moved = used >= 100 && moves(sources);
+  const [tone, limit]: [Tone, string?] = used >= 100 && !moved ? ["bad", `Y${name} is reached`] : shared ? ["warn", "A shared budget is used up"] : over ? ["warn", over]
+    : moved ? ["warn", "Limit reached: another model may answer"] : used >= 80 ? ["warn", `Close to y${name}`] : ["ok"];
+  return { ...base, health: "fine", limit, spending: { ...amounts, calm: limit !== undefined && limit === over }, tone,
+    value: [pair("Today", amounts.today), pair("Month", amounts.total), left.length ? `Left: ${left.map(({ text: [[name, says]] }) => name + says).join(" · ")}` : undefined, limit].filter(Boolean).join(". ") };
 }
 
 const order = { bad: 0, warn: 1, wait: 2, busy: 3, note: 3, ok: 3, off: 3 };

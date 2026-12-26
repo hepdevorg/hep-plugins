@@ -1,0 +1,90 @@
+{
+  "name": "hep",
+  "version": "0.12.1",
+  "description": "Set up hepos (prod) in Grok Build with hepm tools, Brain and approved skills.",
+  "author": {
+    "name": "hepdevorg",
+    "url": "https://github.com/hepdevorg"
+  },
+  "homepage": "https://github.com/hepdevorg/hep-plugins#readme",
+  "hooks": {
+    "hooks": {
+      "PostCompact": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "sh -c '[ ! -r \"$1\" ] || sh \"$@\" || :' sh \"${GROK_PLUGIN_ROOT}/grok/hep/scripts/session-start\" grok compact",
+              "timeout": 5
+            }
+          ]
+        }
+      ],
+      "PostToolUse": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "sh -c '[ ! -r \"$1\" ] || sh \"$@\" || :' sh \"${GROK_PLUGIN_ROOT}/grok/hep/scripts/notes\" grok",
+              "timeout": 5
+            }
+          ]
+        },
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "sh -c '[ ! -r \"$1\" ] || sh \"$@\" || :' sh \"${GROK_PLUGIN_ROOT}/grok/hep/scripts/commit\" grok",
+              "timeout": 5
+            }
+          ],
+          "matcher": "Bash"
+        }
+      ],
+      "PreToolUse": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "sh -c '[ ! -r \"$1\" ] || sh \"$@\" || :' sh \"${GROK_PLUGIN_ROOT}/grok/hep/scripts/subagent\" grok",
+              "timeout": 5
+            }
+          ],
+          "matcher": "Task"
+        }
+      ],
+      "SessionStart": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "sh -c '[ ! -r \"$1\" ] || sh \"$@\" || :' sh \"${GROK_PLUGIN_ROOT}/grok/hep/scripts/session-start\" grok",
+              "timeout": 5
+            }
+          ]
+        }
+      ],
+      "UserPromptSubmit": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "sh -c '[ ! -r \"$1\" ] || sh \"$@\" || :' sh \"${GROK_PLUGIN_ROOT}/grok/hep/scripts/prompt\" grok",
+              "timeout": 5
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "keywords": [
+    "hepos",
+    "mcp",
+    "brain",
+    "registry"
+  ],
+  "license": "MIT",
+  "mcpServers": "./grok/hep/.mcp.json",
+  "repository": "https://github.com/hepdevorg/hep-plugins",
+  "skills": "./grok/hep/skills"
+}

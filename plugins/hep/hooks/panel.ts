@@ -5,7 +5,7 @@ import type { EngineInterface, EventOf, On, RenderSurface } from "claude-code";
 import { after, brainProject, claudeActions, claudeCheckout, claudeExtra, copy, startHep, unfinished, type Session } from "../scripts/claude-host.ts";
 import { deferred, hepTools } from "../scripts/hep-tools.ts";
 import { brandName, inks, type Role, type Span } from "../scripts/ink.ts";
-import { layout, matching, picksModel, wording, type Address, type Layout, type Model, type Page, type Row } from "../scripts/panel-layout.ts";
+import { choose, insert, layout, matching, move, picksModel, retype, safely, wording, type Address, type Layout, type Model, type Page, type Row } from "../scripts/panel-layout.ts";
 import { graphemes, sections } from "../scripts/panel-state.ts";
 import { createPanel, type PanelContext } from "../scripts/panel-steps.ts";
 
@@ -25,7 +25,7 @@ const cells = (s: string) => /^[ -~]*$/.test(s) ? s.length : graphemes(s).reduce
 const colors: Record<Exclude<Role, "hepos">, string> = { focus: "suggestion", quiet: "inactive", faint: "subtle", rule: "subtle", ok: "success", warn: "warning", bad: "error", byok: "ide" };
 const green: Record<string, string> = { dark: "#86d489", "dark-daltonized": "#86d489", light: "#008e32", "light-daltonized": "#008e32" };
 
-interface Shown { model: Model; screen: Layout; brand: string; page?: Page; scrolled: string; surface: RenderSurface; low: boolean; settled: boolean; below: number; columns: number; alone: boolean; field: boolean; typed: string; keyed: boolean; terminal: boolean; refused?: string; command?: string; close(): void }
+interface Shown { model: Model; screen: Layout; brand: string; page?: Page; scrolled: string; surface: RenderSurface; low: boolean; settled: boolean; below: number; columns: number; alone: boolean; field: boolean; typed: string; opened: number; keyed: boolean; terminal: boolean; refused?: string; command?: string; close(): void }
 let shown: Shown | undefined;
 // What stood in the prompt when the panel took the keys. $.state has it too, for a reload while the panel is open.
 let draft = "", restoring = false;
@@ -61,7 +61,7 @@ async function show($: EngineInterface): Promise<(model: Model, signal: AbortSig
     model.close = close;
     signal.addEventListener("abort", close, { once: true });
     // A theme that follows the terminal tells neither light nor dark. Its own green is readable on both.
-    shown = { model, screen: layout(cells, ink), brand: green[String(theme)] ?? "success", scrolled: "", surface: "terminal", low: false, settled: false, below: 0, columns: 80, alone: false, field: false, typed: "", keyed: false, terminal: surfaces.includes("terminal"), close };
+    shown = { model, screen: layout(cells, ink), brand: green[String(theme)] ?? "success", scrolled: "", surface: "terminal", low: false, settled: false, below: 0, columns: 80, alone: false, field: false, typed: "", opened: Date.now(), keyed: false, terminal: surfaces.includes("terminal"), close };
     opening = false;
     drawn.resolve();
     model.render();
@@ -115,7 +115,7 @@ function draw($: EngineInterface, e: EventOf["ui.render"] & { component: "Pane" 
   const onInput = (typed: string) => {
     let at = 0;
     while (at < now.typed.length && typed[at] === now.typed[at]) at++;
-    write(now, typed.slice(at, at + Math.max(0, typed.length - now.typed.length)));
+    insert(model.page, typed.slice(at, at + Math.max(0, typed.length - now.typed.length)));
     now.typed = typed;
     model.render();
   };
@@ -124,13 +124,13 @@ function draw($: EngineInterface, e: EventOf["ui.render"] & { component: "Pane" 
   })] : []));
   const press = (id: string) => () => {
     if (!page) { model.focus = id; return model.act(id); }
-    page.done(id);
+    choose(page, id);
   };
   const button = (key: string, label: string, onPress: () => void, children = [Text({ children: [label] })]) => Button({ key, label, plain: true, onPress, children });
   const line = (row: Row, i: number) => {
     if (row.choices) return Box({ flexDirection: "row", columnGap: 2, children: row.choices.map(({ id, label, on }) =>
       button(`choice-${id}`, label, press(id), [Text({ ...(on && { bold: true, color: colors.focus }), children: [`${on ? "›" : " "} ${label}`] })])) });
-    if (row.search && !terminal && page) return Input({ key: "search", label: "Search", value: "", onInput: value => { page.filter = value; page.index = 0; model.render(); }, onSubmit: () => page.done(matching(page)[page.index ?? 0]?.id) });
+    if (row.search && !terminal && page) return Input({ key: "search", label: "Search", value: "", onInput: value => { retype(page, value); model.render(); }, onSubmit: () => choose(page) });
     const label = row.line.map(([s]) => s).join("").trim();
     return Box({ key: `line-${i}`, children: row.id !== undefined ? [button(`row-${row.id}`, label || "Choose", press(row.id), spans(row.line))] : row.line.length ? spans(row.line) : [Text({ children: [" "] })] });
   };
@@ -173,16 +173,16 @@ function key(now: Shown, name: string, shift = false): boolean {
     if (page.address && name === "a") return false;
     // Tab never leaves the choices: Claude Code would highlight one that Enter does not choose.
     if (page.busy) return name === "tab";
+    page.search?.seen();
     const options = matching(page), by = step || (page.filter === undefined && page.options?.some(o => o.id === "no") ? name === "right" ? 1 : name === "left" ? -1 : 0 : 0);
-    if (by && options.length > 1) page.index = ((page.index ?? 0) + by + options.length) % options.length;
-    else if (name === "return") page.done(options[page.index ?? 0]?.id);
+    if (by && (page.search || options.length > 1)) move(page, by);
+    else if (name === "return") choose(page);
     else if (page.filter === undefined || by) return name === "tab";
     else {
-      if (name === "backspace") page.filter = graphemes(page.filter).slice(0, -1).join("");
-      else if (name === "space") page.filter += " ";
-      else if (graphemes(name).length === 1) page.filter = (page.filter + name).slice(0, 80);
+      if (name === "backspace") retype(page, graphemes(page.filter).slice(0, -1).join(""));
+      else if (name === "space") retype(page, `${page.filter} `);
+      else if (graphemes(name).length === 1) retype(page, page.filter + name);
       else return false;
-      page.index = 0;
     }
   } else if (step) model.focus = hub.items[(hub.items.findIndex(item => item.id === model.focus) + step + hub.items.length) % hub.items.length]!.id;
   else if (name === "return") model.act(model.focus);
@@ -214,13 +214,6 @@ async function regain($: EngineInterface, now: Shown) {
     if (shown !== now || now.keyed || now.model.page?.address?.shown === "alone" || !await back($, now)) return;
   }
 }
-function write({ model }: Shown, typed: string) {
-  const { page } = model;
-  if (!typed || page?.filter === undefined || page.busy) return;
-  page.filter = (page.filter + typed.replace(/\p{Cc}+/gu, " ")).slice(0, 80);
-  page.index = 0;
-  model.render();
-}
 const keep = async ($: EngineInterface, text: string) => {
   draft = text;
   await $.state.set({ plugin: "hep", key: "draft" }, text).catch(() => {});
@@ -230,7 +223,9 @@ const keep = async ($: EngineInterface, text: string) => {
 async function setAside($: EngineInterface, now: Shown, text: string, old = false) {
   if (!text || !now.terminal || !await alone($) || shown !== now) return;
   const before = draft;
-  if (text === now.refused) now.refused = undefined;
+  // A long paste stands there as one word of Claude Code's, and nobody typed that. Until a moment after the panel opened
+  // it can be part of a draft.
+  if (text === now.refused || (Date.now() - now.opened > 1000 && /^(?:\[(?:Pasted text|Image) #\d+[^\]]*\]\s*)+$/.test(text))) now.refused = undefined;
   else if (!old) await keep($, before ? `${before}\n${text}` : text);
   const { isFilled } = await $.prompt.fill({ text: "" }).catch(() => ({ isFilled: false }));
   if (!isFilled) await keep($, before);
@@ -258,7 +253,10 @@ function follows(now: Shown, element: string | undefined): boolean {
   const { model } = now, { page } = model, id = element?.replace(/^(?:row|choice)-/, "");
   if (id === undefined || id === element) return true;
   if (!page) model.focus = id;
-  else page.index = Math.max(0, matching(page).findIndex(option => option.id === id));
+  else {
+    page.index = Math.max(0, matching(page).findIndex(option => option.id === id));
+    page.search?.moved();
+  }
   model.render();
   return true;
 }
@@ -336,7 +334,7 @@ export function register(on: On) {
       void after($, 500).then(() => { now.command = undefined; });
     }
     if (!await alone($) || !await back($, now)) return next(e);
-    write(now, e.inputText);
+    if (insert(now.model.page, e.inputText)) now.model.render();
     void regain($, now);
     return { text: e.text, cursor: e.cursor };
   });
@@ -398,5 +396,8 @@ export function register(on: On) {
     ] });
   });
 
-  on("ui.render", { component: "Pane" }, ($, e, next) => e.requestId === PANE && shown ? draw($, e, shown) : next(e));
+  on("ui.render", { component: "Pane" }, ($, e, next) => {
+    const now = e.requestId === PANE ? shown : undefined;
+    return (now && safely(now.model, () => draw($, e, now), undefined)) ?? next(e);
+  });
 }

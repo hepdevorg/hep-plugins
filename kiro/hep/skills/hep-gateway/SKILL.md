@@ -50,7 +50,7 @@ there and restores what was there before.
 | Hermes Agent | `/model <full-id> --provider <provider> --session`, or `--global` as the default; `hermes hep gateway models` lists them (QA: `hermes hep-qa …`) | Nothing: listed live |
 | Copilot CLI | `/model <provider>/<id>`, or `/config model <provider>/<id>` as the default; Claude models are under `<provider>-messages/<id>` | `hep gateway refresh --harness copilot`, then restart (the hepos plugin also does it every 6 hours) |
 
-Kiro, Cursor CLI and the Antigravity App and IDE keep their own models: hep sets up none there. Antigravity CLI can use the Gateway, but hep does not write that either: the person sets it up with a
+Grok Build (not yet), Kiro, Cursor CLI and the Antigravity App and IDE keep their own models: hep sets up none there. Antigravity CLI can use the Gateway, but hep does not write that either: the person sets it up with a
 workspace key, as the Antigravity plugin's Setup skill describes. That has been checked on QA only.
 
 The provider is `hep`, in QA `hep-qa-infra`. A model the workspace has not enabled does not exist for

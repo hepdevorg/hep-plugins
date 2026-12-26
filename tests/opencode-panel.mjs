@@ -8,6 +8,7 @@ import { registerHooks } from "node:module";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { afterEach } from "node:test";
+import { listing, mcpCase, server as mcpServer } from "./fake-mcp.mjs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 // The two modules OpenCode hands to its plugins. An effect runs again whenever the app changes something.
@@ -57,6 +58,7 @@ async function fixture(t, { plugin = "hep-qa", env = {}, server = { status: "nee
 case "$1 $2" in
 "overview "*) [ -f ${dir}/slow-$here ] && { trap 'echo TERM >> ${dir}/signals; exit 1' TERM; sleep 1 & wait; }; [ $here = second ] && { echo '${JSON.stringify(overview).replace("Acme", "Second")}'; exit; }; echo '${JSON.stringify(overview)}';;
 "doctor "*) echo '{"schema_version":1,"observed_at":"'$(date -u +%FT%TZ)'","harness":"opencode","environment":"qa","checks":[{"id":"cli.session","state":"ok","reason":"credential_present","source":"credential_store"},{"id":"brain.config","state":"ok","reason":"configured","source":"checkout"},{"id":"brain.render","state":"ok","reason":"managed_block_present","source":"checkout"},{"id":"registry.installs","state":"ok","reason":"${registry}","source":"manifest"}'"$(case " $* " in *" --probe "*) cat ${dir}/probe;; *) cat ${dir}/listed;; esac)"']}';;
+${mcpCase.replaceAll("$d", dir)}
 "install --harness") case "$*" in *--dry-run*) echo '{"files":["~/.config/opencode/plugins/x/index.ts"]}';; *) touch ${dir}/installed; echo '{}';; esac;;
 esac`);
 
@@ -73,7 +75,7 @@ esac`);
   const api = {
     // Not every field is there, so this one is not strict.
     get location() { return Object.assign(Object.create(null), { directory: app.folder }); },
-    theme: { surface: () => ({ text: { base: "base", muted: "muted", faint: "faint", feedback: { success: state("success"), warning: state("warning"), error: state("error"), info: state("info") } }, hue: { accent: { 200: color("accent") } }, background: { raised: { high: "raised" } } }) },
+    theme: { surface: () => app.broken ? undefined : ({ text: { base: "base", muted: "muted", faint: "faint", feedback: { success: state("success"), warning: state("warning"), error: state("error"), info: state("info") } }, hue: { accent: { 200: color("accent") } }, background: { raised: { high: "raised" } } }) },
     get themeMode() { return app.mode; },
     renderer: { get width() { return app.width; }, get height() { return app.height; }, on: (_, run) => resize.push(run), off: (_, run) => { resize = resize.filter(r => r !== run); }, getSelection: () => null, copyToClipboardOSC52(text) { app.calls.push(["osc52", text]); return true; } },
     client: {
@@ -163,11 +165,20 @@ test("/hep-qa and the palette open it with spending first, and nothing goes to a
   assert.ok(shown.indexOf("Spend") < shown.indexOf("need you") && shown.indexOf("need you") < shown.indexOf("At a glance"));
   assert.match(shown, /› ▲ +MCP +Signed out +⏎ Sign in/);
   assert.match(shown, /Gateway +Big Pickle · other, not hepos/);
-  assert.deepEqual(f.log().sort(), ["repo: doctor --harness opencode --env qa --json", "repo: overview --env qa --project launch --json"]);
+  assert.deepEqual(f.log().sort(), ["repo: doctor --harness opencode --env qa --json", "repo: overview --env qa --project launch --json", "repo: usage --env qa --json"]);
   assert.deepEqual([f.app.toasts, f.app.calls, f.box().focused], [[], [], true]);
   assert.deepEqual(readdirSync(join(f.dir, "tmp")), [], "the file that finds the computer is gone");
   await f.key("escape");
   assert.deepEqual([f.isOpen(), f.resizes()], [false, 0]);
+});
+
+test("a panel that cannot be drawn closes with one sentence, and OpenCode goes on", async t => {
+  const f = await fixture(t);
+  await f.ready();
+  f.app.broken = true;
+  await f.key("down");
+  for (let i = 0; i < 100 && f.isOpen(); i++) await sleep(10);
+  assert.deepEqual([f.isOpen(), f.app.toasts], [false, ["The hepos panel closed, because it could not be drawn. In a terminal: hep doctor --harness opencode --env qa"]]);
 });
 
 test("only the os of hepos and what it charged are green, in each mode, and NO_COLOR draws words alone", async t => {
@@ -209,11 +220,43 @@ test("hepm signs in through OpenCode: Cancel first, the address in the clipboard
   // OpenCode stores the sign-in first and connects after that.
   f.app.server.status = { status: "connected" };
   await f.until(/MCP is connected/);
-  assert.match(f.shown(), /› ● +MCP +Connected +⏎ Manage/);
+  assert.match(f.shown(), /› ● +MCP +Connected +⏎ Search/);
   assert.equal(f.read("opened"), `${signIn}\n${signIn}\n`);
-  await f.key("return");
+  await f.key("right");
+  await f.until(/› +Search *\n +Manage/);
+  await f.key("down", "return");
   await sleep(20);
   assert.deepEqual([f.app.dispatched, f.isOpen()], [["mcp.list"], false], "OpenCode's own dialog does the rest");
+});
+
+test("Enter on a connected MCP searches, a press takes a server, and a server on another computer has no search", async t => {
+  const f = await fixture(t, { server: { status: "connected" } });
+  f.put("list--", listing([mcpServer("alpha"), mcpServer("notion", "needs_connecting", "connect")])); f.put("list-no-", listing([mcpServer("notion", "needs_connecting", "connect")]));
+  await f.ready();
+  await f.to("MCP");
+  await f.key("return");
+  await f.until(/MCP servers +Acme\n[^]*› ● Alpha +Connected/);
+  await f.key("tab", "home", "right");
+  assert.match(f.shown(), /Search ▏/, "the name of a key is no text");
+  f.box().onPaste({ bytes: new TextEncoder().encode("no\r\nsuch") });
+  await f.until(/Search no such▏ *\n/);
+  assert.equal(f.log().filter(line => line.includes("mcp list")).at(-1), "repo: mcp list --env qa --json --limit 20 -- no such");
+  for (let i = 0; i < 7; i++) await f.key("backspace");
+  await f.key("escape"); await f.key("return"); await f.until(/Search ▏[^]*› ● Alpha +Connected/);
+  await f.key("n", "o");
+  await f.until(/Search no▏ *\n[^]*› ◆ Notion[^]*⏎ Connect/);
+  f.box().child.onMouseUp({ y: 3 + f.shown().split("\n").findIndex(line => line.includes("Notion")) });
+  await f.until(/MCP servers[^]*Opening Notion in your browser · address copied/);
+  for (let i = 0; i < 100 && !f.read("opened"); i++) await sleep(10);
+  assert.deepEqual([f.read("opened"), f.read("copy")], ["https://app.mcp.qa.hep.dev/catalog/notion\n", "https://app.mcp.qa.hep.dev/catalog/notion"]);
+  await f.key("escape");
+  await f.until(/At a glance/);
+  await f.key("escape");
+  const far = await fixture(t, { server: { status: "connected" }, far: "other files" });
+  await far.run();
+  await far.until(/MCP +Connected/);
+  await far.to("MCP");
+  assert.match(far.shown(), /⏎ Manage/);
 });
 
 test("the Gateway is set up and signed in to, and its row says what hepos answered", async t => {
@@ -328,6 +371,23 @@ test("with an older hep or OpenCode opening the panel and r work as before, and 
     await f.key("escape", "r");
     await f.until(/^(?![^]*Refreshing)/);
     assert.doesNotMatch(f.shown(), /did not work|Update/);
+    await f.key("escape");
+  }
+});
+
+test("r asks hep's doctor once, after the new list, also when OpenCode tells about the change", async t => {
+  for (const news of [false, true]) {
+    const f = await fixture(t, { server: { status: "connected" }, connections: [{}], listed: list({ reason: "reported_models_listed", age: 5 * 3600 }) });
+    const own = id => ({ id, name: id, providerID: provider, status: "active" }), doctors = () => f.log().filter(line => line.includes("doctor")).length;
+    Object.assign(f.app, { models: [own("gpt-5.6")], chosen: { providerID: provider, modelID: "gpt-5.6" }, relist: async () => {} });
+    await f.ready(); await sleep(500);
+    const before = doctors();
+    let old;
+    f.app.relist = async () => { await sleep(100); old = doctors(); f.app.models.push(own("new")); if (news) f.emit("model.updated"); };
+    await f.key("r");
+    await f.until(/^(?![^]*Refreshing)/);
+    await sleep(600);
+    assert.deepEqual([old, doctors()], [before, before + 1]);
     await f.key("escape");
   }
 });

@@ -10,7 +10,7 @@ on every environment-specific call. Version checks have no environment.
 ## Doctor v1
 
 `hep doctor --harness <id> --env <env> [--omp-profile <profile>] [--probe] [--json]` accepts
-`claude-code`, `omp`, `pi`, `opencode`, `codex`, `copilot`, `cursor`, `kiro`, `antigravity`, `hermes` and `openclaw`. Only omp takes a profile:
+`claude-code`, `omp`, `pi`, `opencode`, `codex`, `copilot`, `cursor`, `grok`, `kiro`, `antigravity`, `hermes` and `openclaw`. Only omp takes a profile:
 one name, never `all`. Resolve `OMP_PROFILE` when set, otherwise `PI_PROFILE`; trim and use
 `default` when empty. Use the same profile through install, sign-in and verification.
 
@@ -48,7 +48,7 @@ Do not print raw subprocess output, credentials, private paths or sign-in links.
   Kiro and Antigravity have diagnostics but no hepos models from hep; Cursor CLI has no
   Gateway installer.
 
-The panel (`/hep` in Claude Code, omp, Pi and OpenCode) runs `hep doctor` and `hep overview` when it opens, and the
+The panel (`/hep` in Claude Code, omp, Pi and OpenCode) runs `hep doctor`, `hep overview` and `hep usage` when it opens, and the
 commands marked "panel" below when the person chooses them. `src/scripts/report.ts` lists the checks they read, with every
 state, reason and source of each. They ignore a check that is not listed and refuse a report that gives a
 listed one an unlisted value, so a new value needs a plugin release first. In OpenCode with a server on another
@@ -67,6 +67,15 @@ plugin's data directory has a file `switching-<its process ID>`, for the panel a
 nothing else there. The entries run `hep gateway token --harness copilot` per request. Copilot CLI
 reads the file only at start and refuses to start on a duplicate entry or a model without its
 provider, so neither the plugin nor the agent edits it. The model refresh works as in Claude Code.
+
+### Grok Build
+
+hep sets up no hepos models in Grok Build yet. It writes no provider, model or default there, and `hep gateway token` and
+`hep gateway refresh` refuse `grok`. In `hep doctor`,
+`gateway.config`, `gateway.session` and `gateway.selection` say `not_applicable`/`models_later`, which is no fault.
+`hep skills` installs the shared copy in `~/.agents/skills`; there are no agents.
+hep installs the plugin with `grok plugin install hepdevorg/hep-plugins#grok/<plugin> --trust`. It never runs
+`grok plugin marketplace remove hepos`: Grok shares Claude Code's marketplaces, and Claude Code then loads the plugin no more.
 
 ### Hermes Agent and OpenClaw
 
@@ -103,7 +112,7 @@ there: for OpenClaw and Cursor CLI the shared copy in `~/.agents/skills`, for He
 
 | Command | Used by | Status |
 |---|---|---|
-| `hep status --json --env <env>` | hook (Setup, Brain offer, Model refresh), `doctor` | exists. Cursor, Kiro and Antigravity read only `gateway.session.signed_in` from it |
+| `hep status --json --env <env>` | hook (Setup, Brain offer, Model refresh), `doctor` | exists. Cursor, Grok Build, Kiro and Antigravity read only `gateway.session.signed_in` from it |
 | `hep --env <env> brain api GET /v1/resolve?project=<slug> --json` | hook (task recall): each typed prompt; in Claude Code also each subagent, except in auto mode (the interactive default), where it gets only the fixed Brain line; in omp a burst of subagents shares one successful read for 30 s. `git config --local hep.brainRecallSubagents false` leaves subagents out in both | exists. The request carries the project only, never task text; the hook reads `chain`, `items` (`scope.id`, `rendered_body`, `next_action`) and, when present, `under_evaluation` |
 | `hep --env <env> brain scope show /company --json` | `brain-init` (task recall) | exists. `id` is the company scope the recall setting pins |
 | `hep status --json --env <other>` | Claude Code only: hook (environment conflict), `doctor` | exists |
@@ -119,7 +128,10 @@ there: for OpenClaw and Cursor CLI the shared copy in `~/.agents/skills`, for He
 | `hep brain sync --env <env>` | `brain-init` | exists |
 | `hep brain sync --check --env <env>` | `hepos-brain` | exists. Exit 4: the committed output is out of date |
 | `hep brain context`, `recall`, `scope show /projects/<slug> --json` | `hepos-brain` | exists |
-| `hep overview --env <env> [--project <slug>] --json` | panel, on open and refresh | needs a hep that has it; exit 2 leaves the rows out. One line of `hep.overview/v1`: `spending`, `approvals`, `brain`, `todo` and `registry`, each with its own `state`. `registry` has `skills` and `subagents`, the approved ones (`more`: at least that many), and `url`. Only `https` addresses under `hep.dev` are opened |
+| `hep overview --env <env> [--project <slug>] --json` | panel, on open and refresh | needs a hep that has it; exit 2 leaves the rows out. One line of `hep.overview/v1`: `spending`, `approvals`, `brain`, `todo` and `registry`, each with its own `state`. `spending.limits` is what the Gateway says is left on each of the person's subscriptions, keys and hepos limits. `registry` has `skills` and `subagents`, the approved ones (`more`: at least that many), and `url`. Only `https` addresses under `hep.dev` are opened |
+| `hep overview --env <env>` and `hep doctor --harness grok --env <env>`; `hep usage --env <env>`; `hep mcp list --env <env> [-- <search>]` | `/hep`, `/hep usage` and `/hep mcp` in Grok Build, a skill. The last two also `setup` and `doctor` there | exists. The agent shows their text, and what doctor says needs the person |
+| `hep mcp list --env <env> --json --limit <n> [--cursor <cursor>] [-- <search>]` | panel, when the person searches MCP servers | needs a hep that has it, and `mcp` in `hep overview` (`needs_you`, `more`). One line of `hep.mcp.list/v1`; a failure is JSON on the last line of stderr. The panel stops the older one when the search changes. Only `https` addresses under `hep.dev` are opened |
+| `hep usage --env <env> --json` | panel, on open and refresh | needs a hep that has it; without it the Spend page has no year. One line of `hep.usage/v1`: `limits` as in `spending.limits` of the overview, and `activity` with `from`, `to`, `recorded_from` and the `days` that had requests. A source has its `plan`, never an account's email. `status` tells a sign-in at the provider that ended from a limit that was never read, `action: "fallback"` a used-up quota that moves requests instead of refusing them, and `as_of` is the clock that resets are compared with. A `kind`, `reading` or `status` that the panel does not know is "not known" |
 | `hep login --env <env>` | panel, after a question | exists. The panel reads the address and code from stderr (`open … and confirm the code …`) |
 | `hep brain scope tree --json --env <env>` | panel (Brain setup), `brain-init` | exists. `scopes[].path` under `/projects/` are the projects to choose from; exit 5 no access |
 | `hep brain init --env <env>` | printed by `brain-init`, for the person's own terminal | asks there for the project and the scopes, writes the files and syncs. Skipping writes nothing and exits 0 |
@@ -158,7 +170,7 @@ there: for OpenClaw and Cursor CLI the shared copy in `~/.agents/skills`, for He
 
 In Hermes and OpenClaw the plugin ships no server: the person adds
 hepm ([above](#hermes-agent-and-openclaw)). Elsewhere it ships hepm itself as the HTTP MCP server `hepm`,
-in Claude Code, omp and Codex in the plugin's `.mcp.json`, in Copilot CLI and Cursor CLI in its `mcp.json`
+in Claude Code, omp and Codex in the plugin's `.mcp.json`, in Grok Build in its `.mcp.json`, in Copilot CLI and Cursor CLI in its `mcp.json`
 (`https://gw.mcp.hep.dev/` for prod, `https://gw.mcp.qa.hep.dev/` for QA),
 which the harness signs in to with OAuth (`/mcp` in Claude Code, `/mcp reauth <plugin>:hepm` in omp). Pi
 reads no plugin `.mcp.json`: the Pi extension registers `hepm` (`hepm-qa` for QA, the names
@@ -204,7 +216,7 @@ fixed order, so the hook reads the `gateway` member by matching braces, not by p
 | omp, Pi and OpenCode entry: `sign_in.signed_in`, `sign_in.how`, `sign_in.models.ok`, `sign_in.models.error`, `sign_in.error` | `doctor` (omp, Pi, OpenCode) | the Gateway extension's own sign-in (as it last reported it), what to run to sign in (`/login <provider> inside omp …`), and its `/v1/models` check | exists |
 | Codex entry: `sign_in.by`, `sign_in.how`, `sign_in.signed_in`, `sign_in.models.ok`, `sign_in.models.error`, `sign_in.error` | `setup`, `doctor` (Codex) | `by` is `codex` for Codex 0.166 and later, which keep their own sign-in: then `how` is "Codex signs in itself in the browser when it starts" and hep reports neither `signed_in: true` nor a model check. `by` is `hep` for Codex 0.164 and 0.165: hep's sign-in and its `/v1/models` check, with `how` `hep login --env <env>` when signed out | exists |
 | `hepm.installs[]`: `harness`, `profile` | `doctor` (omp, Pi, OpenCode, Codex) | an omp entry for the running profile, or a Pi, OpenCode or Codex entry, is a stdio hepm hep added | exists |
-| `gateway.session.signed_in`, `gateway.session.error` | hook (Claude Code, Copilot CLI and Codex before 0.166 in login mode: sign-in ended; Cursor, Kiro and Antigravity: Setup), `setup`, `doctor` | hep's sign-in. One that has ended is `signed_in: false` with an `error`, which the hook never repeats. It is the sign-in which Claude Code's `apiKeyHelper` (`hep gateway token`) and every `hep` command use; present without any Gateway install | exists |
+| `gateway.session.signed_in`, `gateway.session.error` | hook (Claude Code, Copilot CLI and Codex before 0.166 in login mode: sign-in ended; Cursor, Grok Build, Kiro and Antigravity: Setup), `setup`, `doctor` | hep's sign-in. One that has ended is `signed_in: false` with an `error`, which the hook never repeats. It is the sign-in which Claude Code's `apiKeyHelper` (`hep gateway token`) and every `hep` command use; present without any Gateway install | exists |
 | `gateway.session.models.ok`, `.error` | `doctor` | the Gateway answers `/v1/models` | exists |
 | `gateway.installs[].sign_in.models.ok` | `doctor` | the same, for the Claude Code entry | exists |
 | `registry.packages[]`: `kind`, `name`, `harness`, `pending` | `doctor` | Registry skills and agents installed for Claude Code | exists |
@@ -234,8 +246,10 @@ with exit 0 when offline. The hook also runs it at most once a day.
 - **Codex's own Gateway sign-in**: Codex 0.166 and later keep their Gateway sign-in themselves, and
   `hep status` cannot see it or check `/v1/models` with it, so the doctor reports both checks as not
   run and asks the user.
-- **Cursor CLI**: its successor, Grok Build, is not supported.
-  It has no setting for another model provider, so no hepos models. It runs a prompt hook only when the user's or
+- **Grok Build**: it lets no plugin draw a panel, answer a slash command without the model, or ask how a server is
+  connected. What a hook says at SessionStart, UserPromptSubmit and SubagentStart does not reach the model in 2.0.25,
+  so the Brain line and task recall come with a tool result (`scripts/notes`) or in a subagent's task (`scripts/subagent`).
+- **Cursor CLI**: the older `cursor-agent`; its successor is Grok Build. It has no setting for another model provider, so no hepos models. It runs a prompt hook only when the user's or
   project's own `hooks.json` declares one, so no automatic task recall.
 - **Hermes Agent and OpenClaw**: no automatic task recall or session notices. Hermes 1.0.8 and OpenClaw
   2026.12.17 store the context a hook adds with the conversation and send it again when the

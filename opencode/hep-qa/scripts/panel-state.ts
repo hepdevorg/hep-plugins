@@ -14,19 +14,30 @@ const sequences = /(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?|(?:\x1b\
 export function text(s: string) {
   return s.replace(sequences, "").replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, " ").trim();
 }
+// What somebody pasted or typed, as one line. Its own spaces stay, because more can follow.
+export const oneLine = (s: string) => s.replace(sequences, "").replace(/^[\p{Cc}\p{Zl}\p{Zp}]+|[\p{Cc}\p{Zl}\p{Zp}]+$/gu, "").replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]+/gu, " ");
 
 // The repository's own .brain.yaml can turn Brain off. Nobody is then asked to set it up or repair it.
 export const brainOff = { value: "Off in this repository", detail: ".brain.yaml turns Brain off here; remove enabled: false from it to turn it on again." };
+
+export function ago(at: number, now: number) {
+  const minutes = Math.floor((now - at) / 60_000), days = Math.floor(minutes / 1440);
+  return minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : !days ? `${Math.floor(minutes / 60)} h ago` : `${days} day${days === 1 ? "" : "s"} ago`;
+}
 
 // How many terminal cells a text takes: each harness measures it its own way.
 export type Cells = (s: string) => number;
 const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 export const graphemes = (s: string) => Array.from(segments.segment(s), part => part.segment);
+// A number with its signs, unit and day or month. A part of one would be another number.
+const numbers = /((?:\p{Lu}\p{Ll}{2} )?[~<]?\$?\d+(?:[.,:]\d+)*(?:[kMB%](?![\p{L}\d]))?\+?)/u;
+const pieces = (s: string) => s.split(numbers).flatMap((part, i) => i % 2 ? [part] : graphemes(part));
+// Cuts the middle, and leaves out every number that does not fit whole.
 export function fit(s: string, width: number, cells: Cells) {
   if (width <= 0) return "";
   if (cells(s) <= width) return s;
   let left = "", right = "";
-  const parts = graphemes(s);
+  const parts = pieces(s);
   let room = width - 1;
   for (let i = parts.length - 1; i >= 0; i--) {
     const w = cells(parts[i]!);
@@ -50,7 +61,7 @@ export function wrap(value: string, width: number, cells: Cells) {
     }
     if (line) { line += " "; used++; }
     if (cells(word) <= width) { line += word; used += cells(word); continue; }
-    for (const segment of graphemes(word)) {
+    for (const segment of pieces(word).map(piece => cells(piece) > width ? "…" : piece)) {
       const n = cells(segment);
       if (used + n > width) { lines.push(line); line = ""; used = 0; }
       line += segment; used += n;
@@ -72,6 +83,9 @@ export const hepCommands = {
   list: (env: string) => ({ args: ["workspaces", "list", "--json", "--env", env], timeout: 5000 }),
   use: (env: string, id: string) => ({ args: ["workspaces", "use", id, "--env", env], timeout: 6000 }),
   version: { args: ["version", "--json", "--check"], timeout: 5000 },
+  // What the person typed goes last, after --: nothing in it is a flag.
+  servers: (env: string, search: string, limit: number, cursor?: string) => ({ timeout: 6000,
+    args: ["mcp", "list", "--env", env, "--json", "--limit", `${limit}`, ...(cursor ? ["--cursor", cursor] : []), ...(search ? ["--", search] : [])] }),
   // Only the models: the plugin is the one that runs here.
   install: (target: Scope) => ({ args: ["install", ...scoped(target), "--no-plugin", "--json"], timeout: 60_000 }),
   // Claude Code's rules for reading Brain without asking.

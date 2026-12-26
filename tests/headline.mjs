@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { describe, gatewayStates, mcpStates, patience, readOverview, sectionStates } from "../src/scripts/hub.ts";
+import { readSources } from "../src/scripts/limits.ts";
+import { layout } from "../src/scripts/panel-layout.ts";
 import { facts, readReport } from "../src/scripts/report.ts";
 
 const acme = "99999999-1111-2222-3333-aaaaaaaaaaaa", beta = "99999999-1111-2222-3333-bbbbbbbbbbbb", hour = 3_600_000, now = 100 * hour;
@@ -27,6 +29,17 @@ const labels = { spend: "Spend", approvals: "Approvals", todo: "Decisions", brai
 const mcp = value => s => { s.live.mcp = value; }, gateway = value => s => { Object.assign(s.live.gateway, value); }, check = (id, value) => s => { value ? s.report.checks.set(id, value) : s.report.checks.delete(id); };
 const section = (id, value) => s => { s.overview[id] = value; }, probe = value => s => { gateway({ state: "unchecked" })(s); s.overview.spending = { state: "unsupported" }; check("gateway.session", value)(s); check("gateway.catalog", value)(s); };
 const budgets = (...list) => section("spending", { state: "ok", today: 1, month: 2, budgets: list.map(b => ({ name: "x", least: false, ...b })) });
+// This session's model, and what hepos says is left on the subscription for it and on others.
+const soon = new Date(now + 2 * hour).toISOString(), clock = new Date(now + 2 * hour).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const left = (provider, more, set = {}) => s => {
+  Object.assign(s.live.gateway, { id: "claude-opus-5.5", model: "claude-opus-5.5", ...set });
+  s.overview.spending = { state: "ok", today: 1, month: 2, budgets: [], limits: readSources([{ provider, name: { anthropic: "Claude" }[provider] ?? "ChatGPT", status: "active", limits: [{ kind: "window", window_seconds: 18000, models: "all", reading: "read", left_percent: 0, reached: true, resets_at: soon, ...more }] }]), ...(set.payer && { usage: { models: [{ model: "claude-opus-5.5", payer: set.payer }] } }) };
+};
+// The person's limit is used up, and so are quotas that do this then.
+const quotas = (...actions) => s => {
+  budgets({ own: true, used: 100 })(s);
+  s.overview.spending.limits = readSources([{ provider: "hepos", name: "hepos", status: "active", limits: actions.map(action => ({ kind: "quota", period: "month", action, reading: "read", left_percent: 0, reached: true })) }]);
+};
 const changedSettings = s => { gateway({ state: "unchecked" })(s); check("gateway.config", bad("configuration_changed"))(s); check("gateway.session", { state: "skipped", reason: "configuration_unconfirmed" })(s); };
 const none = value => gateway({ id: undefined, model: undefined, provider: undefined, ours: false, ...value }), stuck = other => ({ omp: "needs", pi: "needs", opencode: "needs", "claude-code": other });
 const elsewhere = [undefined, "unavailable", "signed_out", "unsupported"];
@@ -36,7 +49,7 @@ const differs = state => ({ state, reason: state === "ok" ? "authenticated" : "l
 const table = [
   ["hepm", "connected", mcp({ state: "connected", tools: 1 }), "fine"], ["hepm", "connected 59 min ago", mcp({ state: "connected", tools: 1, at: now - hour + 60_000 }), "fine"],
   ["hepm", "connected an hour ago", mcp({ state: "connected", tools: 1, at: now - hour }), "unchecked"], ["hepm", "connected at the latest an hour ago", mcp({ state: "connected", tools: 1, since: now - hour }), "unchecked"],
-  ["hepm", "connecting", mcp({ state: "connecting" }), "checking"], ["hepm", "signed out", mcp({ state: "signed_out" }), "needs"], ["hepm", "failed", mcp({ state: "failed" }), "needs"],
+  ["hepm", "servers to connect", section("mcp", { state: "ok", open: 2, more: false }), "fine"], ["hepm", "connecting", mcp({ state: "connecting" }), "checking"], ["hepm", "signed out", mcp({ state: "signed_out" }), "needs"], ["hepm", "failed", mcp({ state: "failed" }), "needs"],
   ["hepm", "turned off", mcp({ state: "off" }), "fine"], ["hepm", "another server", mcp({ state: "other" }), "needs"], ["hepm", "unknown", mcp({ state: "unknown" }), "unchecked"], ["hepm", "asked to reconnect", mcp({ state: "unknown", told: true, tools: 1 }), "unchecked"],
 
   ["gateway", "listed", gateway({ state: "ready" }), "fine"], ["gateway", "model not listed", gateway({ state: "ready", gone: true }), "needs"], ["gateway", "pending", gateway({ state: "pending" }), "checking"],
@@ -74,7 +87,14 @@ const table = [
   ["spend", "only requests without a price", section("spending", { state: "ok", budgets: [], unpriced: 3 }), "fine"], ["spend", "some requests without a price", section("spending", { state: "ok", budgets: [], month: 2, unpriced: 3 }), "fine"],
   ["spend", "an own budget with unknown use", budgets({ own: true, limit: 100 }), "fine"], ["spend", "a shared budget at 99%", budgets({ own: false, used: 99 }), "fine"],
   ["spend", "a shared budget used up", budgets({ own: false, used: 100 }, { own: true, used: 45 }), "fine", "A shared budget is used up"],
-  ["spend", "an own budget used up", budgets({ own: false, used: 100 }, { own: true, used: 100 }), "fine", "Your limit is reached"], ["spend", "close to an own budget", budgets({ own: true, used: 80 }), "fine", "Close to your limit"],
+  ["spend", "an own budget used up", budgets({ own: false, used: 100 }, { own: true, used: 100 }), "fine", "Your limit is reached"], ["spend", "this session's subscription used up", left("anthropic"), "fine", `Claude is used up until ${clock}`], ["spend", "used up, and paid with it before", left("anthropic", {}, { payer: "own_connection" }), "fine", `Claude is used up until ${clock}`],
+  // A subscription comes back by itself, so it is news. Only the one that this session's model is paid with is any.
+  ["spend", "used up, but hepos pays this model", left("anthropic", {}, { payer: "hepos" }), "fine"], ["spend", "used up, but this session does not use hepos", left("anthropic", {}, { ours: false }), "fine"],
+  ["spend", "a limit that moves to another model", quotas("fallback"), "fine", "Limit reached: another model may answer"], ["spend", "one of two limits refuses", quotas("fallback", "hard"), "fine", "Your limit is reached"],
+  ["spend", "another subscription used up", left("openai"), "fine"], ["spend", "used up for another model", left("anthropic", { models: "sonnet" }), "fine"],
+  ["spend", "a subscription nearly used up", left("anthropic", { left_percent: 1, reached: false }), "fine"], ["spend", "one that was never read", left("anthropic", { reading: "never", left_percent: null, reached: false, resets_at: null }), "fine"],
+  ["spend", "one that was reset since", left("anthropic", { resets_at: new Date(now - hour).toISOString() }), "fine"],
+  ["spend", "close to an own budget", budgets({ own: true, used: 80 }), "fine", "Close to your limit"],
   // The person changed what hep wrote. With an answer over it that is a fact on the row.
   ["gateway", "changed settings, no answer", s => { probe({ state: "skipped", reason: "configuration_unconfirmed" })(s); check("gateway.config", bad("configuration_changed"))(s); }, "unchecked"],
   // Spending answers to hep's own sign-in. Only the harness can still say that the Gateway uses that one, and no key.
@@ -329,4 +349,49 @@ test("a new row that does not say where it stands is named as not checked", () =
   const row = { id: "new", label: "New row", value: "All good", tone: "ok", group: "connections", detail: "" };
   assert.equal(describe({ ...healthy("omp"), extra: row }).headline, "Not checked: New row");
   assert.equal(describe({ ...healthy("omp"), extra: { ...row, health: "splendid" } }).headline, "Not checked: New row");
+});
+
+// What is left on a subscription and the MCP servers that wait came separately. Both are news, on rows of their own.
+const joint = (harness, server, waiting = 0) => {
+  const state = healthy(harness);
+  left("anthropic")(state);
+  state.overview.spending.limits.push(...readSources([{ provider: "openai", name: "ChatGPT", status: "active", limits: [{ kind: "window", window_seconds: 18000, models: "all", reading: "read", left_percent: 9, reached: false, resets_at: soon }] }]));
+  section("mcp", { state: "ok", open: 2, more: true })(state);
+  section("approvals", { state: "ok", waiting, more: false, items: [] })(state);
+  if (harness === "claude-code") state.live.gateway.state = "ready";
+  mcp(server)(state);
+  return describe(state);
+};
+for (const harness of Object.keys(targets)) {
+  test(`a used-up subscription and MCP servers that wait do not hide each other in ${harness}`, () => {
+    const used = `Claude is used up until ${clock}`;
+    for (const [server, headline, value, tone] of [
+      [{ state: "connected", tools: 14 }, used, /^14 tools.* · 2\+ to connect$/, "wait"], [{ state: "connecting" }, used, /^Connecting/, "busy"], [{ state: "unknown" }, used, /./, "off"],
+      [{ state: "signed_out" }, "1 thing needs you", /^Signed out/, undefined],
+    ]) {
+      const { headline: said, items } = joint(harness, server), [spend] = items, row = items.find(({ id }) => id === "hepm");
+      assert.equal(said, headline, server.state);
+      assert.match(row.value, value);
+      if (tone) assert.equal(row.tone, tone);
+      assert.deepEqual([spend.id, spend.spending.left.map(({ text }) => text[1].join(""))], ["spend", ["Claude used up", "ChatGPT 9%"]], server.state);
+    }
+    assert.equal(joint(harness, { state: "connected", tools: 14 }, 2).headline, "1 thing needs you", "servers that can wait are not counted");
+  });
+}
+
+test("the first screen holds together at every size, with what is left and servers that wait", () => {
+  const cells = s => [...s].length, { hub, pane } = layout(cells, { sign: s => `${s} ` });
+  for (const harness of ["omp", "claude-code"]) for (const waiting of [0, 2]) {
+    const model = { hub: joint(harness, { state: "connected", tools: 14 }, waiting) }, { items } = model.hub;
+    for (const { id, label } of items) for (let width = 40; width <= 104; width += 8) for (let height = harness === "omp" ? 6 : 3; height <= 28; height++) {
+      const rows = (harness === "omp" ? hub : pane)({ ...model, focus: id }, width, height), lines = rows.map(({ line }) => line.map(([s]) => s).join("").trimEnd()), where = `${harness} ${width}x${height}, ${id}`;
+      assert.ok(lines.length <= height && lines.every(line => cells(line) <= width), `${where}: fits`);
+      assert.ok(rows.some(row => row.on && row.id === id) && lines.some(line => line.startsWith("›") && line.includes(label)), `${where}: shows the row that the keys act on`);
+      if (height >= 6) assert.match(lines.at(-1), /⏎ \S.* Esc Close$/, `${where}: ends in its keys`);
+      const shows = lines.some(line => / Left +Claude used up/.test(line)), ids = rows.map(row => row.id).filter(Boolean), folded = lines.some(line => /: nothing to do|, .*…/.test(line));
+      if (shows) assert.ok(folded || items.every(item => ids.includes(item.id)), `${where}: not in the place of a row`);
+      if (height >= 24) assert.ok(shows && lines.some(line => /2\+ to connect/.test(line)), `${where}: both are there with room`);
+      if (id === "spend" && height >= 11) assert.ok(lines.some(line => /2\+ to connect/.test(line)), `${where}: servers that wait are never folded away`);
+    }
+  }
 });

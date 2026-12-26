@@ -1,0 +1,7 @@
+{
+  "name": "hep-qa-claude-code",
+  "description": "hepos for Claude Code. It does nothing in Grok Build, which has its own: grok plugin install 'hepdevorg/hep-plugins#grok/hep-qa' --trust",
+  "hooks": "./.grok-plugin/none.json",
+  "mcpServers": "./.grok-plugin/none.json",
+  "skills": []
+}

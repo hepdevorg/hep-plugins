@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { optIn, recall } from './task-recall.mjs';
@@ -91,7 +91,29 @@ async function written({ source, prompt, cwd }) {
     !await scheduled(prompt, cwd);
 }
 
-if (process.argv[2] === 'copilot') {
+// What the person last typed, from the end of Grok Build's transcript: its tool events do not have it.
+async function lastPrompt(path) {
+  const file = await open(path);
+  try {
+    const { size } = await file.stat();
+    const { buffer, bytesRead } = await file.read({ buffer: Buffer.alloc(Math.min(size, 4 * 1024 * 1024)), position: Math.max(0, size - 4 * 1024 * 1024) });
+    for (const line of buffer.toString('utf8', 0, bytesRead).split('\n').reverse()) {
+      if (!line.startsWith('{"role":"user"')) continue;
+      const text = JSON.parse(line).message.content.map(part => part.text ?? '').join('\n');
+      const typed = /<user_query>\n?([\s\S]*?)\n?<\/user_query>/.exec(text);
+      if (typed) return typed[1];
+    }
+  } finally {
+    await file.close();
+  }
+}
+
+if (process.argv[2] === 'grok') {
+  const task = process.argv[3] === 'task';
+  const text = task ? event?.toolInput?.prompt : await lastPrompt(event?.transcript_path).catch(() => undefined);
+  const references = await recall(event?.cwd, text, { subagent: task });
+  process.stdout.write(references ? JSON.stringify(references).slice(1, -1) : '', () => process.exit(0));
+} else if (process.argv[2] === 'copilot') {
   // Copilot can send the expanded skill instructions instead of a user's task.
   if (typeof event?.prompt !== 'string' || event.agentId != null || event.agentType != null || event.parentAgentId != null ||
       /^The user explicitly invoked the "\/[^"]+" skill\b/.test(event.prompt) ||
