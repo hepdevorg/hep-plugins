@@ -1,0 +1,41 @@
+#!/bin/sh
+# Usage: answers claude <pid>          Claude Code's Stop and SessionStart hook
+#        answers omp <pid> <session>   omp's extension
+#
+# Waits, in the background, until a person answered in hepos Approvals something this session
+# proposed, and then starts the idle agent again. `hep approvals answers --wait` does the waiting: it
+# says who answered what, never what they wrote, and ends with the harness or with its session.
+#
+# Claude Code starts an idle session again when an asyncRewake hook exits 2, and shows the agent its
+# error output. A hep that doesn't know the command exits 2 as well, and so does a broken script. So this one
+# exits 10 when there is a note, and only the hook's own command makes that a 2.
+# In omp the note and hep's own status go to the extension.
+umask 077
+read -r env < "${0%/*}/../env" || exit 0
+case $env in prod | qa) ;; *) exit 0 ;; esac
+harness=${1:-} process=${2:-}
+if [ "$harness" = omp ]; then
+  session=${3:-}
+else
+  session=$(grep -oE '"session_id":[[:space:]]*"[A-Za-z0-9-]+"' | head -n 1)
+  session=${session%\"} session=${session##*\"}
+fi
+case $session in '' | *[!A-Za-z0-9-]*) exit 0 ;; esac
+case $process in '' | *[!0-9]*) exit 0 ;; esac
+
+# hep keeps one file for each session that proposed something. Most have none, and cost nothing here.
+# Without one, a listener of the session this process showed before (/clear, /resume) must end.
+sessions=${XDG_STATE_HOME:-$HOME/.local/state}/hep/approvals/sessions
+found=''
+for file in "$sessions"/*-"$session".json; do [ ! -e "$file" ] || found=1; done
+if [ -z "$found" ]; then
+  rm -f "$sessions/process-$process-$env"*
+  exit 0
+fi
+
+if command -v hep > /dev/null 2>&1; then hep=hep; elif [ -x "$HOME/.local/bin/hep" ]; then hep=$HOME/.local/bin/hep; else exit 0; fi
+set -- approvals answers --wait --session "$session" --while "$process" --env "$env"
+[ "$harness" != omp ] || exec "$hep" "$@" 2> /dev/null
+note=$("$hep" "$@" 2> /dev/null) && [ -n "$note" ] || exit 0
+printf 'hepos Approvals: %s\n' "$note" >&2
+exit 10
