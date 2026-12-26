@@ -267,7 +267,7 @@ test("this session is counted by model from the harness's records and kept apart
   assert.deepEqual(usage.models.map(m => [m.name, m.ours, m.input, m.cached, m.output]), [["gpt", true, 1000, 0, 50], ["opus", false, 200, 180, 10]]);
   assert.deepEqual([usage.input, usage.cached, usage.output, usage.cost], [1200, 180, 60, .5]);
   const [spend] = hub({}, { session: usage }).items;
-  assert.deepEqual(spend.session, ["1.2k in · 60 out · $0.50+ · partly hepos", "1.2k in · $0.50+ · partly hepos"]);
+  assert.deepEqual(spend.session, ["1.2k in · 60 out · $0.50+ · partly hepos", "1.2k in · $0.50+ · partly hepos", "$0.50+ · partly hepos", "$0.50+"]);
   assert.match(hub({}, { session: { ...usage, models: usage.models.filter(m => m.ours) } }).items[0].session[0], /\$0\.50\+$/);
   assert.equal(spend.value, "Month: charged by hepos $45.60");
   assert.equal(sessionUsage({ getEntries: () => [] }, "hep"), undefined);
