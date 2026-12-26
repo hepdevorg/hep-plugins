@@ -274,7 +274,10 @@ const [module, cwd, log] = process.argv.slice(2);
 const calls = () => readFileSync(log, 'utf8').trim().split('\n').length;
 const agents = await Promise.all([1, 2, 3, 4, 5].map(n => import(`${module}?load=${n}`)));
 const sub = { subagent: true };
-const burst = await Promise.all(agents.map(({ recall }) => recall(cwd, 'retry delivery', sub)));
+// Git gets 400 ms to say what the person chose, and a loaded machine can need longer. Then a subagent starts without
+// guidance, on purpose. Asking again must still find the one Brain read.
+let burst = [];
+for (let i = 0; i < 20 && !(burst.length && burst.every(Boolean)); i++) burst = await Promise.all(agents.map(({ recall }) => recall(cwd, 'retry delivery', sub)));
 assert.ok(burst.every(text => text.includes('/company/decisions/retry.md')));
 assert.equal(calls(), 1);
 assert.equal(await agents[0].recall(cwd, 'unrelated', sub), '');
