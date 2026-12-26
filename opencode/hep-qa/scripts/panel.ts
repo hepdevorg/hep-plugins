@@ -41,19 +41,23 @@ export async function copy(text: string, signal: AbortSignal, terminalCopy?: (te
 // What the panel does on this computer.
 export const local = { hep: { askHep, brainWorkspace, brainWorkspaceId, guardsWorkspace, runHep, startHep }, diagnose, checkout, delay };
 
+// The cells of a line that fit Tern's sheet. omp tells the panel the width of the whole terminal, and Tern cuts what is
+// longer. The sheet is 684px wide inside, times the interface's font size / 13; a cell is about 0.6 of the terminal's.
+// So with one font size for both it holds 87 cells, and 68 while the terminal's is up to a quarter larger, even where
+// Tern rounds a cell up.
+const sheet = 66;
+
 export function registerPanel<C extends PanelContext>(host: PanelHost<C>, name: string, target: Target, actions: Actions<C>,
   measure: () => Promise<(s: string) => number>, extras: Extras<C>) {
   return createPanel(host, name, target, actions, {
     ...local, copy: (text, signal) => copy(text, signal, actions.terminalCopy),
     async show({ ui }) {
-      const cells = await measure();
+      const [cells, tern] = await Promise.all([measure(), extras.inTern?.()]);
       if (!ui.custom) return;
-      // In Tern omp draws an overlay in a sheet of its own, narrower than the width it tells the panel, and cuts every
-      // long line there. Its full page has the width it tells. No variable says whether Tern draws: WSL gets none of
-      // Tern's, and omp can fall back to plain rows. There an overlay would leave the transcript above the panel.
-      return (model, signal) => ui.custom!(view(model, cells, signal), target.harness === "pi"
-        ? { signal, overlay: true, overlayOptions: { width: "100%", anchor: "bottom-center" } }
-        : { signal, overlay: true, fullscreen: true });
+      if (target.harness === "pi") return (model, signal) => ui.custom!(view(model, cells, signal), { signal, overlay: true, overlayOptions: { width: "100%", anchor: "bottom-center" } });
+      // Tern draws an overlay as a sheet of its own over the chat. omp's plain rows would leave the transcript above
+      // the panel, so there it takes the screen.
+      return (model, signal) => ui.custom!(view(model, cells, signal, tern ? sheet : undefined), { signal, overlay: true, ...(!tern && { fullscreen: true }) });
     },
   }, extras);
 }

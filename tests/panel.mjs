@@ -98,17 +98,24 @@ exit 0
     ctx, root, put, notices, opened, status, drawn, shown, until, press, focus, reset, yes: () => press("up", "enter"), pages: () => existsSync(join(cwd, "pages")) ? readFileSync(join(cwd, "pages"), "utf8").trim().split("\n").length : 0,
     bin: (name, script) => writeFileSync(join(bin, name), script.replaceAll("$d", cwd), { mode: 0o700 }), size: (cols, rows) => { size = { cols, rows }; },
     has: name => existsSync(join(cwd, name)), log: () => { try { return readFileSync(join(cwd, "log"), "utf8"); } catch { return ""; } },
-    open: (args = "") => { const done = command.handler(args, ctx); return done; }, isOpen: () => component !== undefined,
+    open: (args = "") => { const done = command.handler(args, ctx); return done; }, isOpen: () => component !== undefined, component: () => component,
     get prompt() { return prompt; }, set prompt(s) { prompt = s; },
   };
 }
 
-test("omp draws the panel as a full page, also where nothing names Tern", async t => {
+test("Tern draws the panel in its own sheet, where every line fits; omp's plain rows give it the screen", async t => {
   const pi = { harness: "pi", environment: "qa", provider: "hep-qa-infra", server: "hepm-qa" }, wide = { overlay: true, overlayOptions: { width: "100%", anchor: "bottom-center" } };
-  for (const [target, options] of [[omp, { overlay: true, fullscreen: true }], [pi, wide]]) {
-    const f = fixture(t, { target }), done = f.open();
-    await f.until(/Connections/); f.press("esc"); await done;
-    assert.deepEqual(f.drawn, [options], target.harness);
+  const longest = f => Math.max(...f.shown().split("\n").map(line => width(line.trimEnd())));
+  for (const [target, tern, options, most] of [[omp, true, { overlay: true }, 68], [omp, false, { overlay: true, fullscreen: true }, 97], [omp, undefined, { overlay: true, fullscreen: true }, 97], [pi, undefined, wide, 97]]) {
+    const f = fixture(t, { target, extras: { inTern: tern === undefined ? undefined : async () => tern } }), done = f.open();
+    f.size(200, 40);
+    await f.until(/Brain +128/);
+    const hub = longest(f);
+    await f.focus("Spend"); f.press("right"); await f.until(/› .*Spend/);
+    // The rows' highlight fills the line, so the main page uses all the room there is.
+    assert.ok(hub <= most && longest(f) <= most && f.component().render(200).some(line => width(line) === (most === 68 ? 67 : 97)), `${target.harness} ${tern}: ${hub}, ${longest(f)}`);
+    f.press("esc"); await f.until(/Connections/); f.press("esc"); await done;
+    assert.deepEqual(f.drawn, [options], `${target.harness} ${tern}`);
   }
 });
 
