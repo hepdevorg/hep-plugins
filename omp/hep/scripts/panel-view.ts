@@ -111,7 +111,7 @@ export function screen(model: Model, cells: Cells, ink: Pick<Ink, "sign">, termi
   };
 }
 
-export function view(model: Model, cells: Cells, signal: AbortSignal): Factory {
+export function view(model: Model, cells: Cells, signal: AbortSignal, most = 96): Factory {
   return (terminal, theme, keys, done) => {
     const ink = inks(theme);
     const close = () => done("close");
@@ -131,7 +131,7 @@ export function view(model: Model, cells: Cells, signal: AbortSignal): Factory {
         if (cols < 28) return [fit("Widen the panel · Esc Close", cols, cells)];
         return safely(model, () => {
           const tall = terminal.size?.().rows ?? terminal.terminal?.rows ?? 24;
-          return rows(Math.min(cols - 2, 96), Math.max(5, tall - 3, Math.min(tall, 8))).map(({ line, on }) => ` ${on ? ink.selected(ink.line(line)) : ink.line(line)}`);
+          return rows(Math.min(cols - 2, most), Math.max(5, tall - 3, Math.min(tall, 8))).map(({ line, on }) => ` ${on ? ink.selected(ink.line(line)) : ink.line(line)}`);
         }, [""]);
       },
     };

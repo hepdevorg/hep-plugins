@@ -508,7 +508,7 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
     my ($module, $file) = $harness eq 'opencode' ? ('opencode.ts', 'server.ts') : ('extension.ts', "$plugin.ts");
     spew("$out/$file", render(slurp("$src/$module"), \%vars, \%conditions, \%skills, "src/$module"));
     spew("$out/tui.ts", render(slurp("$src/opencode-tui.ts"), \%vars, \%conditions, \%skills, 'src/opencode-tui.ts')) if $harness eq 'opencode';
-    for my $part (qw(brain-file brain-setup browser checkout clipboard diagnostics hep-tools hub ink limits mcp-search openers panel panel-layout panel-state panel-steps panel-view report session-usage spend-view), $harness eq 'omp' ? qw(arena lesson) : (), "$harness-live") {
+    for my $part (qw(brain-file brain-setup browser checkout clipboard diagnostics hep-tools hub ink limits mcp-search openers panel panel-layout panel-state panel-steps panel-view report session-usage spend-view), $harness eq 'omp' ? qw(arena lesson native-view) : (), "$harness-live") {
       spew("$out/scripts/$part.ts", slurp("$src/scripts/$part.ts"));
     }
   }

@@ -89,10 +89,12 @@ export function summary({ today, total, partial, budgets: [budget], left, calm }
   return lines;
 }
 
+// What is left at hepos says the same as the budgets, and more.
+export const budgetsOf = ({ budgets, limits }: Spending) => limits?.sources.some(({ hepos, limits }) => hepos && limits.some(({ kind }) => kind === "quota" || kind === "budget")) ? [] : budgets;
+
 // height is that of the screen: the year is only for one with room to spare.
-export function table({ today, total, models, budgets: all, notes, limits, year, calm }: Spending, told: Role, room: number, height: number, cells: Cells, ink: Pick<Ink, "sign">): Line[] {
-  // What is left at hepos says the same as the budgets, and more.
-  const budgets = limits?.sources.some(({ hepos, limits }) => hepos && limits.some(({ kind }) => kind === "quota" || kind === "budget")) ? [] : all, tone = calm ? "ok" : told;
+export function table(spending: Spending, told: Role, room: number, height: number, cells: Cells, ink: Pick<Ink, "sign">): Line[] {
+  const { today, total, models, notes, limits, year, calm } = spending, budgets = budgetsOf(spending), tone = calm ? "ok" : told;
   const rows = [today, total, ...models];
   const paid = rows.map(r => r?.hepos), other = rows.map(r => r?.byok);
   const mark = ink.sign(signs.company!) || "* ";

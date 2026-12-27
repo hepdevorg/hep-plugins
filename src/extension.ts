@@ -272,6 +272,12 @@ export default function hepSessionStart(host: HostAPI): void {
     const omp = await import("@oh-my-pi/pi-tui/text/width").catch(() => undefined) as { visibleWidth?(s: string): number } | undefined;
     return omp?.visibleWidth ?? ((s: string) => Bun.stringWidth(s));
   };
+  // Only omp knows whether Tern answered it. No variable says so: WSL gets none of Tern's.
+  const inTern = async () => {
+    // @ts-ignore: resolved by omp at run time
+    const omp = await import("@oh-my-pi/pi-tui").catch(() => undefined) as { nativeRendering?(): boolean } | undefined;
+    return omp?.nativeRendering?.() === true;
+  };
   // Discovery cannot renew expired access. A successful assistant message
   // means omp has usable credentials again. Repair only this stale catalog,
   // once per outage, off the response path and without replaying inference.
@@ -313,6 +319,8 @@ export default function hepSessionStart(host: HostAPI): void {
   }, ompActions(host, "{{provider}}", "{{hepm}}", "{{hepm_url}}"), measure, {
     arena,
     lesson: saveLesson("{{plugin}}", "{{env}}", brainConfig, ctx => ((ctx as LiveContext).modelRegistry?.getProviderModels?.("{{provider}}") ?? []).map(m => m.id)),
+    inTern,
+    native: () => import("./scripts/native-view.ts").then(({ load }) => load()).catch(() => undefined),
 {{else}}
   }, actions, measure, {
     beforeReload: ctx => reloads.add(ctx.sessionManager),

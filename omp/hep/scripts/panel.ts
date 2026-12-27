@@ -7,6 +7,7 @@ import { asksTmux, clipboardTools, remote, type Copied } from "./clipboard.ts";
 import { askHep, brainWorkspace, brainWorkspaceId, diagnose, guardsWorkspace, runHep, startHep } from "./diagnostics.ts";
 import { createPanel, type Actions, type Extras, type PanelContext as Context, type PanelHost } from "./panel-steps.ts";
 import type { Target } from "./panel-state.ts";
+import type { Model } from "./panel-layout.ts";
 import { view, type Custom } from "./panel-view.ts";
 
 export type { Actions, Control, Extras, Lesson, PanelHost, Saved } from "./panel-steps.ts";
@@ -41,19 +42,33 @@ export async function copy(text: string, signal: AbortSignal, terminalCopy?: (te
 // What the panel does on this computer.
 export const local = { hep: { askHep, brainWorkspace, brainWorkspaceId, guardsWorkspace, runHep, startHep }, diagnose, checkout, delay };
 
+// The cells of a line that fit Tern's sheet. omp tells the panel the width of the whole terminal, and Tern cuts what is
+// longer. The sheet is 684px wide inside, times the interface's font size / 13; a cell is about 0.6 of the terminal's.
+// So with one font size for both it holds 87 cells, and 68 while the terminal's is up to a quarter larger, even where
+// Tern rounds a cell up.
+const sheet = 66;
+// What the sheet's margins take of a narrow window, in cells: more the larger the interface's font is beside the terminal's.
+const margins = 6;
+type Rows = ReturnType<typeof view>;
+const sheeted = (rows: Rows): Rows => (...host) => { const drawn = rows(...host); return { ...drawn, render: width => drawn.render(width - margins) }; };
+// Draws the panel with the terminal's own elements. The rows keep what a key does.
+export type Native = (model: Model, rows: Rows) => Rows;
+
 export function registerPanel<C extends PanelContext>(host: PanelHost<C>, name: string, target: Target, actions: Actions<C>,
-  measure: () => Promise<(s: string) => number>, extras: Extras<C>) {
+  measure: () => Promise<(s: string) => number>, extras: Extras<C> & { native?(): Promise<Native | undefined> }) {
   return createPanel(host, name, target, actions, {
     ...local, copy: (text, signal) => copy(text, signal, actions.terminalCopy),
     async show({ ui }) {
-      const cells = await measure();
+      const [cells, tern, native] = await Promise.all([measure(), extras.inTern?.(), extras.native?.()]);
       if (!ui.custom) return;
-      // In Tern omp draws an overlay in a sheet of its own, narrower than the width it tells the panel, and cuts every
-      // long line there. Its full page has the width it tells. No variable says whether Tern draws: WSL gets none of
-      // Tern's, and omp can fall back to plain rows. There an overlay would leave the transcript above the panel.
-      return (model, signal) => ui.custom!(view(model, cells, signal), target.harness === "pi"
-        ? { signal, overlay: true, overlayOptions: { width: "100%", anchor: "bottom-center" } }
-        : { signal, overlay: true, fullscreen: true });
+      if (target.harness === "pi") return (model, signal) => ui.custom!(view(model, cells, signal), { signal, overlay: true, overlayOptions: { width: "100%", anchor: "bottom-center" } });
+      // Tern draws an overlay as a sheet of its own over the chat. omp's plain rows would leave the transcript above
+      // the panel, so there it takes the screen.
+      return (model, signal) => {
+        if (!tern) return ui.custom!(view(model, cells, signal), { signal, overlay: true, fullscreen: true });
+        const rows = sheeted(view(model, cells, signal, sheet));
+        return ui.custom!(native?.(model, rows) ?? rows, { signal, overlay: true });
+      };
     },
   }, extras);
 }

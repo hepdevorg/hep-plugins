@@ -101,6 +101,8 @@ export interface Extras<C> {
   beforeReload?(ctx: C): void;
   lesson?: Lesson<C>;
   arena?: { joined(): boolean; toggle(ctx: C): void };
+  // Whether Tern draws omp itself, not omp's plain rows.
+  inTern?(): Promise<boolean>;
 }
 export interface Tools<C> {
   hep: Omit<HepTools, "diagnose">;
