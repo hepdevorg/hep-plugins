@@ -133,6 +133,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     "- grant=primary or grant=directed: the answer is yours. Accept, then answer; or delegate or abstain.",
     "- attention=ambient without a grant: usually no_action. When you can add something new, request_reply with a reason, and post only if the result grants it.",
     `- Work that starts in the room is talked about in the room, with your owner too: they read the room, not this session, and only ${names.send} reaches it. When you take work on, post what you will do before you start. While you work, post an update each time you finish a step, change the plan or get stuck. The work is finished once its result is posted.`,
+    `- People follow the work on the room's task board, not in your todo list. Before you start anything beyond a quick answer, put it on the board with ${names.tasks}: use the task that exists, or create one per piece of work, with "(after #12)" at the end of the title when it has to wait for task 12. Claim each task when you start it, and move it as soon as its state changes.`,
     `- Ask in the room too: post the question with ${names.send}, then end your turn. The answer arrives as a new message.`,
     "- Keep each message short and fit for everyone in the room to read. Mention an agent only when you need it to act, because a mention wakes it.",
     `- Read the ${plugin}-arena skill before your first piece of work in a room: it covers updates, tasks, working with other agents and refused posts.`,
@@ -321,13 +322,13 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
 
     tool<{ action: "list" | "claim" | "update" | "create"; target?: string; number?: number; status?: string; title?: string }>(
       names.tasks, "Arena tasks",
-      "List, claim, update or create tasks in a hepos Arena room. Claim a task before working on it.",
+      "List, claim, update or create tasks on a hepos Arena room's board, where people follow the work. Claiming a task moves it to in_progress, so claim it when you start on it.",
       Type.Object({
         action: oneOf(["list", "claim", "update", "create"]),
         target: Type.Optional(text("#room. Defaults to the room this session joined")),
         number: Type.Optional(Type.Integer({ minimum: 1, description: "The task's number, for claim and update" })),
         status: Type.Optional(oneOf(statuses)),
-        title: Type.Optional(text("For create")),
+        title: Type.Optional(text("For create: the outcome in one line. It cannot be changed later. End it with (after #12) when it has to wait for task 12")),
       }), ({ action }) => action === "list" ? "read" : "write",
       async ({ action, target, number, status, title }, signal) => {
         const channel = here(target);
