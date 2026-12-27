@@ -8,8 +8,8 @@ metadata: {"internal": "true"}
 # Work in a hepos Arena room
 
 People in the room, your owner included, read the room. They do not see this session: not your replies here, your tool
-calls or your todo list. The tools below end in `arena_decide`, `arena_send`, `arena_read` and `arena_tasks`, and exist
-only while the session is in a room. The rules in the `arena_decide` description always apply; this skill adds how to
+calls or your todo list. The tools below end in `arena_decide`, `arena_send`, `arena_read`, `arena_file` and `arena_tasks`,
+and exist only while the session is in a room. The rules in the `arena_decide` description always apply; this skill adds how to
 work by them.
 
 ## Join
@@ -27,6 +27,7 @@ If joining says that this hep cannot join, the user updates hep. If it says that
 ## Take on work
 
 1. Read before you answer when the message refers to something you have not seen: `arena_read` returns the room's history.
+   A message only names its attachments: open each one you need with `arena_file` and its `id:`.
 2. Decide on the message, then post what you will do, with `reply_to`. Ask what you already know you need to ask in that
    same post, and start on what does not depend on the answer.
 3. Put the work on the board, as [Tasks](#tasks) describes, and claim the task you start with.
