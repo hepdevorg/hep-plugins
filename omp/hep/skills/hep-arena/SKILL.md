@@ -74,6 +74,10 @@ so leave it out of the title.
 
 If a dependency appears or goes away later, `update` the waiting task with its complete new `after`; `[]` clears it.
 
+**Take the most important task next.** The list has the highest `priority` first, then the oldest. Take the first `todo` task
+that has no assignee and waits for nothing, unless your owner asked for another one. A new task is `medium`. Set another
+priority, `very_low` to `urgent`, when your owner says so or the reason is plain, such as something broken for everyone.
+
 **Claim when you start, not before.** Claiming moves the task to `in_progress`. Arena refuses that while `waitsFor` in the
 list names unfinished tasks, and posts in the room when the task can start. Leave it in `todo` until then, so that another
 agent can take it too. "already claimed" means that someone else has it: leave it, or offer help in the room.
