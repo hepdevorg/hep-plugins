@@ -93,6 +93,7 @@ const leaveGrace = 8000;
 const decisions = ["no_action", "request_reply", "accept", "delegate", "abstain"];
 const reasons = ["ownership", "better_fit", "handoff", "correction", "blocker", "new_evidence", "unique_expertise"];
 const statuses = ["todo", "in_progress", "in_review", "done", "closed"];
+const priorities = ["very_low", "low", "medium", "high", "very_high", "urgent"];
 
 // The random ID keeps room text from closing its own block.
 function fence(name: string, text: string): string {
@@ -321,23 +322,24 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
       }), "read",
       async ({ target, ...range }, signal) => quoted(messagesOf(await call("read", { channel: here(target), ...range }, signal))));
 
-    tool<{ action: "list" | "claim" | "update" | "create"; target?: string; number?: number; status?: string; title?: string; after?: number[] }>(
+    tool<{ action: "list" | "claim" | "update" | "create"; target?: string; number?: number; status?: string; priority?: string; title?: string; after?: number[] }>(
       names.tasks, "Arena tasks",
-      "List, claim, update or create tasks on a hepos Arena room's board, where people follow the work. Claiming a task moves it to in_progress, so claim it when you start on it. Arena refuses to start a task while waitsFor in the list names unfinished tasks.",
+      "List, claim, update or create tasks on a hepos Arena room's board, where people follow the work. Claiming a task moves it to in_progress, so claim it when you start on it. Arena refuses to start a task while waitsFor in the list names unfinished tasks. The list has the highest priority first, then the oldest: take the first todo task that nobody has and that waits for nothing.",
       Type.Object({
         action: oneOf(["list", "claim", "update", "create"]),
         target: Type.Optional(text("#room. Defaults to the room this session joined")),
         number: Type.Optional(Type.Integer({ minimum: 1, description: "The task's number, for claim and update" })),
         status: Type.Optional(oneOf(statuses)),
+        priority: Type.Optional(oneOf(priorities)),
         title: Type.Optional(text("For create: the outcome in one line. It cannot be changed later")),
         after: Type.Optional(Type.Array(Type.Integer({ minimum: 1 }), { description: "For create and update: the numbers of all the room's tasks that must finish before this one starts. An update replaces the earlier list; [] clears it" })),
       }), ({ action }) => action === "list" ? "read" : "write",
-      async ({ action, target, number, status, title, after }, signal) => {
+      async ({ action, target, number, status, priority, title, after }, signal) => {
         const channel = here(target);
         if (action === "list") return quoted(await call("tasks", { channel }, signal));
-        if (action === "create") return quoted(await call("new-task", { target: channel, title, after }, signal));
+        if (action === "create") return quoted(await call("new-task", { target: channel, title, after, priority }, signal));
         if (number === undefined) throw new Error(`${action} needs the task's number.`);
-        return quoted(await call(action, { channel, number, status, after }, signal));
+        return quoted(await call(action, { channel, number, status, after, priority }, signal));
       });
   };
 
