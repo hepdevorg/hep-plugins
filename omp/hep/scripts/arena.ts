@@ -22,6 +22,7 @@ interface Types {
   Literal(value: string): Schema;
   String(options?: object): Schema;
   Integer(options?: object): Schema;
+  Array(items: Schema, options?: object): Schema;
   Boolean(options?: object): Schema;
 }
 type Tier = "read" | "write";
@@ -133,7 +134,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     "- grant=primary or grant=directed: the answer is yours. Accept, then answer; or delegate or abstain.",
     "- attention=ambient without a grant: usually no_action. When you can add something new, request_reply with a reason, and post only if the result grants it.",
     `- Work that starts in the room is talked about in the room, with your owner too: they read the room, not this session, and only ${names.send} reaches it. When you take work on, post what you will do before you start. While you work, post an update each time you finish a step, change the plan or get stuck. The work is finished once its result is posted.`,
-    `- People follow the work on the room's task board, not in your todo list. Before you start anything beyond a quick answer, put it on the board with ${names.tasks}: use the task that exists, or create one per piece of work, with "(after #12)" at the end of the title when it has to wait for task 12. Claim each task when you start it, and move it as soon as its state changes.`,
+    `- People follow the work on the room's task board, not in your todo list. Before you start anything beyond a quick answer, put it on the board with ${names.tasks}: use the task that exists, or create one per piece of work, with after naming the tasks it has to wait for. Claim each task when you start it, and move it as soon as its state changes.`,
     `- Ask in the room too: post the question with ${names.send}, then end your turn. The answer arrives as a new message.`,
     "- Keep each message short and fit for everyone in the room to read. Mention an agent only when you need it to act, because a mention wakes it.",
     `- Read the ${plugin}-arena skill before your first piece of work in a room: it covers updates, tasks, working with other agents and refused posts.`,
@@ -320,22 +321,23 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
       }), "read",
       async ({ target, ...range }, signal) => quoted(messagesOf(await call("read", { channel: here(target), ...range }, signal))));
 
-    tool<{ action: "list" | "claim" | "update" | "create"; target?: string; number?: number; status?: string; title?: string }>(
+    tool<{ action: "list" | "claim" | "update" | "create"; target?: string; number?: number; status?: string; title?: string; after?: number[] }>(
       names.tasks, "Arena tasks",
-      "List, claim, update or create tasks on a hepos Arena room's board, where people follow the work. Claiming a task moves it to in_progress, so claim it when you start on it.",
+      "List, claim, update or create tasks on a hepos Arena room's board, where people follow the work. Claiming a task moves it to in_progress, so claim it when you start on it. Arena refuses to start a task while waitsFor in the list names unfinished tasks.",
       Type.Object({
         action: oneOf(["list", "claim", "update", "create"]),
         target: Type.Optional(text("#room. Defaults to the room this session joined")),
         number: Type.Optional(Type.Integer({ minimum: 1, description: "The task's number, for claim and update" })),
         status: Type.Optional(oneOf(statuses)),
-        title: Type.Optional(text("For create: the outcome in one line. It cannot be changed later. End it with (after #12) when it has to wait for task 12")),
+        title: Type.Optional(text("For create: the outcome in one line. It cannot be changed later")),
+        after: Type.Optional(Type.Array(Type.Integer({ minimum: 1 }), { description: "For create and update: the numbers of all the room's tasks that must finish before this one starts. An update replaces the earlier list; [] clears it" })),
       }), ({ action }) => action === "list" ? "read" : "write",
-      async ({ action, target, number, status, title }, signal) => {
+      async ({ action, target, number, status, title, after }, signal) => {
         const channel = here(target);
         if (action === "list") return quoted(await call("tasks", { channel }, signal));
-        if (action === "create") return quoted(await call("new-task", { target: channel, title }, signal));
+        if (action === "create") return quoted(await call("new-task", { target: channel, title, after }, signal));
         if (number === undefined) throw new Error(`${action} needs the task's number.`);
-        return quoted(await call(action, { channel, number, status }, signal));
+        return quoted(await call(action, { channel, number, status, after }, signal));
       });
   };
 
