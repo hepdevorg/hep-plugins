@@ -4,7 +4,7 @@
 import type { Hub, Item, Notice, Tone } from "./hub.ts";
 import { brandName, type Role } from "./ink.ts";
 import { activity, limitRows, spell, type Source, type Year } from "./limits.ts";
-import { matching, move, picksModel, safely, support, wording, type Model, type Option, type Page, type Search } from "./panel-layout.ts";
+import { asks, matching, move, picksModel, safely, support, wording, type Model, type Option, type Page, type Search } from "./panel-layout.ts";
 import type { Native } from "./panel.ts";
 import { budgetsOf, type Budget, type Costs, type Spending } from "./spend-view.ts";
 
@@ -197,7 +197,6 @@ export function nativeView({ jsx, signal }: Omp, model: Model, rows: Parameters<
     spending.year?.days.size ? year(spending.year) : null, note(model.hub.notice), bar([button("Back", "key:esc", false, "esc")], (page.options ?? []).map(o => button(o.label, `choose:${o.id}`, true, "enter")))];
 
   // ------------------------------------------------------------------ questions, lists, facts and work under way
-  const asks = (page: Page) => page.options?.some(o => o.id === "no") === true;
   const line = (words: string) => !words ? h("spacer", { size: "sm" }) : words === support ? text(undefined, quiet(words.slice(0, -1))) : /^(?:hep|claude) [a-z].* --/.test(words) ? text(undefined, [{ t: words, s: "code" }])
     // An identifier is there to compare. The name before it is what a person reads.
     : text(undefined, words.split(/( \([\da-f-]{36}\))/).flatMap((t, i) => i % 2 ? quiet(t) : brand(t)));
@@ -217,7 +216,8 @@ export function nativeView({ jsx, signal }: Omp, model: Model, rows: Parameters<
       few || busy ? null : options(page, list, on),
       note(model.hub.notice),
       bar([asks(page) ? null : button(busy ? "Cancel" : "Back", "key:esc", false, "esc"), address ? button("Show address", "key:a", false, "a") : null, address?.copied ? button("Copy again", "key:c", false, "c") : null],
-        busy ? [] : few ? list.map(o => button(o.label, `choose:${o.id}`, o === on, o === on ? "enter" : undefined)) : on ? [button("Choose", "key:enter", true, "enter")] : [])];
+        // Back on the left and on to the right, as the arrows go.
+        busy ? [] : few ? (asks(page) ? [...list.filter(o => o.id === "no"), ...list.filter(o => o.id !== "no")] : list).map(o => button(o.label, `choose:${o.id}`, o === on, o === on ? "enter" : o.id === "no" ? "esc" : undefined)) : on ? [button("Choose", "key:enter", true, "enter")] : [])];
   };
 
   // ------------------------------------------------------------------ the search for MCP servers

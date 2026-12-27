@@ -197,16 +197,17 @@ test("only the os of hepos and what it charged are green, in each mode, and NO_C
   assert.doesNotMatch(f.shown(), /\p{Emoji_Presentation}/u);
 });
 
-test("hepm signs in through OpenCode: Cancel first, the address in the clipboard, and Esc ends the attempt", async t => {
+test("hepm signs in through OpenCode: after a question, the address in the clipboard, and Esc ends the attempt", async t => {
   const f = await fixture(t);
   await f.ready();
   await f.key("return");
   await f.until(/Sign in to MCP\?/);
-  assert.match(f.shown(), /› +Cancel/);
-  await f.key("return");
+  assert.match(f.shown(), /› +Sign in/);
+  await f.key("return"); assert.match(f.shown(), /Sign in to MCP\?/);
+  await f.key("left");
   await f.until(/At a glance/);
   assert.deepEqual(f.app.calls, []);
-  const start = async () => { await f.key("return"); await f.until(/Sign in to MCP\?/); await f.key("up", "return"); await f.until(/The address is in your clipboard/); };
+  const start = async () => { await f.key("return"); await f.until(/Sign in to MCP\?/); await f.key("up", "down", "return"); await f.until(/The address is in your clipboard/); };
   await start();
   assert.equal(f.read("copy"), signIn);
   assert.doesNotMatch(f.shown(), /https:|private/);
@@ -236,7 +237,7 @@ test("Enter on a connected MCP searches, a press takes a server, and a server on
   await f.to("MCP");
   await f.key("return");
   await f.until(/MCP servers +Acme\n[^]*› ● Alpha +Connected/);
-  await f.key("tab", "home", "right");
+  await f.key("tab", "home");
   assert.match(f.shown(), /Search ▏/, "the name of a key is no text");
   f.box().onPaste({ bytes: new TextEncoder().encode("no\r\nsuch") });
   await f.until(/Search no such▏ *\n/);
@@ -266,13 +267,13 @@ test("the Gateway is set up and signed in to, and its row says what hepos answer
   assert.match(f.shown(), /› ▲ +Gateway +No model chosen +⏎ Set up/);
   await f.key("return");
   await f.until(/Set up hepos models\?/);
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
   await f.until(/OpenCode loads the models by itself/);
   await f.key("escape");
   // Nobody presses a key: OpenCode says that something changed.
   f.emit("integration.updated");
   await f.until(/No model chosen +⏎ Sign in/);
-  const start = async () => { await f.key("return"); await f.until(/Sign in to the Gateway\?/); await f.key("up", "return"); await f.until(/Confirm the code ABCD-EFGH in your browser/); };
+  const start = async () => { await f.key("return"); await f.until(/Sign in to the Gateway\?/); await f.key("up", "down", "return"); await f.until(/Confirm the code ABCD-EFGH in your browser/); };
   await start();
   f.app.attempts.a1.status = "failed";
   await f.until(/The sign-in did not finish/);
@@ -544,12 +545,12 @@ test("on another computer it runs no hep, reads no file and says what it cannot 
     await f.key("escape");
     // A browser here would come back to the wrong computer, so OpenCode's own dialogs do it.
     await f.to("MCP");
-    await f.key("return", "up", "return");
+    await f.key("return", "up", "down", "return");
     await sleep(20);
     await f.run();
     await f.to("Gateway");
     assert.match(f.shown(), /⏎ Sign in/);
-    await f.key("return", "up", "return");
+    await f.key("return", "up", "down", "return");
     await sleep(20);
     assert.deepEqual([f.app.dispatched, f.app.calls, f.log()], [["mcp.list", "provider.connect"], [], []], far);
   }
@@ -571,12 +572,13 @@ test("over SSH the sign-ins are OpenCode's own dialogs too, and hep still answer
     await f.to(row);
     await f.key("return");
     await f.until(words);
-    assert.match(f.shown(), /› +Cancel/);
-    await f.key("return");
+    assert.match(f.shown(), /\n +Cancel *\n/);
+    await f.key("return"); assert.match(f.shown(), words);
+    await f.key("escape");
     await f.until(/At a glance/);
   }
   assert.deepEqual([f.app.dispatched, f.app.calls], [[], []]);
-  await f.key("return", "up", "return");
+  await f.key("return", "up", "down", "return");
   await sleep(20);
   assert.deepEqual([f.app.dispatched, f.app.calls], [["provider.connect"], []]);
 });
@@ -662,7 +664,7 @@ test("hepm's row follows OpenCode's list, and an entry of the person's own is le
   await late.key("return");
   await late.until(/Sign in to MCP\?/);
   late.app.config = own({ type: "remote", url: "https://private.invalid/" });
-  await late.key("up", "return");
+  await late.key("up", "down", "return");
   await late.until(/Name taken by another server/);
   assert.deepEqual(late.app.calls, []);
   await late.key("escape");

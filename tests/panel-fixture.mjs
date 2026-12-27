@@ -87,7 +87,7 @@ exit 0
   const press = (...keys) => { for (const key of keys) component.handleInput({ up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", enter: "\r", esc: "\x1b" }[key] ?? key); };
   const focus = async label => { await until(/Connections/); for (let i = 0; i < 12 && !new RegExp(`› . ${label}`).test(shown()); i++) press("down"); await until(new RegExp(`› . ${label}`)); };
   return {
-    ctx, root, put, notices, opened, status, drawn, shown, until, press, focus, reset, yes: () => press("up", "enter"), pages: () => existsSync(join(cwd, "pages")) ? readFileSync(join(cwd, "pages"), "utf8").trim().split("\n").length : 0,
+    ctx, root, put, notices, opened, status, drawn, shown, until, press, focus, reset, yes: () => press("up", "down", "enter"), pages: () => existsSync(join(cwd, "pages")) ? readFileSync(join(cwd, "pages"), "utf8").trim().split("\n").length : 0,
     bin: (name, script) => writeFileSync(join(bin, name), script.replaceAll("$d", cwd), { mode: 0o700 }), size: (cols, rows) => { size = { cols, rows }; },
     has: name => existsSync(join(cwd, name)), log: () => { try { return readFileSync(join(cwd, "log"), "utf8"); } catch { return ""; } },
     open: (args = "") => { const done = command.handler(args, ctx); return done; }, isOpen: () => component !== undefined, component: () => component,

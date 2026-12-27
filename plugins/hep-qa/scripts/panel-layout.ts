@@ -49,6 +49,11 @@ export interface Page {
   search?: Search;
   busy?: boolean;
   index?: number;
+  // Going on here does something that cannot be taken back, although it is no question with a Cancel.
+  careful?: boolean;
+  // When it came up, or 0 once the person has moved on it, and when Enter was last pressed there.
+  opened?: number;
+  pressed?: number;
   // A question in the few lines that a pane can have: what it asks, with the most cells a name may take, and what
   // that does. Its other lines follow the choices there, or rest where they would say the same again.
   short?: { lead?(room: number, cells: Cells): string; effect: string; rest?: string[] };
@@ -100,6 +105,8 @@ export function matching(page: Page): Option[] {
 // What keys and presses do to the options of a page, in every harness.
 export function move(page: Page, by: number) {
   const { length } = matching(page), to = (page.index ?? 0) + by;
+  // Whoever moves has seen the page.
+  page.opened = 0;
   // There can be more after the last one, and that is no way back to the first.
   if (length > 1) page.index = page.search ? Math.max(0, Math.min(length - 1, to)) : (to + length) % length;
   page.search?.moved();
@@ -118,6 +125,16 @@ export function insert(page: Page | undefined, words: string): boolean {
 export function choose(page: Page, id = matching(page)[page.index ?? 0]?.id) {
   if (page.search) page.search.enter(id);
   else page.done(id);
+}
+export const asks = (page: Page) => page.options?.some(o => o.id === "no") === true;
+// Enter and the right arrow go on, and never back. A question starts on the answer that goes on, so an Enter that is
+// still held, or pressed twice, must not give it: the first repeat of a held key comes after up to 660 ms.
+export function forward(page: Page) {
+  const now = Date.now(), held = now - (page.pressed ?? 0) < 150;
+  page.pressed = now;
+  if (!page.search && !matching(page).length) return;
+  if ((asks(page) || page.careful) && page.opened && (held || now - page.opened < 700)) return;
+  choose(page);
 }
 
 // m does what Enter does on the Gateway's row, from every row. Without a step there it is no key.
@@ -382,9 +399,9 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
   };
   const question = (page: Page, width: number, height: number): Row[] => {
     const split = (s: string) => s ? broken(text(s), width, cells) : [""];
-    const { short, busy } = page, said = page.lines ?? [], asks = page.options?.some(o => o.id === "no");
+    const { short, busy } = page, said = page.lines ?? [];
     // A title says what is asked. On other pages the heading says what is known.
-    const lead = short?.lead ?? ((room: number) => fit(text(asks ? page.title : page.head ?? page.title), room, cells));
+    const lead = short?.lead ?? ((room: number) => fit(text(asks(page) ? page.title : page.head ?? page.title), room, cells));
     const aided = aid(page), does = aided || (short?.effect ?? said[0] ?? "");
     const effects = does ? split(does) : [];
     const rest: Line[] = page.spending ? table(page.spending, marks[page.tone ?? "ok"][1], width, height, cells, ink).map(line => clip(line, width, cells))

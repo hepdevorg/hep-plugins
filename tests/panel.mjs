@@ -421,8 +421,8 @@ test("m signs in or sets up first where the Gateway row needs that, once, and is
   const gateway = more => ({ ...connected, gateway: { ...connected.gateway, ...more } });
   const f = fixture(t, { live: gateway({ state: "signed_out" }), actions: { signInGateway: () => { asked++; return new Promise(() => {}); } } }), done = f.open();
   await f.focus("Approvals");
-  f.press("m", "m"); await f.until(/Sign in to the Gateway\?[^]*› +Cancel/);
-  f.press("up", "enter"); await f.until(/Starting the sign-in|Finish the sign-in/); f.press("m", "m");
+  f.press("m", "m"); await f.until(/Sign in to the Gateway\?[^]*\n +Cancel *\n/);
+  f.press("up", "down", "enter"); await f.until(/Starting the sign-in|Finish the sign-in/); f.press("m", "m");
   assert.equal(asked, 1);
   f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
   const none = fixture(t, { live: gateway({ state: "off" }) }), ended = none.open();
@@ -594,18 +594,21 @@ for (const [where, ssh, pages] of [["here", "", 1], ["over SSH", "10.0.0.1 1 10.
   f.press("esc"); await done;
 });
 
-test("a workspace switch needs a yes, and defaults to Cancel", async t => {
+test("a question starts on yes: Enter and → go on, Esc and ← go back, and a hurried Enter agrees to nothing", async t => {
   const f = fixture(t, { answer: null });
   const done = f.open("workspace");
   await f.until(/Signed in +⏎ Check/); f.press("enter");
   await f.until(/Acme +⏎ Switch/); f.press("enter");
   await f.until(/Beta/); f.press("enter");
-  await f.until(/› +Cancel/);
+  await f.until(/\n +Cancel *\n/);
   assert.match(f.shown(), /Changes every QA CLI terminal/);
-  f.press("enter"); await f.until(/Acme/);
-  assert.doesNotMatch(f.log(), /workspaces use/);
-  f.press("enter"); await f.until(/Beta/); f.press("enter"); await f.until(/› +Cancel/);
-  f.press("up", "enter");
+  assert.match(f.shown(), /› +Switch/);
+  f.press("enter", "right"); await sleep(20); assert.match(f.shown(), /› +Switch/);
+  for (const key of ["\x1b[D", "esc"]) {
+    f.press(key); await f.until(/Acme/); assert.doesNotMatch(f.shown(), /Changes every/); assert.doesNotMatch(f.log(), /workspaces use/);
+    if (/At a glance/.test(f.shown())) f.press("enter"); await f.until(/Beta/); f.press("right"); await f.until(/Changes every/);
+  }
+  await sleep(750); f.press("right");
   await f.until(/Workspace +Beta/);
   assert.equal(f.log().match(/workspaces use/g).length, 1);
   f.press("esc"); await done;
@@ -617,8 +620,8 @@ test("a canceled switch says nothing about the workspace until hep has ended, al
   let done = f.open("workspace");
   await f.until(/⏎ Check/); f.press("enter");
   await f.until(/⏎ Switch/); f.press("enter");
-  await f.until(/Beta/); f.press("enter"); await f.until(/› +Cancel/);
-  f.press("up", "enter");
+  await f.until(/Beta/); f.press("enter"); await f.until(/\n +Cancel *\n/);
+  f.press("up", "down", "enter");
   await f.until(/Switching to Beta/);
   for (let i = 0; i < 100 && !/workspaces use/.test(f.log()); i++) await sleep(10);
   await sleep(100);
@@ -640,7 +643,7 @@ test("once a switch starts, nothing read from the old workspace stays on screen"
   f.put("stuck", "");
   const done = f.open("workspace");
   await f.until(/Acme +⏎ Switch[^]*Approvals|Approvals[^]*Acme +⏎ Switch/); f.press("enter");
-  await f.until(/Beta/); f.press("enter"); await f.until(/› +Cancel/); f.press("up", "enter");
+  await f.until(/Beta/); f.press("enter"); await f.until(/\n +Cancel *\n/); f.press("up", "down", "enter");
   await f.until(/Switching to Beta/);
   for (let i = 0; i < 100 && !/workspaces use/.test(f.log()); i++) await sleep(10);
   await sleep(100);
@@ -656,7 +659,7 @@ test("the time that a switch takes does not count against the answers that come 
   f.put("stuck", ""); f.put("slow", "");
   const done = f.open("workspace");
   await f.until(/Acme +⏎ Switch/); f.press("enter");
-  await f.until(/Beta/); f.press("enter"); await f.until(/› +Cancel/); f.press("up", "enter");
+  await f.until(/Beta/); f.press("enter"); await f.until(/\n +Cancel *\n/); f.press("up", "down", "enter");
   await f.until(/Switching to Beta/);
   for (let i = 0; i < 100 && !/workspaces use/.test(f.log()); i++) await sleep(10);
   await sleep(100);
@@ -726,7 +729,7 @@ test("a failed write after init keeps the setup and offers another try", async t
   f.put("syncfail", "");
   const done = f.open("brain");
   await f.until(/⏎ Set up/); f.press("enter"); await f.until(/Which/); f.press("enter"); await f.until(/Set up Brain with/); f.yes();
-  await f.until(/its guidance is not written yet[^]*\.brain\.yaml[^]*› +Later/);
+  await f.until(/its guidance is not written yet[^]*\.brain\.yaml[^]*\n +Later *\n/);
   rmSync(join(f.root, "../syncfail")); f.yes();
   await f.until(/Brain is set up with repo/);
   assert.equal(f.log().match(/brain init/g).length, 1);
@@ -873,24 +876,24 @@ test("headless modes, subagents and a second open do nothing", async t => {
 });
 
 const failed = { ...connected, mcp: { state: "failed", why: "Could not reach MCP" } };
-test("opening and refreshing only read hepm. Its own row connects again, after a question that starts on Cancel", async t => {
+test("opening and refreshing only read hepm. Its own row connects again, after a question", async t => {
   let live = failed, connects = 0, reads = 0;
   const f = fixture(t, { answer: overview({ approvals: { state: "ok", waiting: 0 } }), actions: { live: async () => { reads++; return live; }, reconnectMcp: async () => { connects++; live = connected; return connected.mcp; } } });
   const done = f.open();
   await f.until(/› ▲ MCP +Could not reach MCP +⏎ Try again/);
   f.press("r"); await f.until(/Refreshing/); await f.until(/needs you\n/);
   assert.ok(reads > 1);
-  f.press("enter"); await f.until(/also for your other omp sessions[^]*may ask your model once[^]*› +Cancel/);
-  f.press("enter"); await f.until(/thing needs you/);
+  f.press("enter"); await f.until(/also for your other omp sessions[^]*may ask your model once[^]*\n +Cancel *\n/);
+  f.press("esc"); await f.until(/thing needs you/);
   assert.equal(connects, 0);
-  f.press("enter"); await f.until(/› +Cancel/); f.yes();
+  f.press("enter"); await f.until(/\n +Cancel *\n/); f.yes();
   await f.until(/MCP +14 tools ready/);
   await f.focus("MCP");
   f.press("r"); await f.until(/Refreshing/); await f.until(/needs you *\n/);
   assert.equal(connects, 1);
   assert.match(f.shown(), /MCP +14 tools ready +⏎ Search/);
   // Connecting again stays with the details.
-  f.press("right"); await f.until(/› +Search *\n +Reconnect/); f.press("down", "enter"); await f.until(/Connect to MCP again\?[^]*› +Cancel/); f.press("enter"); await f.until(/At a glance/);
+  f.press("right"); await f.until(/› +Search *\n +Reconnect/); f.press("down", "enter"); await f.until(/Connect to MCP again\?[^]*\n +Cancel *\n/); f.press("esc"); await f.until(/At a glance/);
   assert.equal(connects, 1);
   f.press("esc"); await done;
 });
@@ -1029,7 +1032,7 @@ test("without a list the page says why in one sentence, and Enter does what help
     assert.deepEqual(f.opened, []);
     rmSync(join(f.root, "../list--.fail"));
     f.press("enter");
-    if (does === "Sign in") { await f.until(/Sign hep in to hepos\?[^]*› +Cancel/); f.press("enter"); }
+    if (does === "Sign in") { await f.until(/Sign hep in to hepos\?[^]*\n +Cancel *\n/); f.press("esc"); }
     if (does === "Change workspace") { await f.until(/Search ▏[^]*Beta/); f.press("esc"); }
     await f.until(/MCP servers[^]*› ● Linear/);
     f.press("esc", "esc"); await f.done;
@@ -1096,12 +1099,12 @@ test("after an unfinished sign-in the row asks to sign in again, and can check f
   let signIns = 0, checks = 0;
   const f = fixture(t, { live: signedOut, actions: { signInMcp: async () => { signIns++; return { state: "signed_out", why: "The sign-in did not finish" }; }, reconnectMcp: async () => { checks++; return checks > 1 ? connected.mcp : { state: "signed_out" }; } } });
   const done = f.open();
-  await f.until(/› ▲ MCP +Signed out/); f.press("enter"); await f.until(/› +Cancel/);
+  await f.until(/› ▲ MCP +Signed out/); f.press("enter"); await f.until(/\n +Cancel *\n/);
   f.yes();
   await f.until(/The sign-in did not finish/);
-  f.press("enter"); await f.until(/Sign in to MCP\?[^]*Check again +if you signed in in another omp session[^]*Sign in[^]*› +Cancel/);
-  f.press("up", "up", "enter"); await f.until(/MCP still needs a sign-in/);
-  f.press("enter"); await f.until(/› +Cancel/); f.press("up", "up", "enter");
+  f.press("enter"); await f.until(/Sign in to MCP\?[^]*Check again +if you signed in in another omp session[^]*Sign in[^]*\n +Cancel *\n/);
+  f.press("up", "enter"); await f.until(/MCP still needs a sign-in/);
+  f.press("enter"); await f.until(/\n +Cancel *\n/); f.press("up", "enter");
   await f.until(/MCP +14 tools ready/);
   assert.deepEqual([signIns, checks], [1, 2]);
   f.press("esc"); await done;
@@ -1131,7 +1134,7 @@ test("every row works while a slow service holds up a refresh", async t => {
   f.press("esc"); await done;
 });
 
-test("a second quick Enter agrees to nothing", async t => {
+test("a second quick Enter and one that is held agree to nothing", async t => {
   const did = [], no = name => async () => { did.push(name); };
   const all = { signInMcp: no("hepm"), signInGateway: no("gateway"), reconnectMcp: no("connect"), models: () => [{ id: "gpt", name: "GPT" }], useModel: no("model") };
   const cases = [
@@ -1145,7 +1148,14 @@ test("a second quick Enter agrees to nothing", async t => {
     if (drift) f.put("drift", "");
     const done = f.open();
     await f.until(/Brain +128|Update hep/); await f.focus(row); await f.until(/⏎ (?!Details)[A-Z][^\n]*Esc Close/); f.press("enter");
-    await f.until(/› +(Cancel|Keep)/); f.press("enter");
+    await f.until(/\n +Cancel *\n|› +Keep/);
+    // A list of models starts on the one in use, and Enter there keeps it.
+    if (/› +Keep/.test(f.shown())) { f.press("enter"); await f.until(/Connections/); assert.deepEqual(did, []); f.press("esc"); return done; }
+    const asked = f.shown(); assert.doesNotMatch(asked, /› +Cancel/);
+    // A terminal repeats a held key after about half a second, and then every 30 ms.
+    f.press("enter"); await sleep(500);
+    for (let i = 0; i < 15; i++) { f.press("enter"); await sleep(30); }
+    assert.equal(f.shown(), asked); f.press("esc");
     await f.until(/Connections/);
     assert.deepEqual(did, []);
     assert.doesNotMatch(f.log(), /^login|--yes|brain sync --env/m);
@@ -1323,7 +1333,7 @@ test("a shows the address on a screen of its own, in one piece, and gives the pa
     const f = await signingIn(t, { terminal });
     await f.until(/Nothing opened\?/);
     f.press("a");
-    const alone = `\x1b[?1049h\x1b[2J\x1b[HFinish the sign-in in your browser\r\n\r\nOpen the address below.\r\n\r\n${f.url}\r\n\r\nEnter Back`;
+    const alone = `\x1b[?1049h\x1b[2J\x1b[HFinish the sign-in in your browser\r\n\r\nOpen the address below.\r\n\r\n${f.url}\r\n\r\nEsc Back`;
     assert.equal(wrote, alone);
     stdin.emit("data", Buffer.from("\r"));
     await sleep(5);
@@ -1373,7 +1383,7 @@ test("a personal file Git ignores is in the result of an update", async t => {
   writeFileSync(join(f.root, "CLAUDE.local.md"), "before\n");
   f.put("drift", "");
   const done = f.open("brain");
-  await f.until(/⏎ Check files/); f.press("enter"); await f.until(/› +Cancel/); f.yes();
+  await f.until(/⏎ Check files/); f.press("enter"); await f.until(/\n +Cancel *\n/); f.yes();
   await f.until(/Git ignores it:\n *CLAUDE\.local\.md/);
   f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
 });
@@ -1432,9 +1442,9 @@ test("a failure only the person can repair comes with hep's own reason", async t
   const f = fixture(t);
   f.put("syncfail", "2 unsafe Brain checkout path; use regular files and directories, not symlinks\n");
   const { done } = await update(f);
-  await f.until(/› +Cancel/); f.yes();
+  await f.until(/\n +Cancel *\n/); f.yes();
   await f.until(/Trying again helps only after you fix this:\n *hep: unsafe Brain checkout path; use regular files/);
-  assert.match(f.shown(), /› +Later/);
+  assert.match(f.shown(), /\n +Later *\n/);
   f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
 });
 
@@ -1444,13 +1454,13 @@ test("large files are not read, and a list Git could not finish is called partia
   writeFileSync(join(f.root, "docs/video.bin"), ""); truncateSync(join(f.root, "docs/video.bin"), 300 * 1024 ** 2);
   const before = process.resourceUsage().maxRSS;
   let { done } = await update(f);
-  await f.until(/› +Cancel/); f.yes(); await f.until(/This checkout is up to date/);
+  await f.until(/\n +Cancel *\n/); f.yes(); await f.until(/This checkout is up to date/);
   assert.ok(process.resourceUsage().maxRSS - before < 150_000, "maxRSS in KiB");
   assert.doesNotMatch(f.shown(), /video/);
   f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
   f.bin("git", `#!/bin/sh\ncase " $* " in *" status "*) head -c 5000000 /dev/zero | tr '\\0' x; exit;; esac\nexec /usr/bin/git "$@"\n`);
   ({ done } = await update(f));
-  await f.until(/› +Cancel/); f.yes(); await f.until(/This list is not complete/);
+  await f.until(/\n +Cancel *\n/); f.yes(); await f.until(/This list is not complete/);
   assert.doesNotMatch(f.shown(), /Nothing changed/);
   f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
 });
@@ -1768,7 +1778,7 @@ test("a question on a very short screen keeps its title, both answers and a way 
     f.size(cols, rows);
     const lines = f.shown().split("\n");
     assert.ok(lines.length <= rows, `${cols}x${rows}: ${lines.length} lines`);
-    assert.match(lines.join("\n"), /Sign in to MCP\?[^]*Opens your browser[^]*Sign in *\n[^]*› +Cancel[^]*Esc/);
+    assert.match(lines.join("\n"), /Sign in to MCP\?[^]*Opens your browser[^]*Sign in *\n[^]* Cancel[^]*Esc/);
   }
   f.press("esc"); await f.until(/2 things need you/); f.press("esc"); await done;
 });

@@ -138,7 +138,7 @@ test("the spending has every limit with its owner, the amounts, budgets of an ol
   old.press("esc"); old.press("esc"); await closed;
 });
 
-test("a question starts on Cancel, and a click agrees only where it is aimed", async t => {
+test("a question starts on yes, a quick Enter agrees to nothing, and a click only where it is aimed", async t => {
   const f = native(t), done = f.open();
   await f.until(/Brain +128/);
   await f.row("Workspace", "onSelect"); assert.match(f.shown(), /› Workspace/);
@@ -148,14 +148,15 @@ test("a question starts on Cancel, and a click agrees only where it is aimed", a
   for (let i = 0; i < 5; i++) f.press("\x7f");
   await f.row("Beta", "onActivate"); await f.until(/From Acme/);
   assert.match(f.shown(), /^Switch CLI workspace · QA\? \|/);
-  assert.deepEqual(buttons(f), ["Switch", "Cancel ⏎"]);
+  assert.deepEqual(buttons(f), ["Cancel", "Switch ⏎"]);
   assert.equal(f.root().props.icon(), "help");
   // The rest of a double click lands on a button of the page that opened.
   await f.click("Switch", true); assert.match(f.shown(), /From Acme/);
-  f.press("enter"); await f.until(/At a glance/);
+  f.press("enter"); assert.match(f.shown(), /From Acme/);
+  f.press("\x1b[D"); await f.until(/At a glance/);
   assert.doesNotMatch(f.log(), /workspaces use/);
   await f.row("Workspace", "onActivate"); await f.until(/Now: Acme/); f.press("enter"); await f.until(/From Acme/);
-  f.press("up"); assert.deepEqual(buttons(f), ["Switch ⏎", "Cancel"]);
+  f.press("up"); assert.match(buttons(f).join(), /^Cancel ⏎,Switch$/);
   await f.click("Switch"); await f.until(/Now in Beta/);
   assert.match(f.log(), new RegExp(`workspaces use ${beta}`));
   f.press("esc"); await done;
@@ -214,7 +215,7 @@ test("every page of the panel is drawn from what is there, whatever its shape", 
     "similar lessons": [{ title: "Similar entries", tone: "note", index: 1, head: "Not saved yet · 2 to compare", lines: ["Open each entry."], options: [{ id: "0", label: "First", note: "Same" }, { id: "1", label: "Second", note: "/projects/x" }, { id: "own", label: "Read yours again" }] }, /First\nSame\n› Second\n\/projects\/x\n {2}Read yours again\n\[Back\] {2}\[Choose ⏎\]/],
     "how lessons compare": [{ title: "How does it compare with yours?", head: "Title", tone: "note", lines: ["/projects/x · revision 3", "", "Body"], options: ["Same lesson · Link to it, add no new entry", "Builds on it · Add mine and link them", "Unrelated · Add mine without a link"].map((label, id) => ({ id: `${id}`, label })) }, /› Same lesson · Link to it, add no new entry\n/],
     "a refused lesson": [{ title: "Save a lesson", head: "Brain did not answer.", tone: "warn", index: 2, options: ["Try again", "Edit the lesson", "Stop · Save nothing"].map(label => ({ id: label, label })) }, /\[Try again\] {2}\[Edit the lesson\] {2}\[Stop · Save nothing ⏎\]/],
-    "a third answer": [{ title: "Sign in to MCP?", index: 2, lines: ["Opens your browser."], options: [{ id: "check", label: "Check again", note: "if you signed in in another omp session" }, { id: "yes", label: "Sign in" }, { id: "no", label: "Cancel" }] }, /^Sign in to MCP\? \|.*\nOpens your browser\.\nCheck again: if you signed in in another omp session\n\[Check again\] {2}\[Sign in\] {2}\[Cancel ⏎\]$/],
+    "a third answer": [{ title: "Sign in to MCP?", index: 1, lines: ["Opens your browser."], options: [{ id: "check", label: "Check again", note: "if you signed in in another omp session" }, { id: "yes", label: "Sign in" }, { id: "no", label: "Cancel" }] }, /^Sign in to MCP\? \|.*\nOpens your browser\.\nCheck again: if you signed in in another omp session\n\[Cancel\] {2}\[Check again\] {2}\[Sign in ⏎\]$/],
     "many models": [{ title: "Choose a hepos model", filter: "", options: [{ id: "", label: "Keep a", keep: true }, ...Array.from({ length: 20 }, (_, i) => ({ id: `m${i}`, label: `model ${i}` }))] }, /Search ▏\n› Keep a\n {2}model 0/],
     "no match": [{ title: "Choose a hepos model", filter: "zzz", options: [{ id: "a", label: "a" }] }, /Search zzz▏\nNo match\n\[Back\]$/],
     "servers on their way": [{ title: "MCP servers", filter: "", options: [], search: { from: "Acme", behind: true, seen() {}, typed() {}, moved() {} } }, /Reading the servers of Acme…\n\[Back\]$/],

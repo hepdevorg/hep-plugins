@@ -5,7 +5,7 @@ import type { EngineInterface, EventOf, On, RenderSurface } from "claude-code";
 import { after, brainProject, claudeActions, claudeCheckout, claudeExtra, copy, startHep, unfinished, type Session } from "../scripts/claude-host.ts";
 import { deferred, hepTools } from "../scripts/hep-tools.ts";
 import { brandName, inks, type Role, type Span } from "../scripts/ink.ts";
-import { choose, insert, layout, matching, move, picksModel, retype, safely, wording, type Address, type Layout, type Model, type Page, type Row } from "../scripts/panel-layout.ts";
+import { choose, forward, insert, layout, matching, move, picksModel, retype, safely, wording, type Address, type Layout, type Model, type Page, type Row } from "../scripts/panel-layout.ts";
 import { graphemes, sections } from "../scripts/panel-state.ts";
 import { createPanel, type PanelContext } from "../scripts/panel-steps.ts";
 
@@ -13,7 +13,7 @@ const PANE = "hep", FIELD = "text";
 const pane = { id: PANE, title: "hepos", focus: true, closeOnEscape: true, rows: 28, columns: 72 } as const;
 const target = { harness: "claude-code" as const, environment: "prod" as const, provider: "hep", server: "plugin:hep:hepm", plugin: "hep" };
 const gateways = { prod: "https://gw.llm.hep.dev", qa: "https://gw.llm.qa.hep.dev" };
-const loaded: string | undefined = "0.15.0";
+const loaded: string | undefined = "0.15.1";
 // The first Claude Code this was tested on. The one before it gives the facts as text. Older ones cannot start hep.
 const drawable = "2.1.337", readable = "2.1.336";
 
@@ -168,16 +168,16 @@ function key(now: Shown, name: string, shift = false): boolean {
   const { model } = now, { page, hub } = model;
   const step = name === "down" || (name === "tab" && !shift) ? 1 : name === "up" || name === "tab" ? -1 : 0;
   if (page) {
-    if (name === "escape" || (name === "left" && page.filter === undefined && !page.options?.some(o => o.id === "no"))) { page.done(); return true; }
+    // In a search with words in it an arrow is more likely meant for them.
+    if (name === "escape" || (name === "left" && !page.filter)) { page.done(); return true; }
     if (page.address && name === "c") { page.address.copy(); return true; }
     if (page.address && name === "a") return false;
     // Tab never leaves the choices: Claude Code would highlight one that Enter does not choose.
     if (page.busy) return name === "tab";
     page.search?.seen();
-    const options = matching(page), by = step || (page.filter === undefined && page.options?.some(o => o.id === "no") ? name === "right" ? 1 : name === "left" ? -1 : 0 : 0);
-    if (by && (page.search || options.length > 1)) move(page, by);
-    else if (name === "return") choose(page);
-    else if (page.filter === undefined || by) return name === "tab";
+    if (step && (page.search || matching(page).length > 1)) move(page, step);
+    else if (name === "return" || (name === "right" && !page.filter)) forward(page);
+    else if (page.filter === undefined || step) return name === "tab";
     else {
       if (name === "backspace") retype(page, graphemes(page.filter).slice(0, -1).join(""));
       else if (name === "space") retype(page, `${page.filter} `);
@@ -186,6 +186,7 @@ function key(now: Shown, name: string, shift = false): boolean {
     }
   } else if (step) model.focus = hub.items[(hub.items.findIndex(item => item.id === model.focus) + step + hub.items.length) % hub.items.length]!.id;
   else if (name === "return") model.act(model.focus);
+  else if (name === "left") { now.close(); return true; }
   else if (name === "right" || name === "d") model.more(model.focus);
   else if (name === "r") model.refresh();
   else if (name === "m" && picksModel(hub)) model.act("gateway");

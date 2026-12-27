@@ -245,7 +245,7 @@ export function saveLesson(plugin: string, environment: "prod" | "qa",
     const choose = async (title: string, options: string[], last = stop) => {
       const [head, ...lines] = title.split("\n");
       // Trying again can send the lesson, so a second Enter must not choose it.
-      return control.page({ title: "Save a lesson", head, lines, tone: "warn", index: options[0] === again ? options.length : 0, options: [...options, last].map(label => ({ id: label, label })) });
+      return control.page({ title: "Save a lesson", head, lines, tone: "warn", careful: true, options: [...options, last].map(label => ({ id: label, label })) });
     };
     let contacted = false;
     const leave = () => contacted ? stopped : canceled;

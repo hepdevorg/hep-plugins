@@ -186,7 +186,7 @@ export async function setupBrain(control: Control, { hep, checkout, cwd, env, ap
         await control.page({ title, tone: "ok", head: slug ? `Brain is set up with ${slug}.` : "This checkout is up to date.", lines });
         return;
       }
-      const choice = await control.page({ title, tone: "warn", head: slug ? "Brain is set up, but its guidance is not written yet." : "The guidance was not updated.", index: 1,
+      const choice = await control.page({ title, tone: "warn", head: slug ? "Brain is set up, but its guidance is not written yet." : "The guidance was not updated.", careful: true,
         lines: [...(done ? why(done, slug) : ["Canceled."]), ...(files.length ? ["", "Changed so far:", ...files] : [])],
         options: done?.code === "moved" ? [] : [{ id: "again", label: "Try again" }, { id: "later", label: "Later" }] });
       if (choice !== "again") return;
