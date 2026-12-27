@@ -307,6 +307,7 @@ export default function hepSessionStart(host: HostAPI): void {
   }, ompActions(host, "{{provider}}", "{{hepm}}", "{{hepm_url}}"), measure, {
     lesson: saveLesson("{{plugin}}", "{{env}}", brainConfig, ctx => ((ctx as LiveContext).modelRegistry?.getProviderModels?.("{{provider}}") ?? []).map(m => m.id)),
     inTern,
+    native: () => import("./scripts/native-view.ts").then(({ load }) => load()).catch(() => undefined),
 {{else}}
   }, actions, measure, {
     beforeReload: ctx => reloads.add(ctx.sessionManager),

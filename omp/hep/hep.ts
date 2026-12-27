@@ -209,6 +209,7 @@ export default function hepSessionStart(host: HostAPI): void {
   }, ompActions(host, "hep", "hep:hepm", "https://gw.mcp.hep.dev/"), measure, {
     lesson: saveLesson("hep", "prod", brainConfig, ctx => ((ctx as LiveContext).modelRegistry?.getProviderModels?.("hep") ?? []).map(m => m.id)),
     inTern,
+    native: () => import("./scripts/native-view.ts").then(({ load }) => load()).catch(() => undefined),
     project: cwd => brainConfig(cwd)?.project,
   });
   // While the agent is idle, hep waits for people's answers to what this session proposed in hepos
