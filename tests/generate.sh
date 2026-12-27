@@ -205,14 +205,15 @@ done
 skills_of() { for skill in "$tree/$1"/skills/*/; do basename "$skill"; done | LC_ALL=C sort | tr '\n' ' '; }
 # skill_names <prefix> [keep]: the names of the own skills (but reload-models) and the Built-in ones,
 # sorted: <prefix><name>, a hepos-<name> <prefix><name>; with keep, the names themselves.
+# $only names the skills that this harness alone gets.
 skill_names() {
-  for skill in brain-init doctor hepos-todo hepos-todo-grill-me hepos-todo-implement hepos-todo-spec hepos-todo-tickets setup $(sed -n "s/^skill //p" "$tree/src/skills.lock"); do
+  for skill in ${only:-} brain-init doctor hepos-todo hepos-todo-grill-me hepos-todo-implement hepos-todo-spec hepos-todo-tickets setup $(sed -n "s/^skill //p" "$tree/src/skills.lock"); do
     if [ -n "${2:-}" ]; then echo "$skill"; else echo "$1${skill#hepos-}"; fi
   done | LC_ALL=C sort | tr "\n" " "
 }
-check 'omp/hep: skills are named hep-<name>, the Built-in hepos-brain hep-brain, without reload-models' \
-  eq "$(skills_of omp/hep)" "$(skill_names hep-)"
-check 'omp/hep-qa: skills are named hep-qa-<name>' eq "$(skills_of omp/hep-qa)" "$(skill_names hep-qa-)"
+check 'omp/hep: skills are named hep-<name>, the Built-in hepos-brain hep-brain, with arena, without reload-models' \
+  eq "$(skills_of omp/hep)" "$(only=arena; skill_names hep-)"
+check 'omp/hep-qa: skills are named hep-qa-<name>' eq "$(skills_of omp/hep-qa)" "$(only=arena; skill_names hep-qa-)"
 check 'pi/hep: skills are named hep-<name>, without reload-models' eq "$(skills_of pi/hep)" "$(skill_names hep-)"
 check 'package.json: the repository root is the prod Pi package, loading pi/hep with the release version' \
   eq "$(json_field "$tree/package.json" '(j["pi"], j["version"])')" \

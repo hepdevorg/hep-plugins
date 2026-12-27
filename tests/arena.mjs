@@ -150,7 +150,7 @@ test("a refusal reaches the model as an error", async t => {
   const session = omp(t);
   await session.join();
   await until("tools", () => session.active().length > 2);
-  await assert.rejects(session.use("send", { content: "hi" }), /refused: reply not granted/);
+  await assert.rejects(session.use("send", { content: "hi" }), /refused: reply not granted \(REPLY_NOT_GRANTED\)/);
 });
 
 test("the person reads what to do, not what caused it", async t => {
