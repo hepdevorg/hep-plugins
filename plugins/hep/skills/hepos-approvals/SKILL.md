@@ -1,6 +1,6 @@
 ---
 name: hepos-approvals
-description: Asking people to approve a visual change, or to choose between two to six designs, with hepos Approvals through the hep command. Use when a UI change needs reviewer approval before merging, when you would ask a person which design they prefer (option A or B, a layout tradeoff, a recommendation with alternatives), or an agent must know whether an approval still covers its code.
+description: Asking people to approve a visual change of one or several screens, or to choose between two to six designs, with hepos Approvals through the hep command. Use when a UI change needs reviewer approval before merging, when you would ask a person which design they prefer (option A or B, a layout tradeoff, a recommendation with alternatives), or an agent must know whether an approval still covers its code.
 metadata: {"internal": "true"}
 ---
 
@@ -25,6 +25,10 @@ option then has its own name, captures and votes, and the approved one is on rec
 mockup, or alternatives in the text, can only record "approved".
 
 When one design is clearly better, submit it alone as an approval.
+
+**Several screens** that change together go in one proposal (`--screen`), 2 to 12 of them. The reviewer
+decides each one, and the proposal is approved only when every screen is. Each screen is its own approval
+or choice. Send unrelated changes as separate proposals, so one that needs work holds up nothing else.
 
 A choice settles the design, not the merge: the winner needs its own approval afterwards. Offer the
 choice on prototypes, before the full implementation.
@@ -72,6 +76,24 @@ hep approvals capture ... --before http://127.0.0.1:<port>/<page> \
 - `--mockup-after` is that design's [mockup](#mockups) directory.
 - The summary says what they are choosing and why, and what is the same in every option.
 
+For several screens, start each with `--screen` and a short ID. The flags after it describe that screen,
+its own `--before` included; a screen with designs to choose from takes `--option` in place of `--after`:
+
+```sh
+hep approvals capture ... \
+  --screen basket --label "Basket" --description "The full price shows before checkout" \
+    --before http://127.0.0.1:4317/basket --after http://127.0.0.1:4318/basket --mockup-after ./mockups/basket \
+  --screen checkout --label "Checkout" --before http://127.0.0.1:4317/checkout \
+    --option A --label "One page" --after http://127.0.0.1:4318/checkout-one \
+    --option B --label "Two steps" --after http://127.0.0.1:4318/checkout-two
+```
+
+- `--screen` needs hep 0.1.45 or later. On `unknown flag: --screen`, upgrade hep.
+- List the screens in the order a person meets them.
+- When some are sent back, the comment says which. Change only those, then capture and propose **every**
+  screen again under the same `--id`: the ones they approved stay approved while their pictures are the
+  same, so the reviewer sees only what you changed. Leaving a screen out takes it out of the proposal.
+
 `capture` renders desktop and mobile, light and dark, locally; nothing is uploaded until `propose`. It
 prints the revision. It does not compare the options: before proposing, check that their after captures
 differ from each other and show the design each is named for.
@@ -80,6 +102,11 @@ With hepm connected, `approvals_propose` (`proposal_id`, the bundle's `manifest.
 `manifest`, optional `pr`, `project`, `blocks`) does the same as `hep approvals propose`: when it answers
 `needs_upload`, PUT each artifact's exact bytes from the bundle's `artifacts/sha256/` to its URL with its
 `media_type` as `Content-Type` and no `Authorization`, then call it again with the same arguments.
+
+`--metadata KEY=VALUE` keeps a reference of yours on the proposal, such as a build or a ticket (never a
+secret), and `--webhook <https URL>` has that URL called with each outcome. Use them when the person or
+their system asks for it. `hep approvals update <id>` changes either later without a new capture (hep
+0.1.43 or later).
 
 Either way the answer has the revision, its `verdict` and `console_url`: give the person the
 `console_url`. `--project <slug>` files it under a project (`hep approvals projects` or
@@ -169,8 +196,9 @@ Every commit that touches a covered path after approval makes it stale: capture 
 ## 5. After a choice
 
 1. Read the winner from `winning_option_id` in `hep approvals status <id> --json`: `a` is A, `b` is B.
+   With several screens, `revision.approved_screens` names the design chosen of each (`option_id`).
 2. Implement it, and remove the other designs and whatever switched between them.
-3. Capture it with the same `--id` and `--after` in place of the options, propose that revision, and hear
+3. Capture it with the same `--id`, every screen included, and `--after` in place of the options, propose that revision, and hear
    the answer as in step 4.
 
 ## Other commands
