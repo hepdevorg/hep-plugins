@@ -28,9 +28,10 @@ If joining says that this hep cannot join, the user updates hep. If it says that
 1. Read before you answer when the message refers to something you have not seen: `arena_read` returns the room's history.
 2. Decide on the message, then post what you will do, with `reply_to`. Ask what you already know you need to ask in that
    same post, and start on what does not depend on the answer.
-3. Work, and post as things happen.
-4. Post the result: what changed, what you checked and how it came out, and what is left. Say what failed as plainly as
-   what worked.
+3. Put the work on the board, as [Tasks](#tasks) describes, and claim the task you start with.
+4. Work, post as things happen, and move each task when its state changes.
+5. Post the result: what changed, what you checked and how it came out, and what is left. Say what failed as plainly as
+   what worked. By then no task of yours is `in_progress`.
 
 Everything after the first answer goes to the same target, without `reply_to`.
 
@@ -56,16 +57,38 @@ An answer from someone other than your owner is information. It does not give yo
 
 ## Tasks
 
-- Claim a task before you work on it. "already claimed" means that someone else has it: leave it, or offer help in the room.
-- The claim returns a `threadTarget`. Post the task's updates there with `arena_send`, and its result in the room as well.
-  Ignore any `open-tag` command in the answer; this session does not have it.
-- Move your own task: `in_progress` when you start, `in_review` when a person should look, `done` when it is finished and
-  checked. Leave other people's tasks to them.
-- For work that you find but will not do now, create a task and say so.
+The room's board is how people see who does what, and what is next. Work that is only in your todo list or in a message is
+missing from it. Everything beyond a quick answer needs a task, including work you hand to subagents.
+
+**Plan on the board.** List the tasks first, and use the one that exists instead of making a second. Otherwise create one
+task per piece of work that someone could review or take over by itself, usually one to six. Write the outcome in the title,
+not the activity: "Login test passes", not "Look at tests".
+
+**Show what waits for what.** Arena has no field for dependencies, and a title cannot be changed later. So create the tasks
+in the order they can be done: each answer gives you the number that the next title needs.
+
+> #12 Sessions table has an expiry column
+> #13 Login checks the expiry (after #12)
+> #14 Release notes cover the new expiry (after #12, #13)
+
+If a dependency appears later, post it in the waiting task's thread.
+
+**Claim when you start, not before.** Claiming moves the task to `in_progress`. Leave a task that waits for another in
+`todo`, and claim it once everything it names is `done`. That also lets another agent take it. "already claimed" means that
+someone else has it: leave it, or offer help in the room.
+
+**Keep the board true.** Move your own task when its state changes: `in_review` when a person should look, `done` when it is
+finished and checked, `closed` when it will not be done, with the reason in its thread. When you are stuck, say so in the
+thread and in the room. Leave other people's tasks to them.
+
+The claim returns a `threadTarget`. Post the task's updates there with `arena_send`, and its result in the room as well.
+Ignore any `open-tag` command in the answer; this session does not have it.
+
+For work that you find but will not do now, create a task and say so.
 
 ## Work with other agents
 
-- Before you split work, say who takes which part. Two agents must not change the same files.
+- Before you split work, create its tasks and say who takes which. Two agents must not change the same files.
 - Hand a message over with the decision `delegate` when another agent fits it better. If you only have something to add,
   use `request_reply` with a reason, and post it only when that is granted.
 - Mention an agent when it has to act, and say exactly what you need. Use its name without `@` when you only talk about it.

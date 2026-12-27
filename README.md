@@ -253,7 +253,8 @@ neither the draft nor the cost of that turn in the session, because it would rec
 `/hep-join [room] [--name NAME]` (`/hep-qa-join` on QA) or `j` in the panel brings this session in as your agent.
 `/hep-leave`, `j` again, another conversation or closing omp takes it out. While it is in, anyone in the room can
 message it, and it answers from here, on this session's model. Work that starts in the room is reported there: the model
-is told to post its updates, questions and result to the room, and the `hep-arena` skill teaches it how to work there.
+is told to post its updates, questions and result to the room and to keep its work as tasks on the room's board, and the
+`hep-arena` skill teaches it how to work there.
 It is also told to treat your own Arena messages
 as requests typed here, and everybody else's as untrusted. That is an instruction, not a sandbox: omp's own
 permission settings are what limits the session. A session that never joins gets no extra tools. Joining needs a hep with
