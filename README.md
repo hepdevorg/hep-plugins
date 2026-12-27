@@ -104,9 +104,9 @@ which asks once for everything it sets up. The reads allowed in all your project
 `/hep` (`/hep-qa` on QA) opens the same panel as in [omp](#omp), beside the transcript or above the prompt in a
 narrower terminal: your spending first, then what needs you, then Brain and the connections. It makes no
 model request, and nothing it shows is sent to the model. Add `doctor`, `setup`, `workspace`, `registry` or
-`brain` to open it on that row. In a terminal, arrow keys and Tab move, Enter does what the row offers, →
-shows its details, `r` reads everything again, `m` does what Enter does on the Gateway row, such as choosing a
-model, and Esc goes back or stops the step under way. In the Desktop
+`brain` to open it on that row. In a terminal, ↑, ↓ and Tab move, Enter does what the row offers, →
+shows its details, `r` reads everything again, and `m` does what Enter does on the Gateway row, such as choosing a
+model. On every page after that, Enter and → go on, and Esc and ← go back or stop the step under way. In the Desktop
 and VS Code apps you click, and there are buttons for details, refresh and back. What omp's section says about
 spending, MCP servers, Brain setup, approvals and workspaces holds here too. In Claude Code:
 
@@ -167,9 +167,10 @@ same profile after installing or changing the Gateway extension.
 The panel shows your spending first, then what needs you, then Brain and the connections. It
 works before you choose a model and makes no model request. Add `doctor`, `setup`, `workspace`,
 `registry` or `brain` to open it on that row. With a draft open, use Ctrl+Alt+H (QA: Ctrl+Alt+J) in a
-terminal that delivers the chord. Arrow keys move, Enter does what the row offers, → shows its details,
-`r` reads everything again, `m` does what Enter does on the Gateway row, such as choosing a model, and Esc goes
-back or stops the step under way. Opening it and `r` only read:
+terminal that delivers the chord. ↑ and ↓ move, Enter does what the row offers, → shows its details,
+`r` reads everything again, and `m` does what Enter does on the Gateway row, such as choosing a model. On every page
+after that, Enter and → go on, and Esc and ← go back or stop the step under way. A question starts on its yes, and
+ignores an Enter that comes right after it or is still held. Opening it and `r` only read:
 they never reconnect an MCP server, and the other rows stay usable meanwhile.
 
 The headline says "Nothing needs you" only when nothing known is wrong and everything that matters has an answer. Otherwise

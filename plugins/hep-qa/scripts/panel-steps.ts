@@ -38,7 +38,7 @@ export interface Control {
   signal: AbortSignal;
   // Shows a page and resolves the chosen option, or undefined when the person goes back.
   page(page: Omit<Page, "done">): Promise<string | undefined>;
-  // Starts on Cancel, so that a second Enter never agrees to anything.
+  // Starts on yes. An Enter that was meant for the page before it agrees to nothing.
   ask(title: string, lines: string[], yes: string, short?: Page["short"]): Promise<boolean>;
   // Runs work behind a page that says so. Esc aborts the signal and resolves undefined at once.
   run<T>(title: string, work: (signal: AbortSignal, say: (head: string, lines?: string[], address?: Address) => void) => Promise<T>): Promise<T | undefined>;
@@ -203,12 +203,12 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         signal,
         page(page) {
           const { promise, resolve } = deferred<string | undefined>();
-          model.page = { ...page, done(choice) { model.page = undefined; resolve(choice); model.render(); } };
+          model.page = { ...page, opened: Date.now(), done(choice) { model.page = undefined; resolve(choice); model.render(); } };
           model.render();
           return Promise.race([promise, closed.promise]);
         },
         async ask(title, lines, yes, short) {
-          return await control.page({ title, lines, short, index: 1, options: [{ id: "yes", label: yes }, { id: "no", label: "Cancel" }] }) === "yes";
+          return await control.page({ title, lines, short, options: [{ id: "yes", label: yes }, { id: "no", label: "Cancel" }] }) === "yes";
         },
         async run(title, work) {
           const step = new AbortController();
@@ -543,7 +543,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
           return;
         }
         // Another omp session can have signed in already. Then connecting is enough.
-        const choice = await control.page({ title: "Sign in to MCP?", index: 2, lines: [`Opens your browser. ${app} keeps the sign-in.`, "Your agent gets hepos tools in this session, without a restart.", ...hint],
+        const choice = await control.page({ title: "Sign in to MCP?", index: actions.reconnectMcp ? 1 : 0, lines: [`Opens your browser. ${app} keeps the sign-in.`, "Your agent gets hepos tools in this session, without a restart.", ...hint],
           short: { effect: `Opens your browser. ${app} keeps the sign-in.` },
           options: [...(actions.reconnectMcp ? [{ id: "check", label: "Check again", note: `if you signed in in another ${app} session` }] : []), { id: "yes", label: "Sign in" }, { id: "no", label: "Cancel" }] });
         if (choice === "check") return connectMcp();
@@ -739,7 +739,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         const [head, next] = target.harness === "claude-code" ? ["Done. Choose a model next.", "Claude Code reads its changed settings by itself. Restart it only if this panel still shows no hepos models."]
           : pi ? ["Done. Pi loads the models when it reloads.", "This panel then opens again, so that you can sign in. No model call."]
           : target.harness === "opencode" ? ["Done. OpenCode loads the models by itself.", "The Gateway row then offers the sign-in. No model call."] : ["Done. Restart to load the models.", "omp loads them when it starts. Then open this panel to sign in."];
-        const choice = await control.page({ ...(pi && done?.code === 0 ? { index: 1, options: [{ id: "reload", label: "Reload Pi now" }, { id: "no", label: "Later" }] } : {}),
+        const choice = await control.page({ ...(pi && done?.code === 0 ? { options: [{ id: "reload", label: "Reload Pi now" }, { id: "no", label: "Later" }] } : {}),
            title, tone: done?.code === 0 ? "ok" : "warn", head: done?.code === 0 ? head : "hep did not confirm this.", lines: [done?.code === 0 ? next! : "Refresh to see what is installed."] });
         if (choice === "reload") await reloadPi(true);
         if (signal.aborted) return;
