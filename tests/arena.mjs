@@ -158,6 +158,19 @@ test("what a task waits for reaches Arena, also when it is cleared", async t => 
   ]);
 });
 
+test("a task's priority reaches Arena, for a new task and a later change", async t => {
+  hep([joined]);
+  const session = omp(t);
+  await session.join();
+  await until("tools", () => session.active().length > 2);
+  await session.use("tasks", { action: "create", title: "Messages arrive", priority: "urgent" });
+  await session.use("tasks", { action: "update", number: 13, priority: "very_low" });
+  assert.deepEqual(read(heard).map(line => JSON.parse(line)).map(({ op, args }) => ({ op, args })), [
+    { op: "new-task", args: { target: "#all", title: "Messages arrive", priority: "urgent" } },
+    { op: "update", args: { channel: "#all", number: 13, priority: "very_low" } },
+  ]);
+});
+
 test("a refusal reaches the model as an error", async t => {
   hep([joined], { answer: { error: "reply not granted", code: "REPLY_NOT_GRANTED" } });
   const session = omp(t);
