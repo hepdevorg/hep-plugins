@@ -114,6 +114,9 @@ test("the spending has every limit with its owner, the amounts, budgets of an ol
   assert.match(shown, /8 requests on 2 days · since /);
   const [chart] = all(f.tree(), "chart"), cells = chart.props.cells.flat().filter(c => c !== null);
   assert.equal(cells.length, 101, "nothing for the days before hepos counted");
+  assert.equal(chart.props.cells[0].length, 53, "a short history still spans the full year");
+  assert.ok(chart.props.cols.some(col => col.at < 5), "months before recording started are still labelled");
+  assert.equal(chart.props.tips.flat().filter(Boolean).length, 101, "no zero-request tooltips before recording");
   assert.ok(chart.props.tips.flat().some(tip => /· 7 requests$/.test(tip)) && chart.props.tips.flat().some(tip => /· 1 request$/.test(tip)));
   // Where the table would leave out a column, each source stands over its limits, and each amount says who paid.
   f.narrow(true);
