@@ -96,6 +96,7 @@ export function screen(model: Model, cells: Cells, ink: Pick<Ink, "sign">, termi
       else if (key === "right" || key === "d") return model.more(model.focus);
       else if (key === "r") return model.refresh();
       else if (key === "m" && picksModel(hub)) return model.act("gateway");
+      else if (key === "j" && model.arena) return model.arena.toggle();
       else return;
       terminal.requestRender();
     },

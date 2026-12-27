@@ -70,6 +70,8 @@ export interface Model {
   close(): void;
   // Closes the panel and says so.
   fail(): void;
+  // What j does, where this session can enter a hepos Arena room.
+  arena?: { label: string; toggle(): void };
 }
 
 // Every harness draws and hands on keys through this. In omp and Pi an error there can end the whole harness, so here
@@ -253,10 +255,10 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     let spare = room - rest.length;
     const some = (rows: Row[]) => spare-- > 0 ? rows : [];
     const [over, ...apart] = sections.map(() => some([air])), last = some([ruled([], width)]), head = some([air]);
-    return [fixed[0]!, ...head, ...fixed.slice(1), ...over!, ...state, ...rest.slice(first, first + Math.max(1, room)).flatMap((line, i) => [...apart[starts.indexOf(first + i)] ?? [], line]), ...last, plain(hints(model.hub, active, width))];
+    return [fixed[0]!, ...head, ...fixed.slice(1), ...over!, ...state, ...rest.slice(first, first + Math.max(1, room)).flatMap((line, i) => [...apart[starts.indexOf(first + i)] ?? [], line]), ...last, plain(hints(model, active, width))];
   };
-  const hints = (hub: Hub, active: Item | undefined, width: number) =>
-    footer([["↑↓", "Move"], ["⏎", active?.action ?? "Details"], ...(active?.action && active.id !== "spend" ? [["→", "Details"] as [string, string]] : []), ["r", "Refresh"], ...(picksModel(hub) ? [["m", "Model"] as [string, string]] : []), ["Esc", "Close"]], width);
+  const hints = ({ hub, arena }: Model, active: Item | undefined, width: number) =>
+    footer([["↑↓", "Move"], ["⏎", active?.action ?? "Details"], ...(active?.action && active.id !== "spend" ? [["→", "Details"] as [string, string]] : []), ["r", "Refresh"], ...(picksModel(hub) ? [["m", "Model"] as [string, string]] : []), ...(arena ? [["j", arena.label] as [string, string]] : []), ["Esc", "Close"]], width);
   const fold = (items: Item[], width: number): Line => {
     const names = (list: Item[], what: string) => list.length ? [`${list.map(i => i.label).join(", ")}: ${what}`] : [];
     const busy = items.filter(i => i.health === "checking"), fine = items.filter(i => i.health === "fine" || i.health === "unavailable"), unknown = items.filter(i => !busy.includes(i) && !fine.includes(i));
@@ -375,7 +377,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const at = Math.max(0, items.findIndex(i => i.id === focus)), active = items[at]!;
     const title = `hepos · ${env}`;
     const head = height < 5 ? [] : [plain([[title, undefined, true], ["   "], mark(tone), [" "], [fit(longest(notice ? wording(notice) : [headline], width - cells(title) - 5), width - cells(title) - 5, cells), noted(notice), !notice]])];
-    const foot = height < 6 ? [] : [plain(hints(model.hub, active, width))];
+    const foot = height < 6 ? [] : [plain(hints(model, active, width))];
     const one = (item: Item) => row(item, item === active, width, name, item.spending && amounts(item, width - 4 - name));
     // The spending stays on top while the keys are on another row.
     const top = head.length && at ? [one(items[0]!)] : [], list = top.length ? items.slice(1) : items;
