@@ -58,6 +58,14 @@ const css = `
 [data-role='hepos.left'] { font: 400 13px/22px var(--sans); }
 [data-role='hepos.session'] { padding: 8px 16px 10px; font: 400 12px/17px var(--sans); box-shadow: inset 0 1px 0 var(--l1); }
 [data-role='hepos.table'] { width: 100%; }
+.sf-chart[data-role='hepos.year'] { --rls: 24px; }
+.sf-chart[data-role='hepos.year'] .wk { flex: 1 1 0px; min-width: 0; }
+.sf-chart[data-role='hepos.year'] .wk .c { width: 100%; }
+.sf-chart[data-role='hepos.year'] .c[data-l='n'] { box-shadow: inset 0 0 0 1px var(--l1); }
+/* Month offsets count weeks. The last of the 53 columns has no trailing gap. */
+.sf-chart[data-role='hepos.year'] .ml { left: calc(var(--at) * (100% + var(--gap)) / 53); }
+@container (min-width: 680px) { .sf-chart[data-role='hepos.year'][data-size='sm'] { --cell: 13px; } }
+@container (max-width: 389px) { .sf-chart[data-role='hepos.year'] .ml:nth-child(even) { display: none; } }
 [data-role='hepos.search'] .sf-input { font-family: var(--sans); }
 /* A table leaves out the columns that do not fit. Who has a limit and what was paid must stay, so a narrow page has lines instead. */
 .sf-col[data-role^='hepos.lines'].sf { display: none; }
@@ -180,18 +188,19 @@ export function nativeView({ jsx, signal }: Omp, model: Model, rows: Parameters<
       })] : null,
       spending.notes.length ? text(undefined, quiet(spending.notes.join(" · ")), { key: "notes" }) : null];
   };
-  // A column for each week from Monday, from where hepos began to count.
+  // Keep the full calendar even when recording began recently. A null cell means unknown, not zero.
   const year = (year: Year) => {
-    const { level, about: [about] } = activity(year), start = Date.parse(year.since > year.from ? year.since : year.from), offset = (new Date(start).getUTCDay() + 6) % 7;
+    const { level, about: [about] } = activity(year), start = Date.parse(year.from), offset = (new Date(start).getUTCDay() + 6) % 7;
     const total = Math.round((Date.parse(year.to) - start) / day) + 1, weeks = Math.ceil((total + offset) / 7), month = (at: Date) => at.toLocaleDateString("en", { month: "short", timeZone: "UTC" });
-    const empty = () => Array.from({ length: 7 }, () => Array<unknown>(weeks).fill(null)), cells = empty(), tips = empty(), cols = [{ at: 0, label: month(new Date(start)) }];
+    const empty = () => Array.from({ length: 7 }, () => Array<unknown>(weeks).fill(null)), cells = empty(), tips = empty(), cols = [];
     for (let i = 0; i < total; i++) {
       const at = new Date(start + i * day), date = at.toISOString().slice(0, 10), n = year.days.get(date) ?? 0, week = Math.floor((i + offset) / 7), weekday = (i + offset) % 7;
+      if ((at.getUTCDate() === 1 || (!i && at.getUTCDate() <= 7)) && week < weeks - 2) cols.push({ at: week, label: month(at) });
+      if (date < year.since) continue;
       cells[weekday]![week] = level(n) / 4;
       tips[weekday]![week] = `${spell(date)} · ${n.toLocaleString("en")} request${n === 1 ? "" : "s"}`;
-      if (at.getUTCDate() === 1 && week > 2 && week < weeks - 2) cols.push({ at: week, label: month(at) });
     }
-    return h("col", { key: "year", gap: "sm" }, heading("Your last year", about), h("chart", { kind: "heatmap", cells, tips, cols, rows: ["Mon", "", "Wed", "", "Fri", "", ""], token: "muted", size: "sm" }));
+    return h("col", { key: "year", gap: "sm" }, heading("Your last year", about), h("chart", { role: "hepos.year", kind: "heatmap", cells, tips, cols, rows: ["Mon", "", "Wed", "", "Fri", "", ""], token: "muted", size: "sm" }));
   };
   const spendPage = (page: Page, spending: Spending) => [spending.limits?.sources.length ? limits(spending.limits.sources, spending.limits.at) : null, spent(spending, page.tone ?? "ok"),
     spending.year?.days.size ? year(spending.year) : null, note(model.hub.notice), bar([button("Back", "key:esc", false, "esc")], (page.options ?? []).map(o => button(o.label, `choose:${o.id}`, true, "enter")))];
