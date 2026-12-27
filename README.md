@@ -216,6 +216,9 @@ not answered after 12 seconds counts as not checked.
   not report this yet shows only what hepos charged. *Session* is omp's own count, with subagents; it says
   when the session, or part of it, went around hepos. omp keeps no usage there of subagents in the
   background, nested ones or ones an eval cell started, so "+" marks the count then.
+- **In Tern** the panel is made of Tern's own buttons, lists, tables and bars, in the size of your interface.
+  The words, their order and the keys are the same, and you can also click: a click chooses a row, a double click opens it, and a
+  button does what its key does. PgUp and PgDn scroll a long page. Where Tern or omp cannot draw this, you get the panel as text.
 - **Colors and emoji** follow your theme. With `NO_COLOR` or `TERM=dumb` there are none, and without a UTF-8
   locale or with omp's ASCII symbols there are no emoji. The dotted lines between sections go with the
   emoji. The words say everything without them.
