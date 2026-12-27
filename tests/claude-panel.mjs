@@ -281,7 +281,7 @@ test("text that arrives at once goes into the search or nowhere, never into Clau
   await f.key("return");
   await f.until(/Sign in to MCP\?/);
   await f.type("yes\nyes\n", { enter: true });
-  assert.match(f.shown(), /› +(?:\[ )?Cancel/); nothing();
+  assert.match(f.shown(), /Sign in to MCP\?/); nothing();
   await f.key("escape");
   await f.to("Workspace"); await f.key("return"); await f.until(/Search/);
   await f.type("Be"); assert.match(f.shown(), /Search +Be▏/);
@@ -423,7 +423,7 @@ test("another app has its own prompt beside the panel, and the panel leaves that
   await f.close();
 });
 
-test("every question starts on Cancel, and a second Enter agrees to nothing", async t => {
+test("every question starts on yes, and a second Enter agrees to nothing", async t => {
   const f = await fixture(t);
   await f.ready();
   const quiet = () => f.log().split("\n").filter(line => /use |--yes|claude |brain init/.test(line));
@@ -432,8 +432,10 @@ test("every question starts on Cancel, and a second Enter agrees to nothing", as
     await f.key(...open, "return");
     await f.until(question);
     if (row === "Workspace") { await f.key("return"); await f.until(/Switch CLI workspace · QA\?/); }
-    assert.match(f.shown(), /› +(?:\[ )?Cancel/);
-    await f.key("return");
+    assert.match(f.shown(), / Cancel/); assert.doesNotMatch(f.shown(), /› +(?:\[ )?Cancel/);
+    await f.key("return", "right");
+    assert.match(f.shown(), / Cancel/);
+    await f.key("left");
     await f.until(/At a glance|Connections/);
   }
   assert.deepEqual(quiet(), []);
@@ -446,7 +448,7 @@ test("hepm signs in from the panel, and its address is only in the clipboard", a
   await f.ready();
   await f.key("return");
   await f.until(/Claude Code keeps the sign-in/);
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
   const page = await f.until(/Finish the sign-in in your browser/);
   assert.match(text(page), /Then Claude Code asks whether that was you\. Choose Yes there\./);
   assert.match(text(await f.until(/Nothing opened\?/)), /Nothing opened\? The address is in your clipboard: paste it in a browser\. .*a Show address c Copy again Esc Cancel/);
@@ -482,12 +484,11 @@ test("Enter on a connected MCP searches as one types, and opens the page of the 
   await f.until(/MCP +2 tools ready · 1 to connect +⏎ Search/);
   await f.key("return");
   await f.until(/MCP servers +Acme\n[^]*Search ▏[^]*› ● Alpha +Connected/);
-  await f.key("right", "left");
-  assert.match(f.shown(), /Search ▏/, "an arrow is no text");
   await f.key("down");
   await f.until(/› ◆ Notion[^]*○ Zed[^]*⏎ Connect/);
   await f.key("n", "o", "space", "x");
-  assert.match(f.shown(), /Search no x▏ +Searching…/);
+  await f.key("right", "left");
+  assert.match(f.shown(), /Search no x▏ +Searching…/, "an arrow is no text, and leaves what was typed");
   await f.key("return");
   await f.until(/Search no x▏\n[^]*› ◆ Notion[^]*About notion[^]*⏎ Connect/);
   assert.deepEqual([f.opened, f.log().match(/^mcp .*/gm)], [[], ["mcp list --env qa --json --limit 50", "mcp list --env qa --json --limit 20 --cursor c1", "mcp list --env qa --json --limit 20 -- no x"]]);
@@ -502,7 +503,7 @@ test("Enter on a connected MCP searches as one types, and opens the page of the 
   await f.until(/hep is signed out, and the search needs its sign-in\.[^]*› +Sign in/);
   await f.key("return");
   await f.until(/Sign hep in to hepos\?/);
-  await f.key("return");
+  await f.key("escape");
   await f.until(/MCP servers/);
   await f.key("escape");
   await f.until(/At a glance/);
@@ -538,7 +539,7 @@ test("a shows the address under the frame as one text, and only there", async t 
   await f.key("return");
   await f.until(/Sign in to MCP\?/);
   assert.deepEqual([f.copied(), f.asked], ["", []], "nothing is copied before a yes");
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
   await f.until(/Nothing opened\?/);
   await f.key("a");
   assert.match(text(f.shown()), /Open the address below\. a Hide address c Copy again Esc Cancel/);
@@ -563,7 +564,7 @@ test("without room below, a shows the address alone in the window, never in the 
   await f.ready();
   await f.key("return");
   await f.until(/Sign in to MCP\?/);
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
   await f.until(/Nothing opened\?/);
   const alone = async () => { for (let i = 0; i < 100 && f.placement() !== "full"; i++) await sleep(10); assert.equal(f.placement(), "full"); };
   const back = async () => { f.leave(); const before = f.focused(); f.shown(); await sleep(10); assert.equal(f.focused(), before + 1, "the keys come back"); assert.match(f.shown(), /Nothing opened\?[^]*a Show address/); };
@@ -618,7 +619,7 @@ test("Esc keeps the clipboard as it is, whatever address comes later", async t =
   await f.until(/Workspace +Signed out/);
   await f.key("return");
   await f.until(/Sign hep in to hepos\?/);
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
   await f.until(/Starting the sign-in/);
   await sleep(100);
   await f.key("escape");
@@ -630,7 +631,7 @@ test("Esc keeps the clipboard as it is, whatever address comes later", async t =
 });
 
 test("a copy is claimed only when a program took it, and other apps answer for their own clipboard", async t => {
-  const signIn_ = async (f, key) => { await f.run(); await f.until(/Brain +128 entries/); await f.to("MCP"); await f.key("return"); await f.until(/Sign in to MCP\?/); await f.key("up", "return"); return text(await f.until(/Nothing opened\?/)); };
+  const signIn_ = async (f, key) => { await f.run(); await f.until(/Brain +128 entries/); await f.to("MCP"); await f.key("return"); await f.until(/Sign in to MCP\?/); await f.key("up", "down", "return"); return text(await f.until(/Nothing opened\?/)); };
   for (const [what, options, prepare, says, asked] of [
     ["over SSH", { env: { SSH_CONNECTION: "10.0.0.1 1 10.0.0.2 22" } }, () => {}, /The address was sent to your terminal's clipboard: paste it/, "terminal"],
     ["in a tmux that started here and is now used over SSH", { env: { TMUX: "x" } }, f => writeFileSync(join(f.dir, "bin", "tmux"), "#!/bin/sh\necho 'SSH_CONNECTION=10.0.0.1 1 10.0.0.2 22'\n", { mode: 0o700 }), /The address was sent to your terminal's clipboard: paste it/, "terminal"],
@@ -662,7 +663,7 @@ test("a switch waits for hep to end after its one SIGTERM, also when the panel i
   await f.until(/Search Be/);
   await f.key("return");
   assert.match(text(await f.until(/Switch CLI workspace · QA\?/)), new RegExp(`To Beta \\(${beta}\\)`));
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
   await f.until(/Switching to Beta/);
   await f.trapped();
   await f.escape();
@@ -729,7 +730,7 @@ test("Brain is set up in a repository from the panel, by hep, after one question
   await f.key("return");
   assert.match(text(await f.until(/Set up Brain with repo\?/)), /\.brain\.yaml/);
   assert.equal(existsSync(join(f.root, ".brain.yaml")), false);
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
   const done = await f.until(/Brain is set up with repo/);
   assert.match(done, /Review and commit:\s+\.brain\.yaml\s+AGENTS\.md/);
   await f.key("escape");
@@ -743,7 +744,7 @@ test("a choice of its own lets the agent read Brain without asking", async t => 
   assert.match(text(await f.until(/Allow Brain reads/)), /asks before each Brain read, unless a project or organization rule allows it/);
   await f.key("down", "return");
   assert.match(text(await f.until(/Allow Brain reads\?/)), /To take them out, run in a terminal: hep brain reads ask --harness claude-code --env qa/);
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
   await f.until(/can read Brain without asking/);
   assert.match(f.log(), /brain reads allow --harness claude-code --env qa --yes --json/);
   f.put("checks", '{"id":"brain.access","state":"ok","reason":"preapproved","source":"settings"}');
@@ -761,7 +762,7 @@ async function update(f) {
   await f.to("Updates");
   await f.key("return");
   assert.match(text(await f.until(/Update the hepos plugin\?/)), /Runs claude plugin marketplace update hepos, claude plugin update hep@hepos/);
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
 }
 const claudeRan = f => f.log().split("\n").filter(line => line.startsWith("claude"));
 
@@ -924,11 +925,10 @@ test("Tab moves the one choice that Enter takes, in every question, list and row
   await f.tab(true);
   assert.match(chosen(), /Switch/);
   await f.key("escape");
-  // A question: from Sign in back to Cancel, as the review did it.
+  // A question: from Sign in to Cancel.
   await f.to("MCP");
   await f.enter();
   await f.until(/Sign in to MCP\?/);
-  await f.key("up");
   assert.match(chosen(), /Sign in/);
   await f.tab();
   assert.match(chosen(), /Cancel/);
@@ -939,7 +939,6 @@ test("Tab moves the one choice that Enter takes, in every question, list and row
   f.size.height = 5;
   await f.enter();
   await f.until(/Sign in to MCP\?/);
-  await f.key("left");
   await f.tab();
   assert.match(f.shown(), /› \[ Cancel \]/);
   assert.equal(f.ring(), undefined);
@@ -998,7 +997,7 @@ test("where xdg-open is missing or refuses, a page and a sign-in open with the n
     await f.to("MCP");
     await f.key("return");
     await f.until(/Sign in to MCP\?/);
-    await f.key("up", "return");
+    await f.key("up", "down", "return");
     for (let i = 0; i < 200 && f.opened.length < 2; i++) await sleep(10);
     await sleep(200);
     assert.deepEqual(f.opened, [`${how}https://approvals.qa.hep.dev/proposals?queue=mine`, `${how}${signIn}`], JSON.stringify([platform, programs]));
@@ -1030,7 +1029,7 @@ test("hep gets one signal and finishes, after Esc and a reload too, and the new 
   await f.until(/Search/);
   await f.key("return");
   await f.until(/Switch CLI workspace · QA\?/);
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
   await f.until(/Switching to Beta/);
   await f.trapped();
   await f.key("escape");
@@ -1076,7 +1075,7 @@ test("hep that is signing in gets one signal when Claude Code quits", async t =>
   await f.until(/Workspace +Signed out/);
   await f.key("return");
   await f.until(/Sign hep in to hepos\?/);
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
   await f.until(/Confirm the code ABCD-EFGH/);
   await f.end();
   await sleep(700);
@@ -1091,7 +1090,7 @@ test("Esc before the address is there opens nothing", async t => {
   await f.ready();
   await f.key("return");
   await f.until(/Sign in to MCP\?/);
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
   await f.until(/Asking MCP how to sign in/);
   await f.key("escape");
   await f.until(/Sign-in canceled/);
@@ -1107,7 +1106,7 @@ test("a sign-in that is finished after Esc shows by itself, also in a panel open
     await f.ready();
     await f.key("return");
     await f.until(/Sign in to MCP\?/);
-    await f.key("up", "return");
+    await f.key("up", "down", "return");
     await f.until(/Finish the sign-in/);
     await f.key("escape");
     await f.until(/Sign-in canceled/);
@@ -1123,7 +1122,7 @@ test("a No to Claude Code's own question ends the wait", async t => {
   await f.ready();
   await f.key("return");
   await f.until(/Sign in to MCP\?/);
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
   await f.until(/Finish the sign-in/);
   await f.say("Another plugin's news");
   await sleep(3500);
@@ -1138,7 +1137,7 @@ test("a No to Claude Code's own question ends the wait", async t => {
   f.behave.refuse = true;
   await f.key("return");
   await f.until(/Sign in to MCP\?/);
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
   assert.match(text(await f.until(/MCP +Signed out +⏎ Open \/mcp/)), /Sign in from \/mcp .*You answered No, so Claude Code now signs in to MCP only from \/mcp\./);
   assert.equal(f.opened.length, 1);
   await f.key("r");
@@ -1410,7 +1409,7 @@ test("where hep is signed out, the Gateway's button signs it in, and the models 
   await f.key("return");
   await f.until(/Sign hep in to hepos\?/);
   assert.deepEqual(f.refreshes(), []);
-  await f.key("up", "return");
+  await f.key("up", "down", "return");
   await f.until(/Finish the sign-in|Confirm the code/);
   f.put("status-qa", installed("qa", {})); f.put("approve", "");
   await f.until(/1 new hepos model is in \/model/);
@@ -1541,18 +1540,18 @@ test("a question and its effect come uncut before its choices in the smallest pa
     const spaces = [acme, beta].map((id, i) => ({ id, name: names[i], current: !i }));
     // The body Claude Code gives at 48x16, 48x24 and 80x24.
     for (const [width, height] of [[44, 3], [44, 6], [76, 7]]) {
-      const page = { title: "Switch CLI workspace · QA?", lines: switchDetail("qa", ...spaces, "claude-code"), index: 1, options: [{ id: "yes", label: "Switch" }, { id: "no", label: "Cancel" }],
+      const page = { title: "Switch CLI workspace · QA?", lines: switchDetail("qa", ...spaces, "claude-code"), options: [{ id: "yes", label: "Switch" }, { id: "no", label: "Cancel" }],
         short: { lead: (room, cells) => switchQuestion("qa", spaces, spaces[1], room, cells), effect: switchEffect("claude-code"), rest: switchDetail("qa", ...spaces, "claude-code").slice(0, 2) }, done() {} };
       const lines = told(screen.pane({ hub, focus: "spend", page }, width, height)), where = `${width}x${height} ${names.map(n => n.slice(0, 9))}`;
       assert.ok(lines.every(line => cells(line) <= width), where);
       // A pane with room for all of it shows the page as omp does.
       if (lines[0].startsWith("hepos ·")) {
-        assert.ok(lines.length <= height && lines.findIndex(line => line.startsWith("›   Cancel")) > lines.findIndex(line => line.includes("MCP keeps its own workspace.")), where);
+        assert.ok(lines.length <= height && lines.findIndex(line => line.startsWith("›   Switch")) > lines.findIndex(line => line.includes("MCP keeps its own workspace.")), where);
         continue;
       }
       const choices = lines.findIndex(line => line.includes("[ Cancel ]"));
       assert.ok(choices > 0 && choices < height, where);
-      assert.match(lines[choices], /^› \[ Cancel \] {3,}\[ Switch \]$/, where);
+      assert.match(lines[choices], /^ *\[ Cancel \] +› \[ Switch \]$/, where);
       const above = lines.slice(0, choices).join(" ");
       assert.match(above, /^Switch every QA CLI terminal from .+ to .+\?/, where);
       assert.equal(lines.indexOf("MCP keeps its own workspace."), height === 3 ? choices + 1 : choices - 1, where);

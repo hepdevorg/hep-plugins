@@ -153,22 +153,22 @@ test("offline, the stored sign-in is named as not checked", async t => {
   f.press("esc"); await done;
 });
 
-test("a refused hepm sign-in from the session start asks once, starting on Cancel, then runs Pi's own sign-in", async t => {
+test("a refused hepm sign-in from the session start asks once, then runs Pi's own sign-in", async t => {
   const f = pi(t, { connection: needsSignIn });
   await sleep(5);
   let done = f.open();
   await f.until(/1 thing needs you[^]*› ▲ MCP +Signed out +⏎ Sign in/);
-  f.press("enter"); await f.until(/Sign in to MCP\?[^]*› +Cancel/);
-  f.press("enter"); await f.until(/needs you/);
+  f.press("enter"); await f.until(/Sign in to MCP\?[^]*\n +Cancel *\n/);
+  f.press("enter", "\x1b[D"); await f.until(/needs you/);
   assert.deepEqual(f.sent, []);
   // After Esc nothing starts either: not Pi's sign-in, which opens the browser itself, and no page of ours.
-  f.press("enter"); await f.until(/› +Cancel/); f.press("up", "esc"); await f.until(/needs you/); await sleep(20);
+  f.press("enter"); await f.until(/\n +Cancel *\n/); f.press("up", "esc"); await f.until(/needs you/); await sleep(20);
   assert.deepEqual([f.sent, f.prompt(), f.read("opened")], [[], "", ""]);
-  f.press("enter"); await f.until(/› +Cancel/);
-  f.state.idle = false; f.press("up", "enter"); await f.until(/Pi is busy/);
+  f.press("enter"); await f.until(/\n +Cancel *\n/);
+  f.state.idle = false; f.press("up", "down", "enter"); await f.until(/Pi is busy/);
   assert.deepEqual(f.sent, []);
   f.state.idle = true;
-  f.press("enter"); await f.until(/› +Cancel/); f.press("up", "enter"); await done; await sleep(5);
+  f.press("enter"); await f.until(/\n +Cancel *\n/); f.press("up", "down", "enter"); await done; await sleep(5);
   assert.deepEqual([f.sent, f.state.prompts, f.isOpen()], [["/mcp login hepm"], [], false]);
   // Pi has tools from hepm only once it connected.
   f.state.tools = 14;
@@ -183,13 +183,13 @@ test("a hepm that failed connects again inside the panel, which says how it went
   const done = f.open();
   await f.until(/› ▲ MCP +MCP is not answering +⏎ Try again/);
   assert.doesNotMatch(f.shown(), /canary/);
-  const again = async () => { f.press("enter"); await f.until(/Connect to MCP again\?[^]*› +Cancel/); f.press("up", "enter"); };
+  const again = async () => { f.press("enter"); await f.until(/Connect to MCP again\?[^]*\n +Cancel *\n/); f.press("up", "down", "enter"); };
   f.state.connection = "MCP HTTP request failed with status 403"; await again();
   await f.until(/▲ MCP +This account has no access/);
   f.state.connection = ""; await again();
   await f.until(/● MCP +14 tools, connected just now +⏎ Search/);
   assert.deepEqual([f.sent, f.state.prompts], [["/mcp reconnect hepm", "/mcp reconnect hepm"], []]);
-  const reconnect = async () => { f.press("right"); await f.until(/› +Search *\n +Reconnect/); f.press("down", "enter"); await f.until(/Connect to MCP again\?[^]*› +Cancel/); f.press("up", "enter"); };
+  const reconnect = async () => { f.press("right"); await f.until(/› +Search *\n +Reconnect/); f.press("down", "enter"); await f.until(/Connect to MCP again\?[^]*\n +Cancel *\n/); f.press("up", "down", "enter"); };
   await reconnect(); await done; await sleep(20);
   let next = f.open();
   await f.until(/Nothing needs you[^]*● MCP +14 tools, connected just now/);
@@ -322,12 +322,12 @@ test("a panel without a way to reload, from the shortcut or a reload, reloads th
   const done = f.open();
   await f.focus("Gateway"); f.press("right"); await f.until(/Reload Pi/);
   while (!/› +Reload Pi/.test(f.shown())) f.press("down");
-  f.press("enter"); await f.until(/Reload Pi\?[^]*› +Cancel/);
-  f.state.idle = false; f.press("up", "enter"); await f.until(/Pi is busy/);
+  f.press("enter"); await f.until(/Reload Pi\?[^]*\n +Cancel *\n/);
+  f.state.idle = false; f.press("up", "down", "enter"); await f.until(/Pi is busy/);
   assert.equal(f.state.reloads, 0);
   f.state.idle = true;
   f.press("right"); await f.until(/Reload Pi/); while (!/› +Reload Pi/.test(f.shown())) f.press("down");
-  f.press("enter"); await f.until(/› +Cancel/); f.press("up", "enter"); await done;
+  f.press("enter"); await f.until(/\n +Cancel *\n/); f.press("up", "down", "enter"); await done;
   assert.deepEqual([f.sent, f.state.reloads, f.state.prompts], [["/hep"], 1, []]);
   await f.closed();
   // The command opens the panel again afterwards, and the panel after a reload starts on the Gateway.
@@ -337,17 +337,17 @@ test("a panel without a way to reload, from the shortcut or a reload, reloads th
   f.press("esc"); await after;
 });
 
-test("setting up hepos models ends with the reload it needs, on Later first, and the row keeps offering it", async t => {
+test("setting up hepos models ends with the reload it needs, and the row keeps offering it", async t => {
   const f = pi(t, { connection: "", installed: false, reload: true });
   const done = f.open();
   await f.focus("Gateway"); await f.until(/⏎ Set up/);
   f.press("right"); await f.until(/For support|Set up/);
   assert.doesNotMatch(f.shown(), /Refresh the model list/);
   f.press("esc"); await f.until(/⏎ Set up/);
-  const install = async () => { f.press("enter"); await f.until(/Set up hepos models\?[^]*› +Cancel/); f.press("up", "enter"); await f.until(/Done\. Pi loads the models when it reloads\.[^]*› +Later/); };
-  await install(); f.press("enter"); await f.until(/Connections/);
+  const install = async () => { f.press("enter"); await f.until(/Set up hepos models\?[^]*\n +Cancel *\n/); f.press("up", "down", "enter"); await f.until(/Done\. Pi loads the models when it reloads\.[^]*\n +Later *\n/); };
+  await install(); f.press("enter", "esc"); await f.until(/Connections/);
   assert.equal(f.state.reloads, 0);
-  await f.focus("Gateway"); await install(); f.press("up", "enter"); await done;
+  await f.focus("Gateway"); await install(); f.press("up", "down", "enter"); await done;
   assert.equal(f.state.reloads, 1);
   const g = pi(t, { connection: "", installed: false, checks: `,{"id":"gateway.config","state":"ok","reason":"configured","source":"settings"}` }), opened = g.open();
   await g.until(/▲ Gateway +[^\n]*⏎ Reload Pi[^]*hepos models are set up/);
