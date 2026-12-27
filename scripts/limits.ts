@@ -177,17 +177,27 @@ const notes = (source: Source, limit: Limit, at: number) => [
   ...(limit.reached && limit.moves ? ["Another model answers if one fits"] : []),
   ...(limit.read !== undefined && source.read !== undefined && source.read - limit.read >= hour * 1000 ? [`Read ${ago(limit.read, at)}`] : [])];
 
-const start = (s: string, width: number, cells: Cells) => s + " ".repeat(Math.max(0, width - cells(s)));
-export function limitLines(sources: readonly Source[], at: number, room: number, cells: Cells, ink: Pick<Ink, "sign">): Line[] {
-  // Without UTF-8 or color, characters that every terminal has.
-  const plain = !ink.sign("▰"), full = plain ? "#" : "▰", empty = plain ? "-" : "▱";
-  const rows = sources.map(source => ({ source, limits: source.limits.map(old => {
+// What there is to say about each source and its limits: words from the longest to the shortest, and a bar of what is
+// left where there is a figure. about is how old the figures are, or why there are none.
+export const limitRows = (sources: readonly Source[], at: number) => sources.map(source => {
+  const limits = source.limits.map(old => {
     const limit = now(source, old, at), { said, role } = state(source, limit), figure = limit.reading === "read" && (limit.reached || limit.left !== undefined);
     const resets = !figure ? [] : limit.resets !== undefined ? [`resets ${moment(limit.resets, at)}`, moment(limit.resets, at)]
       // Only a window always resets.
       : limit.kind === "window" ? ["reset not known", "not known"] : [];
     return { name: title(source, limit), said, role, resets, notes: figure ? notes(source, limit, at) : [], bar: figure ? limit.reached ? 0 : limit.left! : undefined };
-  }) }));
+  });
+  const read = source.read === undefined ? "" : `read ${ago(source.read, at)}`;
+  const about = source.signedOut ? "signed out" : source.failing ? `${read && `${read}, `}its last answers had no limits`
+    : at - (source.read ?? at) >= hour * 1000 && limits.some(row => row.bar !== undefined) ? read : "";
+  return { source, limits, read, about, none: source.signedOut ? signedOut[0]! : "No limit" };
+});
+
+const start = (s: string, width: number, cells: Cells) => s + " ".repeat(Math.max(0, width - cells(s)));
+export function limitLines(sources: readonly Source[], at: number, room: number, cells: Cells, ink: Pick<Ink, "sign">): Line[] {
+  // Without UTF-8 or color, characters that every terminal has.
+  const plain = !ink.sign("▰"), full = plain ? "#" : "▰", empty = plain ? "-" : "▱";
+  const rows = limitRows(sources, at);
   const all = rows.flatMap(({ limits }) => limits), widest = (list: string[]) => Math.max(0, ...list.map(cells)), figures = all.filter(row => row.bar !== undefined);
   // The longest words that still fit in one column, with a bar as long as it can be. The bar goes last.
   const plan = (() => {
@@ -199,16 +209,14 @@ export function limitLines(sources: readonly Source[], at: number, room: number,
     const names = widest(all.map(row => row.name[1] ?? row.name[0])), words = widest(figures.map(row => row.said.at(-1)!)), back = widest(figures.map(row => row.resets.at(-1) ?? "")), left = room - 4 - words;
     return { name: 1, names: Math.max(4, Math.min(names, left - back - 2 >= 8 ? left - back - 2 : left)), bar: 0, said: 1, resets: left - back - 2 >= 8 ? 1 : 2, words };
   })();
-  return rows.flatMap(({ source, limits }): Line[] => {
-    const read = source.read === undefined ? "" : `read ${ago(source.read, at)}`;
-    const note = source.signedOut ? "signed out" : source.failing ? `${read && `${read}, `}its last answers had no limits`
-      : at - (source.read ?? at) >= hour * 1000 && limits.some(row => row.bar !== undefined) ? read : "", bought = source.plan ? `${source.plan} plan` : "";
+  return rows.flatMap(({ source, limits, read, about: note, none }): Line[] => {
+    const bought = source.plan ? `${source.plan} plan` : "";
     // How old the figures are says more than the plan, and than all of a long name.
     const beside = (words: string) => cells(source.name) + 2 + cells(words) <= room, brief = source.failing && read ? read : note;
     const about = [bought && note ? `${bought} · ${note}` : "", note].find(s => s && beside(s)) ?? (brief || (bought && beside(bought) ? bought : ""));
     const title = fit(source.name, room - (about ? cells(about) + 2 : 0), cells);
     const head: Line = [[title, undefined, true], ...(about ? [[`  ${about}`, "quiet"]] as Line : [])];
-    if (!limits.length) return [head, [[`  ${source.signedOut ? signedOut[0] : "No limit"}`, "quiet"]]];
+    if (!limits.length) return [head, [[`  ${none}`, "quiet"]]];
     return [head, ...limits.flatMap((row): Line[] => {
       const name: Line = [["  "], [start(fit(row.name[plan.name] ?? row.name[0], plan.names, cells), plan.names + 2, cells), "quiet"]], rest = room - 4 - plan.names;
       // A reason has no figure to stand in line with, so it takes the row, or one of its own.
@@ -227,12 +235,20 @@ function steps(days: readonly number[]): number[] {
   const cuts = active.length < 4 ? [] : [.25, .5, .75].map(share => nice(active[Math.floor(active.length * share)]!));
   return cuts.every((cut, i) => !i || cut > cuts[i - 1]!) ? cuts : [];
 }
-const spell = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
+export const spell = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
 export const yearWidth = 4 + 53;
+// How busy a day of the year was, from 0 to 4, and the whole year in words. The shorter ones leave out how many.
+export function activity({ from, since, days }: Year) {
+  const active = [...days.values()].filter(n => n > 0), cuts = steps(active), requests = active.reduce((sum, n) => sum + n, 0);
+  const often = `on ${count(active.length, "day")}${since > from ? ` · since ${spell(since)}` : ""}`;
+  return { level: (n: number) => !n ? 0 : cuts.length ? cuts.filter(cut => n > cut).length + 1 : 4,
+    about: [`${requests.toLocaleString("en")} request${requests === 1 ? "" : "s"} ${often}`, `requests ${often}`] };
+}
 // The last year: a column for each week from Monday, one cell for each day. Its color says nothing, its density does.
-export function yearLines({ from, to, since, days }: Year, room: number, ink: Pick<Ink, "sign">): Line[] {
+export function yearLines(year: Year, room: number, ink: Pick<Ink, "sign">): Line[] {
+  const { from, to, since, days } = year;
   if (room < yearWidth || !days.size) return [];
-  const shades = ink.sign("⣿") ? ["·", "⠒", "⠶", "⠿", "⣿"] : [".", "-", "+", "*", "#"], cuts = steps([...days.values()]);
+  const shades = ink.sign("⣿") ? ["·", "⠒", "⠶", "⠿", "⣿"] : [".", "-", "+", "*", "#"], { level, about } = activity(year);
   const first = Date.parse(from), offset = (new Date(first).getUTCDay() + 6) % 7, total = Math.round((Date.parse(to) - first) / 86_400_000) + 1;
   const weeks = Math.min(53, Math.ceil((total + offset) / 7)), rows = Array.from({ length: 7 }, () => Array.from({ length: weeks }, () => " "));
   let months = "", last = -1;
@@ -240,15 +256,12 @@ export function yearLines({ from, to, since, days }: Year, room: number, ink: Pi
     const at = new Date(first + i * 86_400_000), key = at.toISOString().slice(0, 10), week = Math.floor((i + offset) / 7), n = days.get(key) ?? 0;
     if (week >= weeks) break;
     // A day before the record began has no mark at all.
-    if (key >= since) rows[(i + offset) % 7]![week] = shades[!n ? 0 : cuts.length ? cuts.filter(cut => n > cut).length + 1 : 4]!;
+    if (key >= since) rows[(i + offset) % 7]![week] = shades[level(n)]!;
     // Each month at its first day, and the first one where the record begins, unless the next follows at once.
     const begins = key === (since > from ? since : from) && at.getUTCDate() <= 9;
     if ((begins || (at.getUTCDate() === 1 && key >= since)) && week >= months.length + (months ? 1 : 0) && week <= weeks - 3 && at.getUTCMonth() !== last) { last = at.getUTCMonth(); months = months.padEnd(week) + at.toLocaleDateString("en", { month: "short", timeZone: "UTC" }); }
   }
-  const active = [...days.values()].filter(n => n > 0), requests = active.reduce((sum, n) => sum + n, 0);
-  const often = `on ${count(active.length, "day")}`, begun = since > from ? ` · since ${spell(since)}` : "";
-  const about = [`${requests.toLocaleString("en")} request${requests === 1 ? "" : "s"} ${often}${begun}`].find(s => 16 + s.length <= room) ?? `requests ${often}${begun}`;
-  return [[["Your last year", undefined, true], [`  ${about}`, "quiet"]], [[`    ${months}`, "quiet"]],
+  return [[["Your last year", undefined, true], [`  ${about.find(s => 16 + s.length <= room) ?? about[1]}`, "quiet"]], [[`    ${months}`, "quiet"]],
     ...rows.map((row, i): Line => [[["Mon ", "    ", "Wed ", "    ", "Fri ", "    ", "    "][i]!, "quiet"], [row.join("").trimEnd(), "quiet"]]),
     [[`    less ${shades.slice(1).join("")} more, by UTC day`, "faint"]]];
 }
