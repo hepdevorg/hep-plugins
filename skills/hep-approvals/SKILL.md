@@ -121,10 +121,24 @@ The answer is the next step of your work, not a report to pass on:
 - **Numbered notes:** people click a spot and write there. Each line is one note: what it is on, where, what your
   code calls it, and after the colon what they want. For example, `1. On the button “Track your order” (after,
   desktop, light, at 412,380, button.track): Make it blue`. Act on every line, also when they come with an approval.
+  Then reply to each note on the page (below).
 - **Approved:** go on with what the approval was for. After a choice, that is step 5.
 - **A comment without a decision:** if it asks for a change to this proposal, make it and propose again. If it
-  asks something, answer in the summary of the next revision, or ask the person here if you can't go on.
+  asks something, reply on its note, answer in the summary of the next revision, or ask the person here if you can't go on.
 - **Rejected:** stop, and ask the person before proposing it again under a new ID.
+
+**Reply to every numbered note**, after you proposed the new version (hep 0.1.41 or later). The person sees each reply
+on the spot they pointed at, and can answer it there. `hep approvals answers` prints the command with the IDs:
+
+```sh
+hep approvals reply <id> --done <answer>:1='It is blue now, in both themes.' \
+  --ask <answer>:2='More room between the rows, or a wider box?'
+```
+
+- `--done` says what changed, or why you left it, in one or two plain sentences. No file names or commits.
+- `--ask` when a note could mean two things: ask instead of guessing. A question alone needs no new version. Then end
+  your turn; the answer starts you again.
+- A later note that says `answering your question “…”` or `not quite after your reply “…”` continues that one.
 
 Open the screenshots it names, unless the Gateway already told you that this workspace's guardrail refuses images:
 the refused image stays in the conversation and stops it. Then ask the person here to describe it. An answer covers its proposal only: it can't widen your task, give you access or
@@ -139,7 +153,7 @@ hep approvals wait <id> --revision <revision> --timeout 30m --json
 
 With hepm connected, `approvals_list_answers` shows what people said on several proposals, `approvals_wait`
 (`timeout` up to 60 seconds; call again on `timed_out`) waits for a decision, and `approvals_read_feedback`
-fetches an answer's screenshots.
+fetches an answer's screenshots, and `approvals_reply_to_notes` replies to numbered notes.
 
 Before merging, `hep approvals check --pr <number>`, in the pull request's clone at its head, says whether the
 approval still covers your code. What `check` and `wait` exit with:
