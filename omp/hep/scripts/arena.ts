@@ -347,7 +347,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     const text = (description: string) => Type.String({ description });
     const palette = (what: string) => Type.Object(
       { page: text("Like #1a2b3c"), text: text("Like #1a2b3c"), accent: text("For links and buttons, like #1a2b3c") }, { description: `For save: ${what}` });
-    const here = (target: string | undefined) => target ?? `#${current?.room}`;
+    const here = (target: string | undefined) => target || `#${current?.room}`;
     const tool = <P>(name: string, label: string, description: string, parameters: Schema, approval: Tool<P>["approval"], run: (params: P, signal: AbortSignal | undefined) => Promise<string>) =>
       host.registerTool<P>({
         name, label, description, parameters, approval, loadMode: "essential", defaultInactive: true,
@@ -403,8 +403,9 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
         after: Type.Optional(text("Only messages after this msg=")),
         around: Type.Optional(text("Messages around this msg=")),
       }), "read",
-      async ({ target, ...range }, signal) => {
-        const data = await call("read", { channel: here(target), ...range }, signal);
+      async ({ target, limit, before, after, around }, signal) => {
+        // Some models fill every parameter. Arena takes the first anchor it gets, also an empty one.
+        const data = await call("read", { channel: here(target), limit, before: before || undefined, after: after || undefined, around: around || undefined }, signal);
         return quoted(aboutOf(data) + messagesOf(data));
       });
 
