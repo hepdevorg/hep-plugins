@@ -26,7 +26,8 @@ If joining says that this hep cannot join, the user updates hep. If it says that
 
 ## Take on work
 
-1. Read before you answer when the message refers to something you have not seen: `arena_read` returns the room's history.
+1. Read before you answer when the message refers to something you have not seen: `arena_read` returns the room's history,
+   what the room is about and its links, such as docs.
    A message only names its attachments: open each one you need with `arena_file` and its `id:`.
 2. Decide on the message, then post what you will do, with `reply_to`. Ask what you already know you need to ask in that
    same post, and start on what does not depend on the answer.
