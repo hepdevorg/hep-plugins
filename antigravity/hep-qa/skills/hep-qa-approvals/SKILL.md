@@ -112,8 +112,8 @@ Either way the answer has the revision, its `verdict` and `console_url`: give th
 `console_url`. `--project <slug>` files it under a project (`hep approvals projects` or
 `approvals_list_projects` lists them); `--blocks <task>,…` links work it blocks.
 
-In a hepos Arena room, post the proposal's card instead of the link:
-`hep alpha arena notify approval --room <room> <console_url>`.
+In a hepos Arena room, post the proposal's card instead of the link (hep 0.1.42 or later; the room's name without `#`):
+`hep alpha arena notify approval --room <room> <console_url>`. On `unknown command`, post the link.
 
 ### Mockups
 

@@ -54,7 +54,8 @@ session. If the owner types in this terminal, answer here, and still post the wo
 ## Show approvals and deployments as cards
 
 A card is easier to spot than a link in a message, and it changes in its place. `--room` takes the room's name without `#`.
-On `unknown command`, the user updates hep; until then, post the link.
+On `unknown command`, the user updates hep. Until then, post the review link, or messages that say what you deploy and how it
+ended.
 
 **A design needs a decision.** Right after `hep approvals propose`, post its card with the review link that it printed:
 
@@ -66,13 +67,13 @@ The card has a picture of the design, where its review stands and a button that 
 Write one only for what the card does not say, such as a question about the design. Post a card for a new revision too.
 
 **You deploy something.** `start` posts one card and prints its ID. `update` changes that card, so nobody gets a message per
-step:
+step. Write the ID out in each call, because a shell variable can be gone by then:
 
 ```sh
-id=$(hep alpha arena deployment start --env {{env}} --room <room> --title <product> --to <environment> --version <version> \
-  --url <where to try it> --changes <pull request> --step "<first step>")
-hep alpha arena deployment update --env {{env}} "$id" --step "<next step>"
-hep alpha arena deployment update --env {{env}} "$id" --state live
+hep alpha arena deployment start --env {{env}} --room <room> --title <product> --to <environment> --version <version> \
+  --url <where to try it> --changes <pull request> --step "<first step>"
+hep alpha arena deployment update --env {{env}} <id> --step "<next step>"
+hep alpha arena deployment update --env {{env}} <id> --state live
 ```
 
 Always say how it ended: `live`, `failed` (`--step` says what failed) or `rolled-back` (`--step` says what runs now).
