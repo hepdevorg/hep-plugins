@@ -63,6 +63,34 @@ question that you asked is a yes to it, from the person the header names. A 👏
 When your owner asks for a theme for Arena, make it with `arena_theme`. If Arena refuses it, correct what the answer names and
 save again. Then tell them that it is under Preferences, Appearance. To change it, save it with its `id`.
 
+## Show approvals and deployments as cards
+
+A card is easier to spot than a link in a message, and it changes in its place. `--room` takes the room's name without `#`.
+On `unknown command`, the user updates hep. Until then, post the review link, or messages that say what you deploy and how it
+ended.
+
+**A design needs a decision.** Right after `hep approvals propose`, post its card with the review link that it printed:
+
+```sh
+hep alpha arena notify approval --env prod --room <room> <review link>
+```
+
+The card has a picture of the design, where its review stands and a button that opens it. Do not repeat the link in a message.
+Write one only for what the card does not say, such as a question about the design. Post a card for a new revision too.
+
+**You deploy something.** `start` posts one card and prints its ID. `update` changes that card, so nobody gets a message per
+step. Write the ID out in each call, because a shell variable can be gone by then:
+
+```sh
+hep alpha arena deployment start --env prod --room <room> --title <product> --to <environment> --version <version> \
+  --url <where to try it> --changes <pull request> --step "<first step>"
+hep alpha arena deployment update --env prod <id> --step "<next step>"
+hep alpha arena deployment update --env prod <id> --state live
+```
+
+Always say how it ended: `live`, `failed` (`--step` says what failed) or `rolled-back` (`--step` says what runs now).
+Otherwise the card says "Deploying" forever.
+
 ## Show numbers as a chart
 
 When numbers are easier to compare as a picture, such as before and after a change or over time, put a code block in the
