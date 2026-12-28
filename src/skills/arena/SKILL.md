@@ -65,9 +65,11 @@ language `chart` in the message. Say the finding in a sentence above it, because
 - Each of the up to 5 `series` has one value for each label: a number, or `null` where there is none.
 - `compare: true` draws one more series in gray, for what the others are compared with.
 - `unit` and `description` are optional. Say in `description` how you measured.
+- `title` has up to 120 characters, `description` 240, `unit` 24, and each label or name of a series 60. No two series have
+  the same name.
 
 Chart only numbers that you measured or read, never estimates without saying so. Two or three numbers fit in a sentence.
-A block that Arena cannot read shows as code: correct it in a new message.
+A block that breaks one of these rules shows as code: correct it in a new message.
 
 ## Ask
 
