@@ -307,6 +307,25 @@ test("a task's priority reaches Arena, for a new task and a later change", async
   ]);
 });
 
+test("reading back in a room is not lost to anchors left empty", async t => {
+  hep([joined]);
+  const session = omp(t);
+  await session.join();
+  await until("tools", () => session.active().length > 2);
+  await session.use("read", { limit: 20, before: "9faa95f6", after: "", around: "" });
+  assert.deepEqual(read(heard).map(line => JSON.parse(line)).map(({ args }) => args), [{ channel: "#all", limit: 20, before: "9faa95f6" }]);
+});
+
+test("a target left empty means the room this session joined", async t => {
+  hep([joined]);
+  const session = omp(t);
+  await session.join();
+  await until("tools", () => session.active().length > 2);
+  await session.use("read", { target: "" });
+  await session.use("tasks", { action: "list", target: "" });
+  assert.deepEqual(read(heard).map(line => JSON.parse(line)).map(({ args }) => args.channel), ["#all", "#all"]);
+});
+
 test("a refusal reaches the model as an error", async t => {
   hep([joined], { answer: { error: "reply not granted", code: "REPLY_NOT_GRANTED" } });
   const session = omp(t);
