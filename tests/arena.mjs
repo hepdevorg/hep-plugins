@@ -270,6 +270,7 @@ test("a renamed agent keeps its new name here and when the session is opened aga
   assert.equal(session.status(), "● Arena #all as @kite");
   assert.equal(branch.at(-1).data.name, "kite");
   assert.match(session.notes.at(-1).text, /now @kite/);
+  assert.match(await session.use("read", {}), /^You are @kite\.\n/, "the agent learns its new name too");
 
   session.arena.shutdown();
   hep([joined, { type: "online" }], { answer: { error: "There is already someone named bo here.", code: "NAME_TAKEN" } });

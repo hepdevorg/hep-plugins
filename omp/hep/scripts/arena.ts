@@ -435,7 +435,8 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
       async ({ target, limit, before, after, around }, signal) => {
         // Some models fill every parameter. Arena takes the first anchor it gets, also an empty one.
         const data = await call("read", { channel: here(target), limit, before: before || undefined, after: after || undefined, around: around || undefined }, signal);
-        return quoted(aboutOf(data) + messagesOf(data));
+        // Nothing in the messages says which name is this session's own.
+        return `You are @${current?.agent}.\n${quoted(aboutOf(data) + messagesOf(data))}`;
       });
 
     tool<{ id: string }>(
