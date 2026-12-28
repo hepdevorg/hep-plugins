@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { brainWorkspace, brainWorkspaceId, runHep, wrongWorkspace } from "./diagnostics.ts";
 import { slug as written, type Item as Row } from "./hub.ts";
 import type { Control, Lesson, PanelContext, Saved } from "./panel.ts";
-import { brainOff, text } from "./panel-state.ts";
+import { brainOff, releases, text } from "./panel-state.ts";
 import type { Result } from "./report.ts";
 
 interface Model { provider: string; id: string }
@@ -172,12 +172,12 @@ export function saveLesson(plugin: string, environment: "prod" | "qa",
 
   // Local help and one read, before the person pays for a turn hep could not save.
   async function unavailable(cwd: string, slug: string, help: Result, signal: AbortSignal): Promise<Row | undefined> {
-    const release = "https://github.com/hepdevorg/hep-cli/releases/latest";
-    if (help.code === -1) return fallback("hep not found", "Install hep to save from here.", `Install: ${release}`);
-    if (!help.stdout.includes("--compare")) return fallback("Needs a newer hep", "This hep cannot save shared lessons. Update it.", `Update: ${release}`);
-    const { code } = await runHep(["brain", "scope", "show", `/projects/${slug}`, "--json", "--env", environment], cwd, signal, 10_000);
+    if (help.code === -1) return fallback("hep not found", "Install hep to save from here.", `Install: ${releases}`);
+    const { code } = await runHep(["brain", "scopes", `/projects/${slug}`, "--json", "--env", environment], cwd, signal, 10_000);
     if (code === 0) return;
-    const terminal = `Terminal: hep brain scope show /projects/${slug} --env ${environment}`;
+    // An older hep does not know the command.
+    if (code === 2) return fallback("Needs a newer hep", "This hep cannot save shared lessons. Update it.", `Update: ${releases}`);
+    const terminal = `Terminal: hep brain scopes /projects/${slug} --env ${environment}`;
     if (code === 5) return fallback("No Brain access", "Sign in with hep, or ask for Brain access in this workspace.", terminal);
     if (code === 3) return fallback("Project not found", `Brain has no project ${slug} you can read in this workspace.`, terminal);
     return fallback("Brain unavailable", "Brain did not answer. Try again later.", terminal);

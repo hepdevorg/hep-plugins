@@ -282,11 +282,8 @@ confirmed sign-in problem in login mode, use the native provider login in this s
 Approved skills and agents are optional (`{{skill:setup}}`), so none installed is normal.
 {{#if claude-code,omp,pi,opencode,codex,copilot,grok,cursor,plugin_provider}}
 `registry.packages` lists the installed ones. `pending` is incomplete, and installed does not mean loaded. Check
-for shadowing or drift. The user repairs, updates or removes them with `hep skills --env {{env}}`
-{{#if claude-code,omp,opencode,codex,copilot}}
-or `hep subagent --env {{env}}`
-{{/if}}
-in their own terminal.
+for shadowing or drift. The user repairs, updates or removes them with `hep skills --env {{env}}` in their own
+terminal.
 {{#if plugin_provider}}
 Every surface of the profile or agent, channels included, can use one of those.
 {{/if}}

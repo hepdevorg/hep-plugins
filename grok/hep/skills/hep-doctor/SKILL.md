@@ -102,8 +102,8 @@ and hepos limit, and when it resets. What was not read is not known, not used up
 
 Approved skills and agents are optional (`/hep-setup`), so none installed is normal.
 `registry.packages` lists the installed ones. `pending` is incomplete, and installed does not mean loaded. Check
-for shadowing or drift. The user repairs, updates or removes them with `hep skills --env prod`
-in their own terminal.
+for shadowing or drift. The user repairs, updates or removes them with `hep skills --env prod` in their own
+terminal.
 
 Brain is optional. Check for `.brain.yaml` at the current git root. With `enabled: false` in it Brain is
 turned off there on purpose: report that and skip the rest of this Brain check. Otherwise, with permission, use

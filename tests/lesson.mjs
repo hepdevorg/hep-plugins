@@ -33,7 +33,7 @@ function fixture(t, { replies = {}, reply = draft, answers = [], edits = [], con
   // `hep workspaces use` in another terminal: from here on every hep command acts in that workspace.
   const move = id => writeFileSync(join(cwd, "workspace"), id);
   move(acme);
-  const all = { "capture-help": [[0, "      --compare   Compare first"]], scope: [[0, {}]], compare: [[0, similar([])]], capture: [[0, recorded]], write: [[0, recorded]], ...replies };
+  const all = { "capture-help": [[0, "Usage: hep brain capture"]], scopes: [[0, {}]], compare: [[0, similar([])]], capture: [[0, recorded]], write: [[0, recorded]], ...replies };
   for (const [name, list] of Object.entries(all)) {
     list.forEach(([code, body], i) => writeFileSync(join(cwd, `${name}.${i + 1}`), `${code}\n${typeof body === "string" ? body : JSON.stringify(body)}\n`));
   }
@@ -208,9 +208,9 @@ for (const [why, reply, notice] of [
 }
 
 for (const [why, replies, value] of [
-  ["an older hep", { "capture-help": [[0, "Usage: hep brain [command]"]] }, /Needs a newer hep/],
-  ["no Brain access", { scope: [[5, ""]] }, /No Brain access/],
-  ["an unreadable project", { scope: [[3, ""]] }, /Project not found/],
+  ["an older hep", { scopes: [[2, ""]] }, /Needs a newer hep/],
+  ["no Brain access", { scopes: [[5, ""]] }, /No Brain access/],
+  ["an unreadable project", { scopes: [[3, ""]] }, /Project not found/],
 ]) {
   test(`${why} is found before a model turn and offers the skill`, async t => {
     const f = fixture(t, { replies });

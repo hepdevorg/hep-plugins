@@ -124,7 +124,7 @@ Never pick one for the user, and install none without their yes in this conversa
 
      ```sh
      hep skills add <name> --harness omp --env qa --omp-profile "<profile>" --yes
-     hep subagent add <name> --harness omp --env qa --omp-profile "<profile>" --yes   # an agent
+     hep skills add --subagent <name> --harness omp --env qa --omp-profile "<profile>" --yes   # an agent
      ```
 
      **Without a terminal hep never asks:** leaving out both flags installs at once. A preview sends only an access
@@ -132,8 +132,8 @@ Never pick one for the user, and install none without their yes in this conversa
      an ambiguous name as `owner/repo:name`. A new session loads it.
    - **This session only:** `registry_skill_load` or `registry_agent_load`. It installs nothing.
 
-`update` and `remove` need the same preview and yes. In their own terminal `hep skills --env qa` and
-`hep subagent --env qa` show the whole list, to tick or untick.
+`update` and `remove` need the same preview and yes. In their own terminal `hep skills --env qa` shows the
+whole list, to tick or untick.
 
 
 ## Optional Brain and finish

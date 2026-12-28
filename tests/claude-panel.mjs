@@ -55,7 +55,7 @@ case "$1 $2" in
  [ -f $d/late ] && { trap 'echo TERM >> $d/signals; say; echo stored >> $d/signals; exit 1' TERM; sleep 9 > /dev/null 2>&1 & wait; }
  trap 'echo TERM >> $d/signals; sleep 0.4; echo stored >> $d/signals; exit 1' TERM; printf 'To sign hep in, open\\n  https://id.qa.hep.dev/device\\nand confirm the code ABCD-EFGH.\\n' >&2; [ -f $d/late-in ] && { while [ ! -f $d/approve ]; do sleep 0.05; done; exit 0; }; sleep 9 > /dev/null 2>&1 & wait;;
 ${mcpCase}
-"brain scope") echo '{"scopes":[{"path":"/projects/accounts"},{"path":"/projects/repo"}]}';;
+"brain scopes") echo '{"scopes":[{"path":"/projects/accounts"},{"path":"/projects/repo"}]}';;
 "brain api") echo '{"id":"'$current'"}';;
 "brain init") echo "project: $4" > .brain.yaml;;
 "brain sync") [ "$3" = --help ] && exit 0; [ "$3" = --check ] && exit 0; echo x >> AGENTS.md;;

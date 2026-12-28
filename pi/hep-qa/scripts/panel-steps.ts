@@ -4,7 +4,7 @@ import { brainHere, setupBrain, type Checkout } from "./brain-setup.ts";
 import { deferred, type HepTools } from "./hep-tools.ts";
 import { apps, describe, gatewayProof, loading, patience, readOverview, unanswered, type Can, type Item, type Live, type Mcp, type Notice, type Overview, type State } from "./hub.ts";
 import { readUsage } from "./limits.ts";
-import { directory, flags, forget, hepCommands, sameChoice, sections, switchDetail, switchEffect, switchQuestion, switchTitle, terminal, text, verified, type Target } from "./panel-state.ts";
+import { directory, flags, forget, hepCommands, releases, sameChoice, sections, switchDetail, switchEffect, switchQuestion, switchTitle, terminal, text, verified, type Target } from "./panel-state.ts";
 import { support, type Address, type Model, type Page, type Search } from "./panel-layout.ts";
 import { ranked, readRefusal, readServers, type Listing, type Refusal } from "./mcp-search.ts";
 import type { Copied } from "./clipboard.ts";
@@ -116,7 +116,6 @@ export interface Tools<C> {
   unfinished?(): Promise<{ exited: Promise<void> } | undefined>;
   show(ctx: C): Promise<((model: Model, signal: AbortSignal) => Promise<unknown>) | undefined>;
 }
-export const releases = "https://github.com/hepdevorg/hep-cli/releases/latest";
 
 export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: string, target: Target, actions: Actions<C>,
   { hep, diagnose, checkout, delay, copy, unfinished, show }: Tools<C>, { project, beforeReload, lesson, extra, arena }: Extras<C>) {

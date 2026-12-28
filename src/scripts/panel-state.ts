@@ -8,6 +8,7 @@ export type Workspace = { id: string; name: string; current: boolean };
 export type Updates = { hep?: string; newHep?: string };
 
 export const sections = ["doctor", "setup", "workspace", "registry", "brain"];
+export const releases = "https://github.com/hepdevorg/hep-cli/releases/latest";
 
 // Host text can contain control strings, directional overrides or newlines. Keep grapheme joins.
 const sequences = /(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]?|\x1b[ -/]*[0-~]?/g;
@@ -95,8 +96,8 @@ export const hepCommands = {
 export const terminal = {
   install: (target: Scope) => `hep install ${flags(target)}`,
   uninstall: (target: Scope) => `hep uninstall ${flags(target)}`,
-  // The approved skills and agents, for each kind that this harness takes. hep asks there which ones and for which tools.
-  registry: ({ harness, environment }: Scope) => ["skills", ...(harness === "pi" ? [] : ["subagent"])].map(kind => `hep ${kind} --env ${environment}`),
+  // The approved skills and agents. hep asks there which ones and for which tools.
+  registry: ({ environment }: Scope) => `hep skills --env ${environment}`,
   askBrainReads: (env: string) => `hep brain reads ask --harness claude-code --env ${env}`,
 };
 

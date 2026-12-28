@@ -72,10 +72,11 @@ On **yes**, ask which Brain scopes the repository reads, as a multi-select:
 | person | `/me` | `.brain.local.yaml`, personal |
 
 The project is one that Brain already has. Never guess it: list the ones this person can use with
-`hep brain scope tree --json --env {{env}}`, where each `scopes[].path` under `/projects/` ends in a slug.
+`hep brain scopes --json --env {{env}}`, where each `scopes[].path` under `/projects/` ends in a slug.
 Show them all and let the person choose. Put one first, and say why, only when its slug is the
 repository's directory name or its name at `origin`. If none fits, a new project has to be made in the
 Brain console before step 4; offer the directory name for it as a new name, not as an existing project. On
+exit 2 hep is older than this plugin: the person upgrades it first (`hep version --check` says how). On
 exit 5 hep is signed out or has no Brain access: go to the sign-in in step 4. Take the slugs of divisions
 and teams from the same list.
 
@@ -151,7 +152,7 @@ Before asking, say how subagents are covered, and that they can be left out whil
 {{/if}}
 
 Confirm the workspace and `project` slug in `.brain.yaml`. Run
-`hep brain scope show /company --env {{env}} --json`. Use the returned `id` and confirmed
+`hep brain scopes /company --env {{env}} --json`. Use the returned `id` and confirmed
 slug in `git config --local hep.brainRecall '{{env}}:<slug>:<company-id>'`. Stop if either
 is missing. Check the value with `git config --local --get hep.brainRecall`.
 {{/if}}

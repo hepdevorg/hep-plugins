@@ -445,11 +445,11 @@ Never pick one for the user, and install none without their yes in this conversa
      ```sh
 {{#if omp}}
      hep skills add <name> --harness {{harness}} --env {{env}} --omp-profile "<profile>" --yes
-     hep subagent add <name> --harness {{harness}} --env {{env}} --omp-profile "<profile>" --yes   # an agent
+     hep skills add --subagent <name> --harness {{harness}} --env {{env}} --omp-profile "<profile>" --yes   # an agent
 {{else}}
      hep skills add <name> --harness {{harness}} --env {{env}} --yes
 {{#if claude-code,opencode,codex,copilot}}
-     hep subagent add <name> --harness {{harness}} --env {{env}} --yes   # an agent
+     hep skills add --subagent <name> --harness {{harness}} --env {{env}} --yes   # an agent
 {{/if}}
 {{/if}}
      ```
@@ -462,13 +462,8 @@ Never pick one for the user, and install none without their yes in this conversa
 {{/if}}
    - **This session only:** `registry_skill_load` or `registry_agent_load`. It installs nothing.
 
-{{#if claude-code,omp,opencode,codex,copilot}}
-`update` and `remove` need the same preview and yes. In their own terminal `hep skills --env {{env}}` and
-`hep subagent --env {{env}}` show the whole list, to tick or untick.
-{{else}}
 `update` and `remove` need the same preview and yes. In their own terminal `hep skills --env {{env}}` shows the
 whole list, to tick or untick.
-{{/if}}
 {{else}}
 3. Load the one they chose for this session with `registry_skill_load` or `registry_agent_load`. hep installs
    none into {{harness_name}}.
