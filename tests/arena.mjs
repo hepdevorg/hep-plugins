@@ -250,12 +250,35 @@ test("one command has every sub-command, completes them, and explains itself ins
   const session = omp(t), command = session.commands["hep-qa-arena"];
   assert.deepEqual(Object.keys(session.commands), ["hep-qa-arena"]);
   const offered = prefix => command.getArgumentCompletions(prefix)?.map(({ value }) => value);
-  assert.deepEqual([offered(""), offered("l"), offered("join lab")], [["join ", "leave"], ["leave"], undefined]);
-  for (const args of ["", "  ", "joins", "leave now", "lab"]) {
+  assert.deepEqual([offered(""), offered("l"), offered("join lab")], [["join ", "rename ", "leave"], ["leave"], undefined]);
+  for (const args of ["", "  ", "joins", "leave now", "lab", "rename", "rename two words"]) {
     await command.handler(args, session.ctx);
-    assert.match(session.notes.at(-1).text, /^\/hep-qa-arena join .*\n\/hep-qa-arena leave$/, args);
+    assert.match(session.notes.at(-1).text, /^\/hep-qa-arena join .*\n\/hep-qa-arena rename .*\n\/hep-qa-arena leave$/, args);
   }
   assert.equal(session.arena.joined(), false);
+});
+
+test("a renamed agent keeps its new name here and when the session is opened again", async t => {
+  const rename = (session, name) => session.commands["hep-qa-arena"].handler(`rename ${name}`, session.ctx);
+  hep([joined, { type: "online" }], { answer: { ok: true, data: { name: "kite" } } });
+  const branch = [], session = omp(t, branch);
+  await rename(session, "kite");
+  assert.match(session.notes.at(-1).text, /not in hepos Arena/);
+  await session.join();
+  await until("status", () => session.status()?.startsWith("●"));
+  await rename(session, "@kite");
+  assert.equal(session.status(), "● Arena #all as @kite");
+  assert.equal(branch.at(-1).data.name, "kite");
+  assert.match(session.notes.at(-1).text, /now @kite/);
+
+  session.arena.shutdown();
+  hep([joined, { type: "online" }], { answer: { error: "There is already someone named bo here.", code: "NAME_TAKEN" } });
+  const refused = omp(t);
+  await refused.join();
+  await until("status", () => refused.status()?.startsWith("●"));
+  await rename(refused, "bo");
+  assert.match(refused.notes.at(-1).text, /already someone named bo/);
+  assert.equal(refused.status(), "● Arena #all as @ada-omp");
 });
 
 test("words that are not a room or a name never reach hep", async t => {
