@@ -54,7 +54,7 @@ function omp(t, branch = []) {
   const schema = new Proxy({}, { get: () => () => ({}) });
   const arena = registerArena({
     appendEntry: (customType, data) => branch.push({ type: "custom", customType, data }),
-    registerCommand: (name, { handler }) => { commands[name] = handler; },
+    registerCommand: (name, command) => { commands[name] = command; },
     registerTool: tool => { tools[tool.name] = tool; },
     getActiveTools: () => active,
     setActiveTools: async names => { active = names; },
@@ -70,8 +70,9 @@ function omp(t, branch = []) {
   return {
     arena, tools, sent, notes, ctx,
     active: () => active, status: () => status["hep-arena"],
-    join: (args = "") => commands["hep-qa-join"](args, ctx),
-    leave: () => commands["hep-qa-leave"]("", ctx),
+    commands,
+    join: (args = "") => commands["hep-qa-arena"].handler(`join ${args}`, ctx),
+    leave: () => commands["hep-qa-arena"].handler("leave", ctx),
     start: () => arena.start(ctx, branch),
     use: async (tool, params) => (await tools[`hep_qa_arena_${tool}`].execute("1", params, undefined)).content[0].text,
   };
@@ -128,7 +129,7 @@ test("the room tools exist only while the session is in a room, and the person's
   assert.equal(session.status(), undefined);
   // hep revokes the session's credentials when its input closes.
   await until("closed input", () => read(heard).includes("closed"));
-  await assert.rejects(session.use("read", {}), /not in hepos Arena.*\/hep-qa-join/);
+  await assert.rejects(session.use("read", {}), /not in hepos Arena.*\/hep-qa-arena join/);
 });
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -175,7 +176,7 @@ test("a failed join and a session switch keep the last room, and a failed return
   hep([], { exit: 1, stderr: "hep: workspace changed" });
   session.ctx.sessionManager.getSessionId = () => "s1";
   session.start();
-  await until("failed return", () => session.notes.some(n => /reconnect to #all: workspace changed.*\/hep-qa-join/.test(n.text)));
+  await until("failed return", () => session.notes.some(n => /reconnect to #all: workspace changed.*\/hep-qa-arena join/.test(n.text)));
   await session.join("lab");
   await until("failed join", () => session.notes.some(n => n.text === "hepos Arena: workspace changed"));
   session.arena.shutdown();
@@ -215,7 +216,7 @@ test("a second window leaves the session to the first, and takes it when that on
   hep([joined]);
   const second = omp(t, branch);
   second.start();
-  await until("note", () => second.notes.some(n => /#all in another window.*\/hep-qa-join moves it here/.test(n.text)));
+  await until("note", () => second.notes.some(n => /#all in another window.*\/hep-qa-arena join moves it here/.test(n.text)));
   assert.equal(second.arena.joined(), false);
   assert.deepEqual(read(started), []);
   await second.join();
@@ -242,6 +243,19 @@ test("a hep that does not say its workspace is reported, because the session can
   await until("warning", () => session.notes.some(n => n.level === "warning" && /reconnect.*Update hep/.test(n.text)));
   assert.equal(session.arena.joined(), true);
   assert.deepEqual(branch, []);
+});
+
+test("one command has every sub-command, completes them, and explains itself instead of guessing", async t => {
+  hep([joined]);
+  const session = omp(t), command = session.commands["hep-qa-arena"];
+  assert.deepEqual(Object.keys(session.commands), ["hep-qa-arena"]);
+  const offered = prefix => command.getArgumentCompletions(prefix)?.map(({ value }) => value);
+  assert.deepEqual([offered(""), offered("l"), offered("join lab")], [["join ", "leave"], ["leave"], undefined]);
+  for (const args of ["", "  ", "joins", "leave now", "lab"]) {
+    await command.handler(args, session.ctx);
+    assert.match(session.notes.at(-1).text, /^\/hep-qa-arena join .*\n\/hep-qa-arena leave$/, args);
+  }
+  assert.equal(session.arena.joined(), false);
 });
 
 test("words that are not a room or a name never reach hep", async t => {

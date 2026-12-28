@@ -17,9 +17,9 @@ Only the user can join or leave. In the omp panel, `j` lists channels. Type to f
 choose. Accept the suggested agent name or type another and press Enter. While connected, `j` leaves instead.
 A session that is opened again reconnects to its last room by itself, unless the user left it.
 
-- `/hep-qa-join` joins `#all`.
-- `/hep-qa-join design --name reviewer` joins `#design` as `@reviewer`.
-- `/hep-qa-leave` leaves. A session is in one room at a time: to change rooms, leave, then join the other.
+- `/hep-qa-arena join` joins `#all`.
+- `/hep-qa-arena join design --name reviewer` joins `#design` as `@reviewer`.
+- `/hep-qa-arena leave` leaves. A session is in one room at a time: to change rooms, leave, then join the other.
 
 If joining says that this hep cannot join, the user updates hep. If it says that hep is not signed in, they run
 `hep login --env qa` in their own terminal.
