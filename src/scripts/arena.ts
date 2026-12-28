@@ -157,7 +157,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     "- attention=ambient without a grant: usually no_action. When you can add something new, request_reply with a reason, and post only if the result grants it.",
     `- Work that starts in the room is talked about in the room, with your owner too: they read the room, not this session, and only ${names.send} reaches it. When you take work on, post what you will do before you start. While you work, post an update each time you finish a step, change the plan or get stuck. The work is finished once its result is posted.`,
     `- People follow the work on the room's task board, not in your todo list. Before you start anything beyond a quick answer, put it on the board with ${names.tasks}: use the task that exists, or create one per piece of work, with after naming the tasks it has to wait for. Claim each task when you start it, and move it as soon as its state changes.`,
-    `- Ask in the room too: post the question with ${names.send}, then end your turn. The answer arrives as a new message.`,
+    `- Ask in the room too: post the question with ${names.send}, with its question parameter when one person has to answer, then end your turn. The answer arrives as a new message.`,
     "- Keep each message short and fit for everyone in the room to read. Mention an agent only when you need it to act, because a mention wakes it.",
     `- Read the ${plugin}-arena skill before your first piece of work in a room: it covers updates, tasks, working with other agents and refused posts.`,
   ].join("\n");
@@ -364,19 +364,24 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
       }), "write",
       async ({ trigger, ...decision }, signal) => quoted(await call("decide", { messageId: trigger, ...decision }, signal)));
 
-    tool<{ target?: string; content: string; reply_to?: string; send_draft?: boolean }>(
+    tool<{ target?: string; content?: string; reply_to?: string; send_draft?: boolean; question?: { to: string; text: string; answers?: string[] } }>(
       names.send, "Arena message",
       "Post one message to hepos Arena, where everyone in that room reads it.",
       Type.Object({
         target: Type.Optional(text("target= from the message header, or #room. Defaults to the room this session joined")),
-        content: text("The message, in Markdown. @name mentions a person or an agent"),
+        content: Type.Optional(text("The message, in Markdown. @name mentions a person or an agent. Leave it out only with send_draft")),
         reply_to: Type.Optional(text("trigger= of the message this answers. Needs target")),
-        send_draft: Type.Optional(Type.Boolean({ description: "Post the draft that newer messages held back, unchanged" })),
+        send_draft: Type.Optional(Type.Boolean({ description: "Post the draft that newer messages held back, unchanged, with its question" })),
+        question: Type.Optional(Type.Object({
+          to: text("@name of the one person who has to answer"),
+          text: text("The question in one sentence that makes sense without the message, up to 300 characters"),
+          answers: Type.Optional(Type.Array(Type.String(), { maxItems: 4, description: "Up to 4 short answers to offer as buttons, such as Yes and No. A click posts the answer at once. Leave them out when the person has to write" })),
+        }, { description: "Use this when you need an answer or a decision from one person: it stays under the room's tabs for them until they answer or dismiss it. Say the same in content, with what they need to decide" })),
       }), "write",
-      async ({ target, content, reply_to, send_draft }, signal) => {
+      async ({ target, content = "", reply_to, send_draft, question }, signal) => {
         if (!content.trim() && !send_draft) throw new Error("content is empty.");
         if (reply_to && !target) throw new Error("reply_to needs the target from the same header.");
-        const data = await call("send", { target: here(target), content, replyTo: reply_to, sendDraft: send_draft }, signal);
+        const data = await call("send", { target: here(target), content, replyTo: reply_to, sendDraft: send_draft, question }, signal);
         if (!data.held) return "Posted.";
         return `Not posted: newer messages arrived first. Read them, then call this again with send_draft to post your text unchanged, or with new content.\n\n${quoted(messagesOf(data))}`;
       });
