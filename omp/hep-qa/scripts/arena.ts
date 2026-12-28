@@ -443,12 +443,13 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
         around: Type.Optional(text("Messages around this msg=")),
       }), "read",
       async ({ target, limit, before, after, around }, signal) => {
+        const connection = current;
         // Some models fill every parameter. Arena takes the first anchor it gets, also an empty one.
         const data = await call("read", { channel: here(target), limit, before: before || undefined, after: after || undefined, around: around || undefined }, signal);
         // The owner can rename the agent on Arena's page, and only this answer says so.
-        if (current && data.you) renamed(current, data.you);
+        if (connection && data.you) renamed(connection, data.you);
         // Nothing in the messages says which name is this session's own.
-        return `You are @${current?.agent}.\n${quoted(aboutOf(data) + messagesOf(data))}`;
+        return `You are @${connection?.agent}.\n${quoted(aboutOf(data) + messagesOf(data))}`;
       });
 
     tool<{ id: string }>(
