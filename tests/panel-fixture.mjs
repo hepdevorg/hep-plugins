@@ -41,6 +41,7 @@ export function fixture(t, { live = connected, actions = {}, target = omp, answe
   writeFileSync(join(bin, "hep"), `#!/bin/sh
 d='${cwd}'; echo "$@" >> $d/log; current=$(cat $d/current)
 case "$1 $2" in
+"alpha arena") [ "$3" = rooms ] && [ -f $d/rooms ] || exit 2; cat $d/rooms; echo;;
 "overview "*) [ -f $d/slow ] && sleep 2; while [ -f $d/held ]; do sleep .05; done; [ -f $d/overview ] || exit $(cat $d/overviewcode 2>/dev/null || echo 2); cat $d/overview; echo; [ -f $d/linger ] && exec sleep 3; exit 0;;
 "doctor "*) probe=''; case " $* " in *" --probe "*) probe=',{"id":"cli.workspace","state":"ok","reason":"authenticated","source":"accounts","workspace_id":"'$current'"}';; esac
  echo '{"schema_version":1,"observed_at":"'$(date -u +%FT%TZ)'","harness":"${target.harness}",${target.profile ? `"profile":"${target.profile}",` : ""}"environment":"qa","checks":['"$(cat $d/checks)$probe"']}';;

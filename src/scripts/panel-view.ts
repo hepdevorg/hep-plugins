@@ -19,6 +19,7 @@ function chord(data: string): string {
   if (arrow) return { A: "up", B: "down", C: "right", D: "left" }[arrow[1]]!;
   if (data === "\r" || data === "\n") return "enter";
   if (data === "\x1b") return "escape";
+  if (data === "\t") return "tab";
   if (data === "\x7f" || data === "\b") return "backspace";
   if (data.length === 1 && data.charCodeAt(0) < 27) return `ctrl+${String.fromCharCode(data.charCodeAt(0) + 96)}`;
   const m = /^\x1b\[(\d+)(?:;(\d+)(?::[12])?)?u$/.exec(data);
@@ -68,7 +69,8 @@ export function screen(model: Model, cells: Cells, ink: Pick<Ink, "sign">, termi
       const { page, hub } = model;
       if (page) {
         // In a search with words in it an arrow is more likely meant for them.
-        if (esc.includes(key) || (key === "left" && !page.filter)) return page.done();
+        const arrows = !page.filter || page.complete || page.suggestion;
+        if (esc.includes(key) || (key === "left" && arrows)) return page.done();
         if (page.address && key === "c") return page.address.copy();
         if (page.address && key === "a") return void alone(terminal, model, page, signal).catch(() => {
           if (page.address) page.address.words = "The address cannot be shown here. Press c to copy it.";
@@ -81,8 +83,11 @@ export function screen(model: Model, cells: Cells, ink: Pick<Ink, "sign">, termi
           if (page.search || matching(page).length > 1) move(page, by);
           else scroll = Math.max(0, Math.min(maxScroll, scroll + by));
         } else if (key === "\x1b[6~" || key === "\x1b[5~") scroll = Math.max(0, Math.min(maxScroll, scroll + (key === "\x1b[6~" ? 5 : -5)));
-        else if (enter.includes(key) || (key === "right" && !page.filter)) return forward(page);
-        else if (page.filter !== undefined) {
+        else if (enter.includes(key) || (key === "right" && arrows)) return forward(page);
+        else if (page.complete && key === "tab") {
+          const option = matching(page)[page.index ?? 0];
+          if (option) retype(page, option.label);
+        } else if (page.filter !== undefined) {
           const typed = graphemes(key).length === 1 ? key : raw;
           if (key === "backspace") retype(page, graphemes(page.filter).slice(0, -1).join(""));
           // A paste comes after a mark. Any other control sequence is a key without a use here.

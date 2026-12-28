@@ -255,7 +255,7 @@ export default function hepSessionStart(host: HostAPI): void {
     });
   };
   host.on("agent_end", (_event, ctx) => listen(ctx));
-  host.on("session_shutdown", () => { ++session; panel.reset(); hush(); arena.leave(); });
+  host.on("session_shutdown", () => { ++session; panel.reset(); hush(); arena.shutdown(); });
   const start = async ({ reason }: { reason?: string }, ctx: LiveContext): Promise<void> => {
     reset();
     const active = ++session;
@@ -264,12 +264,12 @@ export default function hepSessionStart(host: HostAPI): void {
     // Also in a session that was closed: it hears what people answered since.
     hush();
     listen(ctx);
-    // The agent in the room is the conversation that joined, not the one that replaces it.
-    arena.leave();
-    if (!ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return;
+    if (!ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return arena.shutdown();
+    const branch = reason === "new" || reason === "fork" ? [] : ctx.sessionManager.getBranch();
+    arena.start(ctx, branch);
     if (reason && reason !== "startup" && reason !== "new") return;
     // --continue can report startup rather than a switch to an existing conversation.
-    if (reason !== "new" && ctx.sessionManager.getBranch().some((entry) => entry.type === "message")) return;
+    if (reason !== "new" && branch.some((entry) => entry.type === "message")) return;
     const result = await host.exec("sh", [script, "omp", dataDir], { timeout: 3000, cwd: ctx.cwd }).catch(() => undefined);
     if (session !== active || result?.code !== 0) return;
     const notes = result.stdout.trim();

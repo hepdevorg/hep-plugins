@@ -80,7 +80,7 @@ const shapes: Record<Tone, string> = { ok: "check", wait: "info", warn: "warn", 
 const icons: Record<string, string> = { spend: "chart", approvals: "inbox", todo: "message", brain: "brain", lesson: "lightbulb", workspace: "users", gateway: "cpu", hepm: "plug", registry: "box" };
 const groups = { needs: "", glance: "At a glance", connections: "Connections" };
 // The keys that the buttons press, as a terminal sends them.
-const keys = { enter: "\r", esc: "\x1b", right: "\x1b[C", r: "r", m: "m", a: "a", c: "c" };
+const keys = { enter: "\r", esc: "\x1b", right: "\x1b[C", r: "r", m: "m", j: "j", a: "a", c: "c" };
 type Press = keyof typeof keys;
 // A second press this soon belongs to a double click on what was there before.
 const settled = 500;
@@ -94,7 +94,7 @@ export function nativeView({ jsx, signal }: Omp, model: Model, rows: Parameters<
   const quiet = (t: string) => brand(t, "muted");
   const paid = (amount: string | undefined, by: "hepos" | "byok"): Spans => !amount?.trim() ? [] : /not known/.test(amount) ? quiet(amount.trim()) : [{ t: amount.trim(), s: by === "hepos" ? "success" : "info" }];
   const text = (role: string | undefined, spans: Spans, more: Props = {}) => h("text", { role: role && `hepos.${role}`, spans, wrap: "word", ...more });
-  const button = (label: string, press: string, on: boolean, key?: string) => h("button", { key: press, text: label, keys: key ? [key] : undefined, variant: on ? "primary" : key === "esc" || key === "r" || key === "m" ? "quiet" : "default", actions: { click: press }, title: key ? `${label} · ${key}` : undefined });
+  const button = (label: string, press: string, on: boolean, key?: string) => h("button", { key: press, text: label, keys: key ? [key] : undefined, variant: on ? "primary" : key === "esc" || key === "r" || key === "m" || key === "j" ? "quiet" : "default", actions: { click: press }, title: key ? `${label} · ${key}` : undefined });
   const bar = (left: Node[], right: Node[]) => h("row", { key: "actions", role: roles.actions, align: "center", gap: "sm", wrap: true }, left, h("spacer", { grow: 1 }), right);
   const heading = (words: string, more = "") => h("row", { role: "hepos.title", gap: "sm", align: "baseline" }, text(undefined, strong(words)), more && text(undefined, quiet(more)));
   const note = (notice?: Notice) => notice ? text("notice", brand(wording(notice)[0]!, typeof notice === "object" && notice.failed ? "warning" : "muted"), { key: "notice" }) : null;
@@ -137,7 +137,8 @@ export function nativeView({ jsx, signal }: Omp, model: Model, rows: Parameters<
       needs ? null : h("row", { key: "calm", role: "hepos.calm", gap: "md", align: "center" }, h("icon", { name: shapes[hub.tone], tone: tones[hub.tone] }), text(undefined, brand(hub.headline, "strong"))),
       h("list", { key: "rows", role: "hepos.rows", selected: model.focus === "spend" ? null : model.focus, onSelect: safe(focus), onActivate: safe(id => press(`act:${id}`)) }, listed),
       note(hub.notice),
-      bar([button("Refresh", "key:r", false, "r"), picksModel(hub) ? button("Model", "key:m", false, "m") : null],
+      bar([button("Refresh", "key:r", false, "r"), picksModel(hub) ? button("Model", "key:m", false, "m") : null,
+        model.arena ? button(model.arena.label, "key:j", false, "j") : null],
         [active?.action && active.id !== "spend" ? button("Details", "key:right", false, "right") : null, button(active?.action ?? "Details", "key:enter", true, "enter")])];
   };
 
@@ -221,12 +222,12 @@ export function nativeView({ jsx, signal }: Omp, model: Model, rows: Parameters<
       page.lines?.length ? h("col", { key: "lines", gap: page.lines.includes("") ? "sm" : "md" }, page.lines.map(line)) : null,
       few ? list.filter(o => o.note).map(o => text(undefined, quiet(`${o.label}: ${o.note}`))) : null,
       address ? text(undefined, quiet(address.words), { key: "address" }) : null,
-      page.filter !== undefined ? field(page, "Search") : null,
-      few || busy ? null : options(page, list, on),
+      page.filter !== undefined ? field(page, page.suggestion ?? (page.complete ? "Search channels · Tab to complete" : "Search")) : null,
+      page.suggestion ? on ? null : text("detail", quiet("Start with a letter. Use up to 64 letters, numbers, hyphens or underscores.")) : few || busy ? null : options(page, list, on),
       note(model.hub.notice),
       bar([asks(page) ? null : button(busy ? "Cancel" : "Back", "key:esc", false, "esc"), address ? button("Show address", "key:a", false, "a") : null, address?.copied ? button("Copy again", "key:c", false, "c") : null],
         // Back on the left and on to the right, as the arrows go.
-        busy ? [] : few ? (asks(page) ? [...list.filter(o => o.id === "no"), ...list.filter(o => o.id !== "no")] : list).map(o => button(o.label, `choose:${o.id}`, o === on, o === on ? "enter" : o.id === "no" ? "esc" : undefined)) : on ? [button("Choose", "key:enter", true, "enter")] : [])];
+        busy ? [] : few ? (asks(page) ? [...list.filter(o => o.id === "no"), ...list.filter(o => o.id !== "no")] : list).map(o => button(o.label, `choose:${o.id}`, o === on, o === on ? "enter" : o.id === "no" ? "esc" : undefined)) : on ? [button(page.suggestion ? on.label : "Choose", "key:enter", true, "enter")] : [])];
   };
 
   // ------------------------------------------------------------------ the search for MCP servers

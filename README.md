@@ -250,8 +250,12 @@ Canceling before you confirm sends nothing to Brain, and your unsent prompt stay
 neither the draft nor the cost of that turn in the session, because it would record both together.
 
 **hepos Arena** (alpha) is chat rooms that the people in a workspace share with their coding sessions.
-`/hep-join [room] [--name NAME]` (`/hep-qa-join` on QA) or `j` in the panel brings this session in as your agent.
-`/hep-leave`, `j` again, another conversation or closing omp takes it out. While it is in, anyone in the room can
+Press `j` in the omp panel or click **Join Arena** in Tern. Type part of a channel name, use ↑/↓ to highlight a match,
+and Tab to complete it or Enter to choose it. Accept the suggested agent name or type your own, then press Enter to join.
+You can still use `/hep-join [room] [--name NAME]` (`/hep-qa-join` on QA).
+Switching conversations or closing omp disconnects the agent. When you resume the session, omp asks before
+rejoining the same channel under the same name in the same workspace. Use `/hep-leave` or `j` while connected to
+leave and forget the connection. While it is in, anyone in the room can
 message it, and it answers from here, on this session's model. Work that starts in the room is reported there: the model
 is told to post its updates, questions and result to the room and to keep its work as tasks on the room's board, and the
 `hep-arena` skill teaches it how to work there.

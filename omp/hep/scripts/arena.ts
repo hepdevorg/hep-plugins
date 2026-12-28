@@ -5,10 +5,14 @@ import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+interface Entry { type: string; customType?: string; data?: unknown }
+interface Join { room: string; name: string; workspace: string }
+
 export interface ArenaContext {
   cwd: string;
   sessionManager: { getSessionId(): string };
   ui: {
+    confirm(title: string, message: string, dialog: { signal: AbortSignal }): Promise<boolean>;
     notify(message: string, level: "info" | "warning" | "error"): void;
     setStatus(key: string, message: string | undefined): void;
   };
@@ -37,6 +41,7 @@ interface Tool<P> {
   execute(id: string, params: P, signal: AbortSignal | undefined): Promise<{ content: { type: "text"; text: string }[] }>;
 }
 export interface ArenaHost<C> {
+  appendEntry(customType: string, data: unknown): void;
   registerCommand(name: string, config: {
     description: string;
     getArgumentCompletions(prefix: string): { value: string; label: string }[] | null;
@@ -51,9 +56,10 @@ export interface ArenaHost<C> {
 
 export interface Arena<C> {
   joined(): boolean;
-  // Joins the workspace's default room, or leaves the room this session is in.
-  toggle(ctx: C): void;
+  join(ctx: C, options: Join): void;
   leave(): void;
+  start(ctx: C, branch: readonly Entry[]): void;
+  shutdown(): void;
   working(active: boolean): void;
 }
 
@@ -65,6 +71,7 @@ interface ArenaEvent {
   id?: string;
   agent?: string;
   room?: string;
+  workspace?: string;
   url?: string;
   reason?: string;
   mentioned?: boolean;
@@ -120,11 +127,25 @@ function parseJoin(input: string): { room?: string; name?: string } | undefined 
   return found;
 }
 
+// Only the three arguments for a workspace-checked connect, never a URL or credentials.
+function destination(room: unknown, name: unknown, workspace: unknown): Join | undefined {
+  const valid = (s: unknown): s is string => typeof s === "string" && !!s && !/[\s\p{C}]/u.test(s);
+  if (valid(room) && valid(name) && valid(workspace)) return { room, name, workspace };
+}
+
 export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin: string, env: string): Arena<C> {
   const prefix = `${plugin.replaceAll("-", "_")}_arena`;
   const names = { decide: `${prefix}_decide`, send: `${prefix}_send`, read: `${prefix}_read`, file: `${prefix}_file`, tasks: `${prefix}_tasks` };
   const roomTools = Object.values(names);
   let current: Connection<C> | undefined, registered = false, calls = 0;
+  const entryType = `${plugin}-arena`;
+  let session: string | undefined, remembered: Join | undefined, prompt: AbortController | undefined;
+
+  const remember = (next: Join | undefined) => {
+    if (next?.workspace === remembered?.workspace && next?.room === remembered?.room && next?.name === remembered?.name) return;
+    remembered = next;
+    host.appendEntry(entryType, next ? { session, ...next } : null);
+  };
 
   const rules = [
     "Record what you will do about one hepos Arena message. The result says whether you may answer. How to handle what arrives from Arena:",
@@ -208,8 +229,10 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     if (current !== connection) return;
     switch (event.type) {
       case "joined":
+        if (connection.agent || !event.agent || !event.room) return;
         connection.agent = event.agent;
         connection.room = event.room;
+        remember(destination(event.room, event.agent, event.workspace));
         showStatus(connection, false);
         registerTools();
         await activate(true);
@@ -222,10 +245,14 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     }
   };
 
-  const connect = (ctx: C, { room, name }: { room?: string; name?: string }) => {
+  const connect = (ctx: C, { room, name, workspace }: Partial<Join>) => {
+    if (current) return already(current);
+    prompt?.abort();
+    prompt = undefined;
+    session = ctx.sessionManager.getSessionId();
     const connection: Connection<C> = current = { ctx, calls: new Map(), stderr: "" };
-    const args = ["alpha", "arena", "connect", "--env", env, "--harness", "omp", `--session=${ctx.sessionManager.getSessionId()}`,
-      ...(room ? [`--room=${room}`] : []), ...(name ? [`--name=${name}`] : [])];
+    const args = ["alpha", "arena", "connect", "--env", env, "--harness", "omp", `--session=${session}`,
+      ...(room ? [`--room=${room}`] : []), ...(name ? [`--name=${name}`] : []), ...(workspace ? [`--workspace=${workspace}`] : [])];
     ctx.ui.setStatus(statusKey, "○ Joining Arena");
     const attempt = (file: string, last: boolean) => {
       const child = connection.child = spawn(file, args, { cwd: ctx.cwd, stdio: "pipe", windowsHide: true });
@@ -257,7 +284,9 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     attempt("hep", false);
   };
 
-  const leave = () => {
+  const disconnect = () => {
+    prompt?.abort();
+    prompt = undefined;
     const connection = current;
     if (!connection) return;
     end(connection);
@@ -265,6 +294,44 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     const late = setTimeout(() => connection.child?.kill("SIGTERM"), leaveGrace);
     late.unref();
     connection.child?.once("close", () => clearTimeout(late));
+  };
+
+  const leave = () => {
+    disconnect();
+    remember(undefined);
+  };
+
+  const shutdown = () => {
+    disconnect();
+    session = undefined;
+    remembered = undefined;
+  };
+
+  const start = (ctx: C, branch: readonly Entry[]) => {
+    const id = ctx.sessionManager.getSessionId();
+    if (session === id) return;
+    shutdown();
+    session = id;
+    // A fork can include its parent's custom entries. It is not the session that joined.
+    const data = branch.findLast(e => e.type === "custom" && e.customType === entryType)?.data;
+    if (!data || typeof data !== "object" || !("session" in data) || data.session !== id ||
+        !("room" in data) || !("name" in data) || !("workspace" in data)) return;
+    const saved = remembered = destination(data.room, data.name, data.workspace);
+    if (!saved) return;
+
+    // Let omp finish opening the session before it gives the dialog focus.
+    const { signal } = prompt = new AbortController();
+    setImmediate(async () => {
+      if (signal.aborted) return;
+      const yes = await ctx.ui.confirm(`Rejoin hepos Arena #${saved.room} as @${saved.name}?`,
+        "People in the room will be able to message this session.", { signal }).catch(() => {
+        if (!signal.aborted) ctx.ui.notify(`Could not ask to rejoin hepos Arena. Use /${plugin}-join to join manually.`, "warning");
+        return false;
+      });
+      if (signal.aborted) return;
+      prompt = undefined;
+      if (yes && ctx.sessionManager.getSessionId() === id) connect(ctx, saved);
+    });
   };
 
   // Only a session that joins pays for the tools.
@@ -357,7 +424,6 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     description: "Alpha: bring this session into a hepos Arena room, where people and other agents can message it",
     getArgumentCompletions: () => null,
     async handler(input, ctx) {
-      if (current) return already(current);
       const asked = parseJoin(input);
       if (!asked) return ctx.ui.notify(`/${plugin}-join [room] [--name agent-name]`, "info");
       connect(ctx, asked);
@@ -374,8 +440,10 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
 
   return {
     joined: () => current !== undefined,
-    toggle: ctx => current ? leave() : connect(ctx, {}),
+    join: connect,
     leave,
+    start,
+    shutdown,
     working: active => { if (current?.agent) write(current, { op: "activity", args: { activity: active ? "working" : "online" } }); },
   };
 }

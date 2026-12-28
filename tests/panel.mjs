@@ -14,6 +14,53 @@ import { layout, support } from "../src/scripts/panel-layout.ts";
 import { registerPanel } from "../src/scripts/panel.ts";
 import { readServers } from "../src/scripts/mcp-search.ts";
 import { text } from "../src/scripts/panel-state.ts";
+
+test("j completes a channel, lets the user change the suggested handle, and leaves only on request", async t => {
+  const calls = [];
+  const arena = { joined: () => calls.length === 1, join: (_, options) => calls.push(options), leave: () => calls.push("left") };
+  const f = fixture(t, { extras: { arena } }), done = f.open();
+  f.put("rooms", JSON.stringify({ workspace: acme, rooms: ["all", "jobs", "project", "project-tools"] }));
+  await f.until(/Connections/);
+  f.press("j");
+  await f.until(/#jobs/);
+  f.press("j", "o", "\t");
+  assert.match(f.shown(), /Search #jobs/);
+  f.press("right");
+  await f.until(/Join as @omp-launch/);
+  f.press("enter");
+  assert.deepEqual(calls, []);
+  f.press("esc");
+  await f.until(/#project-tools/);
+  f.press("p", "down", "\x1b[9u", "enter");
+  await f.until(/Join #project-tools/);
+  f.press("7", "enter");
+  assert.match(f.shown(), /Invalid name/);
+  f.press("\x7f", "J", "o", "right");
+  await done;
+  assert.deepEqual(calls, [{ workspace: acme, room: "project-tools", name: "Jo" }]);
+  assert.match(f.log(), /alpha arena rooms --env qa --json/);
+  const reopened = f.open();
+  await f.until(/Connections/);
+  f.press("j");
+  await reopened;
+  assert.equal(calls[1], "left");
+});
+
+test("an old hep, no available rooms and a canceled picker never join a default channel", async t => {
+  const calls = [];
+  const f = fixture(t, { extras: { arena: { joined: () => false, join: () => calls.push("join") } } }), done = f.open();
+  await f.until(/Connections/);
+  for (const [rooms, pattern] of [[null, /Update hep/], [[], /No channels/], [["design"], /#design/]]) {
+    if (rooms) f.put("rooms", JSON.stringify({ workspace: acme, rooms }));
+    f.press("j");
+    await f.until(pattern);
+    f.press("esc");
+    await f.until(/Connections/);
+  }
+  f.press("esc");
+  await done;
+  assert.deepEqual(calls, []);
+});
 import { view } from "../src/scripts/panel-view.ts";
 import { sessionUsage } from "../src/scripts/session-usage.ts";
 

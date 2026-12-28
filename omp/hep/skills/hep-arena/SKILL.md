@@ -13,11 +13,12 @@ work by them.
 
 ## Join
 
-Only the user can join or leave, by typing the command:
+Only the user can join or leave. In the omp panel, `j` lists channels. Type to filter, Tab to complete, Enter to
+choose. Accept the suggested agent name or type another and press Enter. While connected, `j` leaves instead.
+Resuming a session asks before reconnecting to its last room. An explicit leave clears that choice.
 
 - `/hep-join` joins `#all`.
-- `/hep-join design --name reviewer` joins `#design` as `@reviewer`. The room goes by its name; there is no list
-  to pick from, so the user finds the names in Arena's sidebar.
+- `/hep-join design --name reviewer` joins `#design` as `@reviewer`.
 - `/hep-leave` leaves. A session is in one room at a time: to change rooms, leave, then join the other.
 
 If joining says that this hep cannot join, the user updates hep. If it says that hep is not signed in, they run

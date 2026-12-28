@@ -44,8 +44,10 @@ export interface Page {
   options?: Option[];
   // The spending, in place of a heading and lines.
   spending?: Spending;
-  // Typing narrows the options.
+  // Typing narrows the options, or replaces the suggested Arena handle.
   filter?: string;
+  complete?: boolean;
+  suggestion?: string;
   search?: Search;
   busy?: boolean;
   index?: number;
@@ -97,6 +99,10 @@ export const support = "For support:";
 const headings = { glance: "At a glance", connections: "Connections" };
 
 export function matching(page: Page): Option[] {
+  if (page.suggestion) {
+    const id = (page.filter || page.suggestion).trim().replace(/^@/, "").normalize("NFC");
+    return /^\p{L}[\p{L}\p{M}\p{N}_-]{0,63}$/u.test(id) ? [{ id, label: `Join as @${id}` }] : [];
+  }
   if (page.search) return page.options ?? [];
   const needle = page.filter?.trim().toLowerCase();
   return (page.options ?? []).filter(o => !needle || (!o.keep && `${o.label} ${o.note ?? ""}`.toLowerCase().includes(needle)));
@@ -112,7 +118,8 @@ export function move(page: Page, by: number) {
   page.search?.moved();
 }
 export function retype(page: Page, words: string) {
-  page.filter = words.slice(0, 80);
+  page.filter = words.slice(0, page.complete ? 161 : 80);
+  if (page.suggestion && words) page.opened = 0;
   page.index = 0;
   page.search?.typed();
 }
@@ -330,13 +337,13 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const maxScroll = Math.max(0, facts.length - room);
     const first = Math.min(scroll, maxScroll);
     lines.push(...facts.slice(first, first + room).map(fact));
-    if (page.filter !== undefined) lines.push(...air, { line: [["  "], muted("Search"), [" "], [fit(page.filter, width - 20, cells)], accent("▏"), ...(options.length ? [] : [muted("  No match")])], search: true });
+    if (page.filter !== undefined) lines.push(...air, { line: [["  "], muted(page.suggestion ? "Name" : "Search"), [" "], [fit(page.filter, width - 20, cells)], accent("▏"), ...(options.length ? [] : [muted(page.suggestion ? "  Invalid name" : "  No match")])], search: true });
     if (listed) {
       lines.push(...air);
       const top = Math.max(0, Math.min(index - Math.floor(most / 2), options.length - most));
       for (const [i, option] of options.slice(top, top + most).entries()) lines.push(choice(option, top + i === index, width));
     }
-    const hints = page.busy ? keys(page, ["Esc", "Cancel"]) : options.length > 1 || page.filter !== undefined ? [["↑↓", "Move"], ["⏎", "Choose"], ["Esc", "Back"]]
+    const hints = page.busy ? keys(page, ["Esc", "Cancel"]) : page.suggestion ? [["⏎", "Join"], ["Esc", "Back"]] : options.length > 1 || page.filter !== undefined ? [["↑↓", "Move"], ...(page.complete ? [["Tab", "Complete"]] : []), ["⏎", "Choose"], ["Esc", "Back"]]
       : options.length ? [["⏎", options[0]!.label], ["Esc", "Back"]] : keys(page, ["Esc", "Back"]);
     if (first < maxScroll) hints.splice(-1, 0, ["PgDn", "More"]);
     lines.push(...(gap ? [ruled([], width)] : []), plain(footer(hints as [string, string][], width)));
@@ -392,7 +399,7 @@ export function layout(cells: Cells, ink: Pick<Ink, "sign">) {
     const options = matching(page), index = page.index = Math.max(0, Math.min(page.index ?? 0, options.length - 1));
     const searching = page.filter !== undefined;
     const title = plain([[fit(page.title, width, cells), undefined, true]]);
-    const search: Row = { line: [["Search "], [fit(page.filter ?? "", width - 18, cells)], accent("▏"), ...(options.length ? [] : [muted("  No match")])], search: true };
+    const search: Row = { line: [[page.suggestion ? "Name " : "Search "], [fit(page.filter ?? "", width - 18, cells)], accent("▏"), ...(options.length ? [] : [muted(page.suggestion ? "  Invalid name" : "  No match")])], search: true };
     const head = [...(height >= 4 || !searching ? [title] : []), ...(searching ? [search] : [])];
     const count = Math.max(1, height - head.length), first = Math.max(0, Math.min(index - 1, options.length - count));
     return [...head, ...options.slice(first, first + count).map((option, i) => choice(option, first + i === index, width))];
