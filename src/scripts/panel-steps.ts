@@ -100,7 +100,7 @@ export interface Extras<C> {
   extra?: Extra<C>;
   beforeReload?(ctx: C): void;
   lesson?: Lesson<C>;
-  arena?: { joined(): boolean; toggle(ctx: C): void };
+  arena?: { joined(): boolean; leave(): void; join(ctx: C, options: { room: string; name: string; workspace: string }): void };
   // Whether Tern draws omp itself, not omp's plain rows.
   inTern?(): Promise<boolean>;
 }
@@ -175,8 +175,7 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
       // Every open page and step ends with the panel.
       const closed = deferred<undefined>();
       signal.addEventListener("abort", () => closed.resolve(undefined), { once: true });
-      const model: Model = { hub: describe(state), focus: "", render: none, act: none, more: none, refresh: none, close: none, fail: none,
-        arena: arena && { label: arena.joined() ? "Leave Arena" : "Join Arena", toggle() { model.close(); arena.toggle(ctx); } } };
+      const model: Model = { hub: describe(state), focus: "", render: none, act: none, more: none, refresh: none, close: none, fail: none };
       let failed = false;
       model.fail = () => {
         if (failed) return;
@@ -863,6 +862,48 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
         if (state.notice) update({ notice: undefined });
         void work().catch(() => update({ notice: "That did not work. Try again" })).finally(() => { acting = false; });
       };
+      if (arena && !away) {
+        const leaving = arena.joined();
+        model.arena = { label: leaving ? "Leave Arena" : "Join Arena", toggle: () => start(async () => {
+          if (leaving) {
+            arena.leave();
+            return model.close();
+          }
+          const title = "Join Arena";
+          const result = await control.run(title, (step, say) => {
+            say("Finding channels…");
+            return runHep(["alpha", "arena", "rooms", "--env", env, "--json"], cwd, step, 8000);
+          });
+          if (!result || signal.aborted) return;
+          let data;
+          try { if (!result.code) data = JSON.parse(result.stdout); } catch { /* Not a channel list. */ }
+          if (!data || typeof data.workspace !== "string" || !data.workspace || !Array.isArray(data.rooms)) {
+            return void await control.page({ title, tone: "warn", head: "Could not list Arena channels.",
+              lines: [result.code === 2 ? "Update hep to choose a channel here." : "Check your workspace and Arena access.",
+                `You can also use /${name}-join <channel> --name <name>.`] });
+          }
+          const workspace: string = data.workspace;
+          const rooms: string[] = data.rooms.filter((room: unknown) => typeof room === "string" && room && text(room) === room);
+          if (!rooms.length) return void await control.page({ title, head: "No channels available in this workspace." });
+          const slug = await project(cwd);
+          if (signal.aborted) return;
+          const suggestion = `omp-${slug ?? ""}`.replace(/[^a-z0-9_-]+/gi, "-").slice(0, 64).replace(/-+$/, "");
+          const channels: Omit<Page, "done"> = { title, filter: "", complete: true, options: rooms.map(room => ({ id: `#${room}`, label: `#${room}` })) };
+          while (!signal.aborted) {
+            const selected = await control.page(channels);
+            if (!selected || signal.aborted) return;
+            channels.index = rooms.indexOf(selected.slice(1));
+            const agent = await control.page({ title: `Join ${selected}`, filter: "", careful: true, suggestion,
+              lines: ["People in this channel can message this session. Type a different name or accept the suggestion."] });
+            if (!agent) continue;
+            if (!signal.aborted) {
+              model.close();
+              arena.join(ctx, { room: selected.slice(1), name: agent, workspace });
+            }
+            return;
+          }
+        }) };
+      }
       model.act = id => start(() => act(id));
       model.more = id => start(async () => { const item = model.hub.items.find(i => i.id === id); if (item) await facts(item); });
       const readExtra = async () => {

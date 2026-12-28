@@ -289,7 +289,7 @@ register(api);
 const ctx = {
   mode: hasUI === "rpc" ? "rpc" : hasUI === "no-ui" ? "print" : "tui",
   hasUI: hasUI !== "no-ui", cwd: project,
-  sessionManager: { getBranch: () => hasUI === "continue" ? [{ type: "message" }] : [] },
+  sessionManager: { getSessionId: () => "s1", getBranch: () => hasUI === "continue" ? [{ type: "message" }] : [] },
   ui: { notify: (text, level) => notices.push({ text, level }) },
 };
 if (kind !== "none") ctx.agent = { kind };

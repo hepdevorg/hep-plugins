@@ -80,6 +80,24 @@ function native(t, options = {}) {
 }
 const buttons = f => all(f.tree(), "button").map(b => `${b.props.text}${b.props.variant === "primary" ? " ⏎" : ""}`);
 
+test("Tern's Arena button searches the workspace and confirms the suggested name before joining", async t => {
+  const calls = [];
+  const f = native(t, { extras: { arena: { joined: () => false, join: (_, pick) => calls.push(pick) } } }), done = f.open();
+  f.put("rooms", JSON.stringify({ workspace: acme, rooms: ["all", "design"] }));
+  await f.until(/Join Arena/);
+  await f.click("Join Arena");
+  await f.until(/#design/);
+  f.paste("des");
+  assert.doesNotMatch(f.shown(), /#all/);
+  await f.click("Choose");
+  await f.until(/Join as @omp-launch/);
+  assert.deepEqual(calls, []);
+  await sleep(240);
+  await f.click("Join as @omp-launch");
+  await done;
+  assert.deepEqual(calls, [{ workspace: acme, room: "design", name: "omp-launch" }]);
+});
+
 test("the first page: spending, what needs the person, the rest, and today's keys", async t => {
   const f = native(t, { answer: withLimits(), actions: { session: () => session } }), done = f.open();
   await f.until(/Brain +128/);

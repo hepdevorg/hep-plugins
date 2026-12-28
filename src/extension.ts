@@ -364,7 +364,7 @@ export default function hepSessionStart(host: HostAPI): void {
     });
   };
   host.on("agent_end", (_event, ctx) => listen(ctx));
-  host.on("session_shutdown", () => { ++session; panel.reset(); hush(); arena.leave(); });
+  host.on("session_shutdown", () => { ++session; panel.reset(); hush(); arena.shutdown(); });
 {{else}}
   host.on("session_shutdown", () => { ++session; panel.reset(); });
 {{/if}}
@@ -377,11 +377,11 @@ export default function hepSessionStart(host: HostAPI): void {
     // Also in a session that was closed: it hears what people answered since.
     hush();
     listen(ctx);
-    // The agent in the room is the conversation that joined, not the one that replaces it.
-    arena.leave();
-{{/if}}
+    if (!ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return arena.shutdown();
+    const branch = reason === "new" || reason === "fork" ? [] : ctx.sessionManager.getBranch();
+    arena.start(ctx, branch);
+{{else}}
     if (!ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return;
-{{#if pi}}
     if (reason === "reload" && reloads.delete(ctx.sessionManager)) {
       // Pi restores focus and replaces the last status after session_start.
       // Resume outside the event with only the new runtime's context.
@@ -393,7 +393,11 @@ export default function hepSessionStart(host: HostAPI): void {
 {{/if}}
     if (reason && reason !== "startup" && reason !== "new") return;
     // --continue can report startup rather than a switch to an existing conversation.
+{{#if omp}}
+    if (reason !== "new" && branch.some((entry) => entry.type === "message")) return;
+{{else}}
     if (reason !== "new" && ctx.sessionManager.getBranch().some((entry) => entry.type === "message")) return;
+{{/if}}
 {{#if pi}}
     if (conflict) {
       ctx.ui.notify("hepos: Another extension registered {{hepm}} or its namespace. Review /mcp before signing in.", "warning");
