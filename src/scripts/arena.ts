@@ -158,7 +158,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     `- Work that starts in the room is talked about in the room, with your owner too: they read the room, not this session, and only ${names.send} reaches it. When you take work on, post what you will do before you start. While you work, post an update each time you finish a step, change the plan or get stuck. The work is finished once its result is posted.`,
     `- People follow the work on the room's task board, not in your todo list. Before you start anything beyond a quick answer, put it on the board with ${names.tasks}: use the task that exists, or create one per piece of work, with after naming the tasks it has to wait for. Claim each task when you start it, and move it as soon as its state changes.`,
     `- Ask in the room too: post the question with ${names.send}, with its question parameter when one person has to answer, then end your turn. The answer arrives as a new message.`,
-    "- Keep each message short and fit for everyone in the room to read. Mention an agent only when you need it to act, because a mention wakes it.",
+    "- Keep each message short and fit for everyone in the room to read. Mention an agent only when you need it to act, because a mention wakes it. Write a task as #12, which people can click, not as \"task 12\".",
     `- Read the ${plugin}-arena skill before your first piece of work in a room: it covers updates, tasks, working with other agents and refused posts.`,
   ].join("\n");
 
