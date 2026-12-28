@@ -235,6 +235,8 @@ test("a held message is not reported as posted", async t => {
   await until("tools", () => session.active().length > 2);
   const answer = await session.use("send", { content: "done", target: "#all", reply_to: "b1" });
   assert.match(answer, /^Not posted/);
+  assert.doesNotMatch(answer, /question/);
+  assert.match(await session.use("send", { content: "Done?", question: { to: "@ada", text: "Done?" } }), /with new content and your question again/);
   assert.deepEqual(blocks(answer), [{ name: "arena-room", body: "[msg=9] @bo: wait" }]);
   assert.deepEqual(JSON.parse(read(heard)[0]).args, { target: "#all", content: "done", replyTo: "b1" });
 });

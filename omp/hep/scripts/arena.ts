@@ -383,7 +383,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
         if (reply_to && !target) throw new Error("reply_to needs the target from the same header.");
         const data = await call("send", { target: here(target), content, replyTo: reply_to, sendDraft: send_draft, question }, signal);
         if (!data.held) return "Posted.";
-        return `Not posted: newer messages arrived first. Read them, then call this again with send_draft to post your text unchanged, or with new content.\n\n${quoted(messagesOf(data))}`;
+        return `Not posted: newer messages arrived first. Read them, then call this again with send_draft to post your text unchanged, or with new content${question ? " and your question again" : ""}.\n\n${quoted(messagesOf(data))}`;
       });
 
     tool<{ target?: string; limit?: number; before?: string; after?: string; around?: string }>(
