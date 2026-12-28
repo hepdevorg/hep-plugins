@@ -199,7 +199,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     if (connection.agent) void activate(false);
     if (connection.marker && holderOf(connection.marker) === process.pid) rmSync(connection.marker, { force: true });
     if (!reason) return;
-    const lost = connection.back && !connection.agent ? `could not reconnect to #${connection.back}: ${reason}. /${plugin}-join joins again.` : reason;
+    const lost = connection.back && !connection.agent ? `could not reconnect to #${connection.back}: ${reason}. /${plugin}-arena join joins again.` : reason;
     connection.ctx.ui.notify(`hepos Arena: ${lost}`, "warning");
   };
 
@@ -210,7 +210,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
   const call = (op: string, args: object, signal: AbortSignal | undefined) => {
     const { promise, resolve, reject } = Promise.withResolvers<Answer>();
     const connection = current;
-    if (!connection?.agent) throw new Error(`This session is not in hepos Arena. Its owner can join with /${plugin}-join.`);
+    if (!connection?.agent) throw new Error(`This session is not in hepos Arena. Its owner can join with /${plugin}-arena join.`);
     const id = String(++calls);
     const abort = () => {
       connection.calls.delete(id);
@@ -271,7 +271,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
         showStatus(connection, false);
         registerTools();
         await activate(true);
-        if (current === connection) connection.ctx.ui.notify(`In hepos Arena #${event.room} as @${event.agent}. ${event.url}\nPeople there can now message this session. /${plugin}-leave leaves.`, "info");
+        if (current === connection) connection.ctx.ui.notify(`In hepos Arena #${event.room} as @${event.agent}. ${event.url}\nPeople there can now message this session. /${plugin}-arena leave leaves.`, "info");
         if (current === connection && !remembered) connection.ctx.ui.notify("This hep is too old for the session to reconnect to Arena when you open it again. Update hep, then leave and join once more.", "warning");
         return;
       case "online": return showStatus(connection, true);
@@ -358,7 +358,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     returning = setImmediate(() => {
       const marker = markerOf(env, id);
       // Joining would take the session away from the window that has it. Only the person decides that.
-      if (marker && heldElsewhere(marker)) ctx.ui.notify(`This session is in hepos Arena #${saved.room} in another window. /${plugin}-join moves it here.`, "info");
+      if (marker && heldElsewhere(marker)) ctx.ui.notify(`This session is in hepos Arena #${saved.room} in another window. /${plugin}-arena join moves it here.`, "info");
       else connect(ctx, saved, true);
     });
   };
@@ -510,23 +510,25 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
   };
 
   const already = ({ ctx, agent, room }: Connection<C>) =>
-    ctx.ui.notify(agent ? `Already in hepos Arena #${room} as @${agent}. /${plugin}-leave leaves.` : "Already joining hepos Arena.", "info");
+    ctx.ui.notify(agent ? `Already in hepos Arena #${room} as @${agent}. /${plugin}-arena leave leaves.` : "Already joining hepos Arena.", "info");
 
-  host.registerCommand(`${plugin}-join`, {
-    description: "Alpha: bring this session into a hepos Arena room, where people and other agents can message it",
-    getArgumentCompletions: () => null,
-    async handler(input, ctx) {
-      const asked = parseJoin(input);
-      if (!asked) return ctx.ui.notify(`/${plugin}-join [room] [--name agent-name]`, "info");
-      connect(ctx, asked);
+  const usage = `/${plugin}-arena join [room] [--name agent-name]\n/${plugin}-arena leave`;
+  const subcommands = ["join", "leave"];
+  host.registerCommand(`${plugin}-arena`, {
+    description: "Alpha: bring this session into a hepos Arena room, where people and other agents can message it, or take it out",
+    getArgumentCompletions(prefix) {
+      const found = subcommands.filter(name => name.startsWith(prefix.trimStart()));
+      return found.length ? found.map(value => ({ value, label: value })) : null;
     },
-  });
-  host.registerCommand(`${plugin}-leave`, {
-    description: "Alpha: take this session out of its hepos Arena room",
-    getArgumentCompletions: () => null,
-    async handler(_input, ctx) {
-      ctx.ui.notify(current ? "Left hepos Arena." : "This session is not in hepos Arena.", "info");
-      leave();
+    async handler(input, ctx) {
+      const [, name, rest] = /^\s*(\S*)\s*(.*)$/s.exec(input)!;
+      if (name === "leave" && !rest) {
+        ctx.ui.notify(current ? "Left hepos Arena." : "This session is not in hepos Arena.", "info");
+        return leave();
+      }
+      const asked = name === "join" ? parseJoin(rest) : undefined;
+      if (!asked) return ctx.ui.notify(usage, "info");
+      connect(ctx, asked);
     },
   });
 

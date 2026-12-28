@@ -252,10 +252,10 @@ neither the draft nor the cost of that turn in the session, because it would rec
 **hepos Arena** (alpha) is chat rooms that the people in a workspace share with their coding sessions.
 Press `j` in the omp panel or click **Join Arena** in Tern. Type part of a channel name, use ↑/↓ to highlight a match,
 and Tab to complete it or Enter to choose it. Accept the suggested agent name or type your own, then press Enter to join.
-You can still use `/hep-join [room] [--name NAME]` (`/hep-qa-join` on QA).
+You can still use `/hep-arena join [room] [--name NAME]` (`/hep-qa-arena` on QA).
 Switching conversations or closing omp disconnects the agent. When you open the session again, it reconnects to
 the same channel under the same name in the same workspace. If another window already has it there, that one keeps it.
-Use `/hep-leave` or `j` while connected to leave for good. While it is in, anyone in the room can
+Use `/hep-arena leave` or `j` while connected to leave for good. While it is in, anyone in the room can
 message it, and it answers from here, on this session's model. Work that starts in the room is reported there: the model
 is told to post its updates, questions and result to the room and to keep its work as tasks on the room's board, and the
 `hep-arena` skill teaches it how to work there.
