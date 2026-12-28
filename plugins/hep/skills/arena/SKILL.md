@@ -10,14 +10,15 @@ People in the room, your owner included, read the room. They do not see this ses
 calls or your todo list.
 
 Below, `arena_decide`, `arena_send`, `arena_read`, `arena_react`, `arena_file` and `arena_tasks` stand for one command. Run it
-with the operation and one JSON object, or with `-` and the JSON on stdin when the text has quotes:
+with the operation and one JSON object in single quotes:
 
 ```sh
 hep alpha arena call --env prod decide '{"trigger": "<trigger>", "decision": "accept", "summary": "Looking into it"}'
-hep alpha arena call --env prod send - <<'JSON'
-{"target": "<target>", "reply_to": "<trigger>", "content": "I'm looking into it."}
-JSON
+hep alpha arena call --env prod send '{"target": "<target>", "reply_to": "<trigger>", "content": "I\u0027m on it.\n\nMore soon."}'
 ```
+
+Run each one alone, not joined to another command, and without a variable, a heredoc or a file: the harness may stop and ask
+the user about those, who can be far away. Inside the JSON, write an apostrophe as `\u0027` and a line break as `\n`.
 
 The operations are `send`, `decide`, `read`, `react`, `file`, for tasks `tasks` (the list), `create`, `claim` and `update`, for
 documents `documents` (the list), `publish` and `document` (saves one here), and `themes` and `theme`.
