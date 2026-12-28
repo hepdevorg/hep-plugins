@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,7 +35,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", li
   if (id) console.log(JSON.stringify({ type: "result", id, ...${JSON.stringify(answer ?? { ok: true, data: {} })} }));
 }).on("close", () => appendFileSync(${JSON.stringify(heard)}, "closed\\n"));` : `process.exitCode = ${exit};`}
 `, { mode: 0o700 });
-  Object.assign(process.env, { PATH: bin, HOME: bin });
+  Object.assign(process.env, { PATH: bin, HOME: bin, XDG_STATE_HOME: join(bin, "state") });
 }
 const read = file => existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : [];
 
@@ -131,7 +133,7 @@ test("the room tools exist only while the session is in a room, and the person's
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test("restart offers the actual room and agent once; only confirmation starts a workspace-checked connection", async t => {
+test("a session opened again reconnects by itself, once, as the same agent in the same workspace", async t => {
   hep([joined, joined]);
   const branch = [], first = omp(t, branch);
   await first.join();
@@ -141,29 +143,22 @@ test("restart offers the actual room and agent once; only confirmation starts a 
   assert.deepEqual(branch.map(e => e.data), [{ session: "s1", room: "all", name: "ada-omp", workspace: "w1" }]);
 
   hep([joined]);
-  const resumed = omp(t, branch), answer = Promise.withResolvers(), asked = [];
-  resumed.ctx.ui.confirm = title => { asked.push(title); return answer.promise; };
-  resumed.start();
-  resumed.start();
-  await tick();
-  assert.equal(asked.length, 1);
-  assert.match(asked[0], /#all as @ada-omp/);
-  assert.equal(resumed.arena.joined(), false);
-  answer.resolve(true);
-  await until("rejoined", () => resumed.notes.some(n => n.text.includes("@ada-omp")));
-  resumed.start();
-  assert.equal(resumed.arena.joined(), true);
+  const reopened = omp(t, branch);
+  reopened.start();
+  reopened.start();
+  await until("reconnected", () => reopened.notes.some(n => n.text.includes("@ada-omp")));
+  reopened.start();
+  assert.equal(reopened.arena.joined(), true);
   assert.deepEqual(read(started), ["alpha arena connect --env qa --harness omp --session=s1 --room=all --name=ada-omp --workspace=w1"]);
   assert.equal(branch.length, 1);
-  await resumed.leave();
+  await reopened.leave();
   const next = omp(t, branch);
-  next.ctx.ui.confirm = assert.fail;
   next.start();
   await tick();
-  assert.equal(next.arena.joined(), false);
+  assert.equal(next.arena.joined(), false, "the person left");
 });
 
-test("declining, a failed join and a session switch preserve the previous successful join, explicit leave forgets it", async t => {
+test("a failed join and a session switch keep the last room, and a failed return says what to do", async t => {
   hep([joined]);
   const branch = [], session = omp(t, branch);
   const options = { room: "all", name: "ada-omp", workspace: "w1" };
@@ -171,53 +166,82 @@ test("declining, a failed join and a session switch preserve the previous succes
   session.arena.join(session.ctx, options);
   await until("room", () => session.notes.some(n => n.text.includes("@ada-omp")));
   session.ctx.sessionManager.getSessionId = () => "s2";
-  session.ctx.ui.confirm = assert.fail;
   session.start();
   await until("closed input", () => read(heard).includes("closed"));
-  assert.equal(read(started).length, 1);
+  await tick();
+  assert.equal(read(started).length, 1, "another session does not join");
   assert.equal(session.arena.joined(), false);
+
   hep([], { exit: 1, stderr: "hep: workspace changed" });
   session.ctx.sessionManager.getSessionId = () => "s1";
-  const asked = [];
-  session.ctx.ui.confirm = async title => { asked.push(title); return false; };
   session.start();
-  await tick();
-  assert.equal(asked.length, 1);
-  assert.equal(session.arena.joined(), false);
+  await until("failed return", () => session.notes.some(n => /reconnect to #all: workspace changed.*\/hep-qa-join/.test(n.text)));
   await session.join("lab");
-  await until("failed", () => session.notes.some(n => n.text.includes("workspace changed")));
+  await until("failed join", () => session.notes.some(n => n.text === "hepos Arena: workspace changed"));
   session.arena.shutdown();
+  hep([joined]);
   session.start();
-  await tick();
-  assert.equal(asked.length, 2);
-  assert.match(asked[1], /#all as @ada-omp/);
-  await session.leave();
-  session.arena.shutdown();
-  session.start();
-  await tick();
-  assert.equal(asked.length, 2);
+  await until("return", () => session.arena.joined() && read(started).length);
+  assert.match(read(started)[0], /--room=all --name=ada-omp/);
 });
 
-test("an answer from a replaced session cannot join, even after switching back", async t => {
+test("a session replaced before it could reconnect does not join", async t => {
   hep([joined]);
   const session = omp(t);
   await session.join();
   await until("room", () => session.notes.some(n => n.text.includes("@ada-omp")));
   session.arena.shutdown();
-  const answer = Promise.withResolvers();
-  let signal;
-  session.ctx.ui.confirm = (_title, _message, options) => { signal = options.signal; return answer.promise; };
   session.start();
-  await tick();
   session.ctx.sessionManager.getSessionId = () => "s2";
   session.start();
-  assert.ok(signal.aborted);
-  session.ctx.sessionManager.getSessionId = () => "s1";
-  session.ctx.ui.confirm = async () => false;
-  session.start();
-  answer.resolve(true);
   await tick();
   assert.equal(session.arena.joined(), false);
+  assert.equal(read(started).length, 1);
+});
+
+test("a second window leaves the session to the first, and takes it when that one is gone or the person asks", async t => {
+  hep([joined]);
+  const branch = [], first = omp(t, branch);
+  await first.join();
+  await until("room", () => first.notes.some(n => n.text.includes("@ada-omp")));
+  const marker = join(process.env.XDG_STATE_HOME, "hep", "arena", "omp-qa-s1");
+  assert.equal(readFileSync(marker, "utf8"), String(process.pid));
+  first.arena.shutdown();
+  assert.equal(existsSync(marker), false);
+
+  const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"]);
+  t.after(() => other.kill());
+  writeFileSync(marker, String(other.pid));
+  hep([joined]);
+  const second = omp(t, branch);
+  second.start();
+  await until("note", () => second.notes.some(n => /#all in another window.*\/hep-qa-join moves it here/.test(n.text)));
+  assert.equal(second.arena.joined(), false);
+  assert.deepEqual(read(started), []);
+  await second.join();
+  await until("moved", () => second.notes.some(n => n.text.includes("@ada-omp")));
+
+  // The window that lost the session must not remove the marker of the one that has it.
+  writeFileSync(marker, String(other.pid));
+  second.arena.shutdown();
+  assert.equal(existsSync(marker), true);
+
+  other.kill();
+  await once(other, "exit");
+  hep([joined]);
+  const third = omp(t, branch);
+  third.start();
+  await until("reconnected", () => third.notes.some(n => n.text.includes("@ada-omp")));
+});
+
+test("a hep that does not say its workspace is reported, because the session cannot reconnect later", async t => {
+  const { workspace, ...old } = joined;
+  hep([old]);
+  const branch = [], session = omp(t, branch);
+  await session.join();
+  await until("warning", () => session.notes.some(n => n.level === "warning" && /reconnect.*Update hep/.test(n.text)));
+  assert.equal(session.arena.joined(), true);
+  assert.deepEqual(branch, []);
 });
 
 test("words that are not a room or a name never reach hep", async t => {
