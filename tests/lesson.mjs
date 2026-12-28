@@ -117,6 +117,8 @@ test("a confirmed lesson costs one turn, is compared first and is reported as pr
   // Without a usage callback omp copies the draft into the session file.
   assert.equal(typeof f.turns[0].onUsage, "function");
   assert.match(f.asked[0], /Costs one model turn on hep-qa-infra\/gpt-9/);
+  // Without the path hep lists every scope and exits 0, also for a project the person cannot read.
+  assert.match(f.log(), /^brain scopes \/projects\/launch --json --env qa$/m);
   assert.equal(f.count("compare"), 1);
   const sent = f.sent("capture", 1);
   assert.equal(sent.path, `/projects/launch/learnings/retry-with-the-same-key-${sent.operation_id.slice(0, 8)}.md`);

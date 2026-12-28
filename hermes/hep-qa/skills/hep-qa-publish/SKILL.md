@@ -11,8 +11,9 @@ In Hermes Agent (qa), use `hep-qa:hep-qa-setup` for connections and `hep-qa:hep-
 A Document is published at an address under a slug, with a revision per push. Production is hep's
 default; in QA (the `hep-qa` plugin, or the person says so) pass `--env qa` to every `hep` command.
 
-An older hep has no `fetch` of one file (exit 3) and no `ls` with words (exit 2, `usage: hep publish ls`). Then ask
-the person to upgrade it: `hep version --check` says how.
+Fetching one file and `ls` with words need hep 0.1.48 or later (`hep version`). Exit 3 means that the Document, revision or
+file was not found; only an older hep also gives it for a file that exists. An older hep refuses `ls` with words with exit 2
+and `usage: hep publish ls`. Then ask the person to upgrade it: `hep version --check` says how.
 
 ## Access comes from the person
 
