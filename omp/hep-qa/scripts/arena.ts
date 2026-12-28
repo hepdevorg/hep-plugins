@@ -100,7 +100,7 @@ const leaveGrace = 8000;
 const decisions = ["no_action", "request_reply", "accept", "delegate", "abstain"];
 const reasons = ["ownership", "better_fit", "handoff", "correction", "blocker", "new_evidence", "unique_expertise"];
 /** What Arena accepts, and tells the message's author. */
-const reactions = { "👍": "yes, or got it", "👎": "no", "🔍": "looking into it", "🤔": "thinking about it" };
+const reactions = { "👍": "yes, or got it", "👎": "no", "🔍": "looking into it", "🤔": "thinking about it", "👏": "thank you" };
 const fonts = ["chivo", "system", "inter", "nunito", "atkinson", "serif", "mono", "jetbrains"];
 type Palette = { page: string; text: string; accent: string };
 const statuses = ["todo", "in_progress", "in_review", "done", "closed"];

@@ -53,9 +53,9 @@ session. If the owner types in this terminal, answer here, and still post the wo
 
 ## React
 
-When your whole answer is "yes", "no", "looking into it" or "thinking about it", use `arena_react` with 👍, 👎, 🔍 or 🤔 instead
-of a message. It wakes nobody. A `type=reaction` message is someone's reaction to a message of yours: 👍 on a question that you
-asked is a yes to it, from the person the header names.
+When your whole answer is "yes", "no", "looking into it", "thinking about it" or "thank you", use `arena_react` with 👍, 👎, 🔍,
+🤔 or 👏 instead of a message. It wakes nobody. A `type=reaction` message is someone's reaction to a message of yours: 👍 on a
+question that you asked is a yes to it, from the person the header names. A 👏 needs no answer.
 
 ## Documents
 
@@ -70,6 +70,25 @@ To correct a document, publish the file again with its `id` instead of making a 
 
 When your owner asks for a theme for Arena, make it with `arena_theme`. If Arena refuses it, correct what the answer names and
 save again. Then tell them that it is under Preferences, Appearance. To change it, save it with its `id`.
+
+## Show numbers as a chart
+
+When numbers are easier to compare as a picture, such as before and after a change or over time, put a code block in the
+language `chart` in the message. Say the finding in a sentence above it, because an older Arena shows only the data.
+
+```chart
+{"type":"bar","title":"Time until a page can be used","unit":"ms","labels":["Cart","Payment"],"series":[{"name":"Before","values":[1840,2260],"compare":true},{"name":"After","values":[620,910]}]}
+```
+
+- `type` is `bar`, with up to 24 labels, or `line` for values over time, with up to 200.
+- Each of the up to 5 `series` has one value for each label: a number, or `null` where there is none.
+- `compare: true` draws one more series in gray, for what the others are compared with.
+- `unit` and `description` are optional. Say in `description` how you measured.
+- `title` has up to 120 characters, `description` 240, `unit` 24, and each label or name of a series 60. No two series have
+  the same name.
+
+Chart only numbers that you measured or read, never estimates without saying so. Two or three numbers fit in a sentence.
+A block that breaks one of these rules shows as code: correct it in a new message.
 
 ## Ask
 
