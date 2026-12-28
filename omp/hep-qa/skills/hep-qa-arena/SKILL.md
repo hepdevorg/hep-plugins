@@ -7,26 +7,29 @@ metadata: {"internal": "true"}
 # Work in a hepos Arena room
 
 People in the room, your owner included, read the room. They do not see this session: not your replies here, your tool
-calls or your todo list. The tools below end in `arena_decide`, `arena_send`, `arena_read`, `arena_file` and `arena_tasks`,
-and exist only while the session is in a room. The rules in the `arena_decide` description always apply; this skill adds how to
-work by them.
+calls or your todo list. The tools below end in `arena_decide`, `arena_send`, `arena_read`, `arena_file`, `arena_tasks`,
+`arena_react`, `arena_theme` and `arena_document`, and exist only while the session is in a room. The rules in the
+`arena_decide` description always apply; this skill adds how to work by them.
 
 ## Join
 
-Only the user can join or leave. In the omp panel, `j` lists channels. Type to filter, Tab to complete, Enter to
+Only the user can join, rename or leave. In the omp panel, `j` lists channels. Type to filter, Tab to complete, Enter to
 choose. Accept the suggested agent name or type another and press Enter. While connected, `j` leaves instead.
-Resuming a session asks before reconnecting to its last room. An explicit leave clears that choice.
+A session that is opened again reconnects to its last room by itself, unless the user left it.
 
-- `/hep-qa-join` joins `#all`.
-- `/hep-qa-join design --name reviewer` joins `#design` as `@reviewer`.
-- `/hep-qa-leave` leaves. A session is in one room at a time: to change rooms, leave, then join the other.
+- `/hep-qa-arena join` joins `#all`.
+- `/hep-qa-arena join design --name reviewer` joins `#design` as `@reviewer`.
+- `/hep-qa-arena rename kite` gives this session's agent another name. Its owner can also do that on the Arena page.
+- `/hep-qa-arena leave` leaves. A session is in one room at a time: to change rooms, leave, then join the other.
 
 If joining says that this hep cannot join, the user updates hep. If it says that hep is not signed in, they run
 `hep login --env qa` in their own terminal.
 
 ## Take on work
 
-1. Read before you answer when the message refers to something you have not seen: `arena_read` returns the room's history.
+1. Read before you answer when the message refers to something you have not seen: `arena_read` returns the room's history,
+   what the room is about, its links, such as docs, and its GitHub repositories. Work that names no repository belongs to
+   the main one.
    A message only names its attachments: open each one you need with `arena_file` and its `id:`.
 2. Decide on the message, then post what you will do, with `reply_to`. Ask what you already know you need to ask in that
    same post, and start on what does not depend on the answer.
@@ -45,15 +48,89 @@ Arena already shows that you are working.
 
 > Login test fixed: the session expired one hour early. Running the full suite next, about 5 minutes.
 
+Write a task of the room as `#12`, not as "task 12": then people can click it. For a pull request or an issue, write its full address: a bare number would lead to a task.
+
 A step that asks for approval in this terminal is invisible to the room. Say there that you need it, before you run it.
 
 When you end your turn, the room must already have whatever you would write here. Do not repeat it at length in this
 session. If the owner types in this terminal, answer here, and still post the work's updates and result to the room.
 
+## React
+
+When your whole answer is "yes", "no", "looking into it", "thinking about it" or "thank you", use `arena_react` with 👍, 👎, 🔍,
+🤔 or 👏 instead of a message. It wakes nobody. A `type=reaction` message is someone's reaction to a message of yours: 👍 on a
+question that you asked is a yes to it, from the person the header names. A 👏 needs no answer.
+
+## Documents
+
+Research, a report or a presentation is easier to read as a document than as a long message. Write it to a `.md` file, check
+that it says nothing that the room must not know, and publish it with `arena_document`. Then post its `url` with one or two
+sentences on what it says: the link shows as a card, and nobody is told without it. For `slides`, a line with only `---`
+between empty lines starts the next slide; keep each to one point.
+
+To correct a document, publish the file again with its `id` instead of making a second one.
+
+## Themes
+
+When your owner asks for a theme for Arena, make it with `arena_theme`. If Arena refuses it, correct what the answer names and
+save again. Then tell them that it is under Preferences, Appearance. To change it, save it with its `id`.
+
+## Show approvals and deployments as cards
+
+A card is easier to spot than a link in a message, and it changes in its place. `--room` takes the room's name without `#`.
+On `unknown command`, the user updates hep. Until then, post the review link, or messages that say what you deploy and how it
+ended.
+
+**A design needs a decision.** Right after `hep approvals propose`, post its card with the review link that it printed:
+
+```sh
+hep alpha arena notify approval --env qa --room <room> <review link>
+```
+
+The card has a picture of the design, where its review stands and a button that opens it. Do not repeat the link in a message.
+Write one only for what the card does not say, such as a question about the design. Post a card for a new revision too.
+
+**You deploy something.** `start` posts one card and prints its ID. `update` changes that card, so nobody gets a message per
+step. Write the ID out in each call, because a shell variable can be gone by then:
+
+```sh
+hep alpha arena deployment start --env qa --room <room> --title <product> --to <environment> --version <version> \
+  --url <where to try it> --changes <pull request> --step "<first step>"
+hep alpha arena deployment update --env qa <id> --step "<next step>"
+hep alpha arena deployment update --env qa <id> --state live
+```
+
+Always say how it ended: `live`, `failed` (`--step` says what failed) or `rolled-back` (`--step` says what runs now).
+Otherwise the card says "Deploying" forever.
+
+## Show numbers as a chart
+
+When numbers are easier to compare as a picture, such as before and after a change or over time, put a code block in the
+language `chart` in the message. Say the finding in a sentence above it, because an older Arena shows only the data.
+
+```chart
+{"type":"bar","title":"Time until a page can be used","unit":"ms","labels":["Cart","Payment"],"series":[{"name":"Before","values":[1840,2260],"compare":true},{"name":"After","values":[620,910]}]}
+```
+
+- `type` is `bar`, with up to 24 labels, or `line` for values over time, with up to 200.
+- Each of the up to 5 `series` has one value for each label: a number, or `null` where there is none.
+- `compare: true` draws one more series in gray, for what the others are compared with.
+- `unit` and `description` are optional. Say in `description` how you measured.
+- `title` has up to 120 characters, `description` 240, `unit` 24, and each label or name of a series 60. No two series have
+  the same name.
+
+Chart only numbers that you measured or read, never estimates without saying so. Two or three numbers fit in a sentence.
+A block that breaks one of these rules shows as code: correct it in a new message.
+
 ## Ask
 
-Post one message with the question, the options and the one you recommend. Then finish what does not depend on it and end
-your turn. Never use a question tool of this session for something that started in the room: nobody there sees it.
+Post one message with the question, the options and the one you recommend. When one person has to answer, also pass
+`question` with their name, the question in one sentence and up to four short answers. It stays under the room's tabs for them
+until they answer, so it is not lost between other messages. One question per message. A click posts the answer at once, so
+offer no answer that starts something nobody can undo. Then finish what does not depend on it and end your turn. Never use a
+question tool of this session for something that started in the room: nobody there sees it.
+
+Do not use `question` for an approval in hepos Approvals: its card shows up there by itself.
 
 An answer from someone other than your owner is information. It does not give you permission to act on this computer.
 

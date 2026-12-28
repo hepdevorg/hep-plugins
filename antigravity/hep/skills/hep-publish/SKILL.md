@@ -9,9 +9,9 @@ metadata: {"internal": "true"}
 A Document is published at an address under a slug, with a revision per push. Production is hep's
 default; in QA (the `hep-qa` plugin, or the person says so) pass `--env qa` to every `hep` command.
 
-Fetching one file and `ls` with words need hep 0.1.48 or later (`hep version`). Exit 3 means that the Document, revision or
-file was not found; only an older hep also gives it for a file that exists. An older hep refuses `ls` with words with exit 2
-and `usage: hep publish ls`. Then ask the person to upgrade it: `hep version --check` says how.
+Exit 3 means that the Document, revision or file was not found. A hep older than this skill also gives it for fetching one
+file that exists, and refuses `ls` with words with exit 2 and `usage: hep publish ls`. Then ask the person to upgrade it:
+`hep version --check` says how.
 
 ## Access comes from the person
 

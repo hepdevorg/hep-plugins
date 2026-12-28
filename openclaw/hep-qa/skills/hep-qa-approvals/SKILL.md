@@ -114,6 +114,12 @@ Either way the answer has the revision, its `verdict` and `console_url`: give th
 `console_url`. `--project <slug>` files it under a project (`hep approvals projects` or
 `approvals_list_projects` lists them); `--blocks <task>,…` links work it blocks.
 
+In a hepos Arena room, post the proposal's card instead of the link (hep 0.1.42 or later; the room's name without `#`):
+`hep alpha arena notify approval --room <room> <console_url>`. On `unknown command`, post the link.
+
+`hep approvals ignore <id>` (hep 0.1.49 or later) takes a proposal out of the person's own review queue, and
+`--undo` puts it back. Run it only when the person asks for that proposal: nothing tells them that you did.
+
 ### Mockups
 
 A mockup is the working page: the reviewer presses its real controls and sees the real result, with sample
