@@ -13,7 +13,7 @@ let runs = 0, say, heard, started;
 const path = process.env.PATH, home = process.env.HOME;
 after(() => { Object.assign(process.env, { PATH: path, HOME: home }); rmSync(bin, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); });
 
-const joined = { type: "joined", agent: "ada-omp", room: "all", url: "https://arena/room" };
+const joined = { type: "joined", agent: "ada-omp", room: "all", workspace: "w1", url: "https://arena/room" };
 const lines = events => events.map(event => typeof event === "string" ? event : JSON.stringify(event)).join("\n") + "\n";
 
 // answer: what this hep says to every command with an ID.
@@ -46,11 +46,12 @@ async function until(what, found) {
   assert.fail(`no ${what}`);
 }
 
-function omp(t) {
+function omp(t, branch = []) {
   const commands = {}, tools = {}, sent = [], notes = [], status = {};
   let active = ["read", "bash"];
   const schema = new Proxy({}, { get: () => () => ({}) });
   const arena = registerArena({
+    appendEntry: (customType, data) => branch.push({ type: "custom", customType, data }),
     registerCommand: (name, { handler }) => { commands[name] = handler; },
     registerTool: tool => { tools[tool.name] = tool; },
     getActiveTools: () => active,
@@ -60,14 +61,16 @@ function omp(t) {
   }, "hep-qa", "qa");
   const ctx = {
     cwd: bin,
-    sessionManager: { getSessionId: () => "s1" },
+    sessionManager: { getSessionId: () => "s1", getBranch: () => branch },
     ui: { notify: (text, level) => { notes.push({ text, level }); }, setStatus: (key, text) => { status[key] = text; } },
   };
-  t.after(() => arena.leave());
+  t.after(() => arena.shutdown());
   return {
     arena, tools, sent, notes, ctx,
     active: () => active, status: () => status["hep-arena"],
     join: (args = "") => commands["hep-qa-join"](args, ctx),
+    leave: () => commands["hep-qa-leave"]("", ctx),
+    start: () => arena.start(ctx, branch),
     use: async (tool, params) => (await tools[`hep_qa_arena_${tool}`].execute("1", params, undefined)).content[0].text,
   };
 }
@@ -124,6 +127,97 @@ test("the room tools exist only while the session is in a room, and the person's
   // hep revokes the session's credentials when its input closes.
   await until("closed input", () => read(heard).includes("closed"));
   await assert.rejects(session.use("read", {}), /not in hepos Arena.*\/hep-qa-join/);
+});
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test("restart offers the actual room and agent once; only confirmation starts a workspace-checked connection", async t => {
+  hep([joined, joined]);
+  const branch = [], first = omp(t, branch);
+  await first.join();
+  await until("room", () => first.notes.some(n => n.text.includes("@ada-omp")));
+  first.arena.shutdown();
+  await until("closed input", () => read(heard).includes("closed"));
+  assert.deepEqual(branch.map(e => e.data), [{ session: "s1", room: "all", name: "ada-omp", workspace: "w1" }]);
+
+  hep([joined]);
+  const resumed = omp(t, branch), answer = Promise.withResolvers(), asked = [];
+  resumed.ctx.ui.confirm = title => { asked.push(title); return answer.promise; };
+  resumed.start();
+  resumed.start();
+  await tick();
+  assert.equal(asked.length, 1);
+  assert.match(asked[0], /#all as @ada-omp/);
+  assert.equal(resumed.arena.joined(), false);
+  answer.resolve(true);
+  await until("rejoined", () => resumed.notes.some(n => n.text.includes("@ada-omp")));
+  resumed.start();
+  assert.equal(resumed.arena.joined(), true);
+  assert.deepEqual(read(started), ["alpha arena connect --env qa --harness omp --session=s1 --room=all --name=ada-omp --workspace=w1"]);
+  assert.equal(branch.length, 1);
+  await resumed.leave();
+  const next = omp(t, branch);
+  next.ctx.ui.confirm = assert.fail;
+  next.start();
+  await tick();
+  assert.equal(next.arena.joined(), false);
+});
+
+test("declining, a failed join and a session switch preserve the previous successful join, explicit leave forgets it", async t => {
+  hep([joined]);
+  const branch = [], session = omp(t, branch);
+  const options = { room: "all", name: "ada-omp", workspace: "w1" };
+  session.arena.join(session.ctx, options);
+  session.arena.join(session.ctx, options);
+  await until("room", () => session.notes.some(n => n.text.includes("@ada-omp")));
+  session.ctx.sessionManager.getSessionId = () => "s2";
+  session.ctx.ui.confirm = assert.fail;
+  session.start();
+  await until("closed input", () => read(heard).includes("closed"));
+  assert.equal(read(started).length, 1);
+  assert.equal(session.arena.joined(), false);
+  hep([], { exit: 1, stderr: "hep: workspace changed" });
+  session.ctx.sessionManager.getSessionId = () => "s1";
+  const asked = [];
+  session.ctx.ui.confirm = async title => { asked.push(title); return false; };
+  session.start();
+  await tick();
+  assert.equal(asked.length, 1);
+  assert.equal(session.arena.joined(), false);
+  await session.join("lab");
+  await until("failed", () => session.notes.some(n => n.text.includes("workspace changed")));
+  session.arena.shutdown();
+  session.start();
+  await tick();
+  assert.equal(asked.length, 2);
+  assert.match(asked[1], /#all as @ada-omp/);
+  await session.leave();
+  session.arena.shutdown();
+  session.start();
+  await tick();
+  assert.equal(asked.length, 2);
+});
+
+test("an answer from a replaced session cannot join, even after switching back", async t => {
+  hep([joined]);
+  const session = omp(t);
+  await session.join();
+  await until("room", () => session.notes.some(n => n.text.includes("@ada-omp")));
+  session.arena.shutdown();
+  const answer = Promise.withResolvers();
+  let signal;
+  session.ctx.ui.confirm = (_title, _message, options) => { signal = options.signal; return answer.promise; };
+  session.start();
+  await tick();
+  session.ctx.sessionManager.getSessionId = () => "s2";
+  session.start();
+  assert.ok(signal.aborted);
+  session.ctx.sessionManager.getSessionId = () => "s1";
+  session.ctx.ui.confirm = async () => false;
+  session.start();
+  answer.resolve(true);
+  await tick();
+  assert.equal(session.arena.joined(), false);
 });
 
 test("words that are not a room or a name never reach hep", async t => {
