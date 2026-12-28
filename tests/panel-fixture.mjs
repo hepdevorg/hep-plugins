@@ -51,7 +51,7 @@ case "$1 $2" in
  case " $* " in *" --no-browser "*) ;; *) [ -n "$SSH_CONNECTION" ] || { echo page >> $d/pages; echo 'hep opened that page in your browser.' >&2; };; esac
  while [ ! -f $d/approve ]; do sleep .05; done;;
 ${mcpCase}
-"brain scope") [ -f $d/refused ] && exit 5; echo '{"scopes":[{"path":"/company"},{"path":"/projects/accounts"},{"path":"/projects/repo"},{"path":"/projects/BAD SLUG"},{"path":"/teams/core"}]}';;
+"brain scopes") [ -f $d/older ] && exit 2; [ -f $d/refused ] && exit 5; echo '{"scopes":[{"path":"/company"},{"path":"/projects/accounts"},{"path":"/projects/repo"},{"path":"/projects/BAD SLUG"},{"path":"/teams/core"}]}';;
 "brain api") [ -f $d/refused ] && exit 5; echo '{"id":"'$(cat $d/key 2>/dev/null || echo $current)'"}';;
 "brain init") echo $@ | grep -q -- "--workspace $current" || ! echo $@ | grep -q -- --workspace || exit 10; echo "project: $4" > .brain.yaml; printf '/.brain.local.yaml\\n/CLAUDE.local.md\\n' >> .gitignore; [ -f $d/moves ] && echo ${beta} > $d/current;;
 "brain sync") [ "$3" = --help ] && { [ -f $d/guard ] && echo '      --workspace string'; exit 0; }

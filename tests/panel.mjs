@@ -771,6 +771,16 @@ test("Brain setup never touches an existing .brain.yaml, needs Git and says when
   none.press("esc"); await none.until(/At a glance/); none.press("esc"); await done;
 });
 
+test("Brain setup with a hep older than the plugin says to update hep, and writes nothing", async t => {
+  const f = fixture(t, { checks: bare });
+  f.put("older", "");
+  const done = f.open("brain");
+  await f.until(/⏎ Set up/); f.press("enter"); await f.until(/This needs a newer hep/);
+  assert.match(f.shown(), /https:\/\/github\.com\/hepdevorg\/hep-cli\/releases\/latest/);
+  f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
+  assert.doesNotMatch(f.log(), /brain init|brain sync --env/);
+});
+
 test("a failed write after init keeps the setup and offers another try", async t => {
   const f = fixture(t, { checks: bare });
   f.put("syncfail", "");

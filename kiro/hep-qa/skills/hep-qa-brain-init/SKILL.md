@@ -42,10 +42,11 @@ On **yes**, ask which Brain scopes the repository reads, as a multi-select:
 | person | `/me` | `.brain.local.yaml`, personal |
 
 The project is one that Brain already has. Never guess it: list the ones this person can use with
-`hep brain scope tree --json --env qa`, where each `scopes[].path` under `/projects/` ends in a slug.
+`hep brain scopes --json --env qa`, where each `scopes[].path` under `/projects/` ends in a slug.
 Show them all and let the person choose. Put one first, and say why, only when its slug is the
 repository's directory name or its name at `origin`. If none fits, a new project has to be made in the
 Brain console before step 4; offer the directory name for it as a new name, not as an existing project. On
+exit 2 hep is older than this plugin: the person upgrades it first (`hep version --check` says how). On
 exit 5 hep is signed out or has no Brain access: go to the sign-in in step 4. Take the slugs of divisions
 and teams from the same list.
 

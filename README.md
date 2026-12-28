@@ -1103,7 +1103,7 @@ The setting applies to all linked worktrees, not other clones.
 ```sh
 env=qa
 project=brain
-company=$(hep --env "$env" brain scope show /company --json | jq -er .id) &&
+company=$(hep --env "$env" brain scopes /company --json | jq -er .id) &&
   git config --local hep.brainRecall "$env:$project:$company"
 ```
 

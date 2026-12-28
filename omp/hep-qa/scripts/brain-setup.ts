@@ -2,7 +2,7 @@
 // an existing .brain.yaml is never replaced, and nothing is written before the person agrees.
 import { wrongWorkspace, type HepTools, type Said } from "./hep-tools.ts";
 import { readBrainFile } from "./brain-file.ts";
-import { brainOff } from "./panel-state.ts";
+import { brainOff, releases } from "./panel-state.ts";
 import type { Control } from "./panel-steps.ts";
 
 // The files and Git of the computer the session runs on.
@@ -91,10 +91,12 @@ export async function setupBrain(control: Control, { hep, checkout, cwd, env, ap
     say(sync ? "Checking the workspace…" : "Reading the Brain projects you can use…");
     // The workspace first: a switch after this is then found before anything is written.
     const [place, guarded] = await Promise.all([brainWorkspace(env, root, signal), guardsWorkspace(root, signal)]);
-    return { place, guarded, listing: sync ? undefined : await runHep(["brain", "scope", "tree", "--json", "--env", env], root, signal, 20_000), paths: await places(checkout, root) };
+    return { place, guarded, listing: sync ? undefined : await runHep(["brain", "scopes", "--json", "--env", env], root, signal, 20_000), paths: await places(checkout, root) };
   });
   if (!read) return;
   const { place, guarded, listing, paths } = read;
+  // An older hep does not know the command.
+  if (listing?.code === 2) return stop("This needs a newer hep.", `Update hep, then try again: ${releases}`, "Nothing changed.");
   if (listing?.code === 5) return stop("hep is signed out, or has no Brain access.", "Sign in on the Workspace row, then try again. Nothing changed.");
   if (!place) return stop("hep could not tell which workspace Brain uses.", "Check hep's sign-in on the Workspace row, then try again. Nothing changed.");
 

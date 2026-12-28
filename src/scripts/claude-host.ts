@@ -7,8 +7,8 @@ import { deferred, type StartHep } from "./hep-tools.ts";
 import { readGateway, readMcp, type Gateways } from "./claude-live.ts";
 import { blocks, unrefreshed, type Blocked, type Item, type Live, type Mcp } from "./hub.ts";
 import { browsers, firstOpen } from "./openers.ts";
-import { hepCommands, hepVersion, installedPlugin, newerPlugin, terminal, type Target } from "./panel-state.ts";
-import { releases, type Actions, type Control, type Extra } from "./panel-steps.ts";
+import { hepCommands, hepVersion, installedPlugin, newerPlugin, releases, terminal, type Target } from "./panel-state.ts";
+import type { Actions, Control, Extra } from "./panel-steps.ts";
 import type { Result } from "./report.ts";
 
 export function after($: EngineInterface, ms: number): Promise<void> {

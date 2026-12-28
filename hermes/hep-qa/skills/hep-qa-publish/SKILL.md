@@ -11,6 +11,10 @@ In Hermes Agent (qa), use `hep-qa:hep-qa-setup` for connections and `hep-qa:hep-
 A Document is published at an address under a slug, with a revision per push. Production is hep's
 default; in QA (the `hep-qa` plugin, or the person says so) pass `--env qa` to every `hep` command.
 
+Exit 3 means that the Document, revision or file was not found. A hep older than this skill also gives it for fetching one
+file that exists, and refuses `ls` with words with exit 2 and `usage: hep publish ls`. Then ask the person to upgrade it:
+`hep version --check` says how.
+
 ## Access comes from the person
 
 Every new Document needs an Access, and there is no default. Before its first push, ask the person
@@ -45,8 +49,8 @@ hep publish push <slug> <path> --expected-revision <n>                          
 
 An update takes no `--access`, and keeps the current title, description and tags unless given. Pass
 `--expected-revision` with the revision you last saw: exit 4 then names the newer revision instead of
-replacing someone else's work. Give the person the address from the output, or run
-`hep publish open <slug>`.
+replacing someone else's work. Give the person the address from the output; `hep publish ls` shows it
+again later.
 
 ## Change who can open it
 
@@ -63,11 +67,11 @@ Creator, a workspace owner or admin can change it.
 | Need | Command |
 |---|---|
 | Every revision | `hep publish history <slug>` |
-| One file of a revision | `hep publish get <slug>@<n>/<path>` |
+| One file of a revision | `hep publish fetch <slug>@<n>/<path>` (to stdout, or `--output <file>`) |
 | A revision as a zip | `hep publish fetch <slug> --revision <n>` |
 | Republish an earlier revision | `hep publish restore <slug> --revision <n>` |
 | Take it offline (its address answers 404) | `hep publish unpublish <slug>` |
-| Find documents | `hep publish search "<words>" [--tag <tag>]` |
+| Find documents | `hep publish ls "<words>" [--tag <tag>]` |
 
 ## Exit codes
 
