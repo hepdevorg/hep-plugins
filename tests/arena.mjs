@@ -250,7 +250,7 @@ test("one command has every sub-command, completes them, and explains itself ins
   const session = omp(t), command = session.commands["hep-qa-arena"];
   assert.deepEqual(Object.keys(session.commands), ["hep-qa-arena"]);
   const offered = prefix => command.getArgumentCompletions(prefix)?.map(({ value }) => value);
-  assert.deepEqual([offered(""), offered("l"), offered("join lab")], [["join", "leave"], ["leave"], undefined]);
+  assert.deepEqual([offered(""), offered("l"), offered("join lab")], [["join ", "leave"], ["leave"], undefined]);
   for (const args of ["", "  ", "joins", "leave now", "lab"]) {
     await command.handler(args, session.ctx);
     assert.match(session.notes.at(-1).text, /^\/hep-qa-arena join .*\n\/hep-qa-arena leave$/, args);

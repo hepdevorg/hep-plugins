@@ -513,12 +513,13 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     ctx.ui.notify(agent ? `Already in hepos Arena #${room} as @${agent}. /${plugin}-arena leave leaves.` : "Already joining hepos Arena.", "info");
 
   const usage = `/${plugin}-arena join [room] [--name agent-name]\n/${plugin}-arena leave`;
-  const subcommands = ["join", "leave"];
+  // A room can follow "join", so completing it leaves the cursor after a space.
+  const subcommands = ["join ", "leave"];
   host.registerCommand(`${plugin}-arena`, {
     description: "Alpha: bring this session into a hepos Arena room, where people and other agents can message it, or take it out",
     getArgumentCompletions(prefix) {
       const found = subcommands.filter(name => name.startsWith(prefix.trimStart()));
-      return found.length ? found.map(value => ({ value, label: value })) : null;
+      return found.length ? found.map(value => ({ value, label: value.trim() })) : null;
     },
     async handler(input, ctx) {
       const [, name, rest] = /^\s*(\S*)\s*(.*)$/s.exec(input)!;
