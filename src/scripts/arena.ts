@@ -2,8 +2,9 @@
 // and speaks JSON lines. Here are the commands that join and leave, the room tools, and what the model is told.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 interface Entry { type: string; customType?: string; data?: unknown }
 interface Join { room: string; name: string; workspace: string }
@@ -12,7 +13,6 @@ export interface ArenaContext {
   cwd: string;
   sessionManager: { getSessionId(): string };
   ui: {
-    confirm(title: string, message: string, dialog: { signal: AbortSignal }): Promise<boolean>;
     notify(message: string, level: "info" | "warning" | "error"): void;
     setStatus(key: string, message: string | undefined): void;
   };
@@ -89,6 +89,10 @@ interface Connection<C> {
   agent?: string;
   room?: string;
   reason?: string;
+  // The room this session was in when it closed, if it connects again by itself.
+  back?: string;
+  // Names the omp process that has this session in Arena.
+  marker?: string;
   stderr: string;
 }
 
@@ -137,13 +141,25 @@ function destination(room: unknown, name: unknown, workspace: unknown): Join | u
   if (valid(room) && valid(name) && valid(workspace)) return { room, name, workspace };
 }
 
+const markerOf = (env: string, session: string) => /^[\w-]+$/.test(session)
+  ? join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "hep", "arena", `omp-${env}-${session}`) : undefined;
+const holderOf = (marker: string) => {
+  try { return Number(readFileSync(marker, "utf8")); } catch { return 0; }
+};
+// A process that ended without leaving keeps its marker, but no longer runs.
+const heldElsewhere = (marker: string) => {
+  const holder = holderOf(marker);
+  if (!(holder > 0) || holder === process.pid) return false;
+  try { return process.kill(holder, 0); } catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
+};
+
 export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin: string, env: string): Arena<C> {
   const prefix = `${plugin.replaceAll("-", "_")}_arena`;
   const names = { decide: `${prefix}_decide`, send: `${prefix}_send`, read: `${prefix}_read`, file: `${prefix}_file`, tasks: `${prefix}_tasks`, react: `${prefix}_react`, theme: `${prefix}_theme`, document: `${prefix}_document` };
   const roomTools = Object.values(names);
   let current: Connection<C> | undefined, registered = false, calls = 0;
   const entryType = `${plugin}-arena`;
-  let session: string | undefined, remembered: Join | undefined, prompt: AbortController | undefined;
+  let session: string | undefined, remembered: Join | undefined, returning: NodeJS.Immediate | undefined;
 
   const remember = (next: Join | undefined) => {
     if (next?.workspace === remembered?.workspace && next?.room === remembered?.room && next?.name === remembered?.name) return;
@@ -181,7 +197,10 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     for (const settle of connection.calls.values()) settle({ type: "result", error: "this session left hepos Arena" });
     connection.ctx.ui.setStatus(statusKey, undefined);
     if (connection.agent) void activate(false);
-    if (reason) connection.ctx.ui.notify(`hepos Arena: ${reason}`, "warning");
+    if (connection.marker && holderOf(connection.marker) === process.pid) rmSync(connection.marker, { force: true });
+    if (!reason) return;
+    const lost = connection.back && !connection.agent ? `could not reconnect to #${connection.back}: ${reason}. /${plugin}-join joins again.` : reason;
+    connection.ctx.ui.notify(`hepos Arena: ${lost}`, "warning");
   };
 
   const write = (connection: Connection<C>, command: { id?: string; op: string; args?: object }) => {
@@ -228,6 +247,17 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     host.sendUserMessage(text, { deliverAs: addressed ? "aside" : "followUp", attribution: "agent" });
   };
 
+  // If this fails, a second window cannot tell that this one has the session, and takes it over.
+  const mark = (connection: Connection<C>) => {
+    const marker = session && markerOf(env, session);
+    if (!marker) return;
+    try {
+      mkdirSync(dirname(marker), { recursive: true });
+      writeFileSync(marker, String(process.pid));
+      connection.marker = marker;
+    } catch {}
+  };
+
   const receive = async (connection: Connection<C>, event: ArenaEvent) => {
     if (event.type === "result") return connection.calls.get(event.id ?? "")?.(event);
     if (current !== connection) return;
@@ -237,10 +267,12 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
         connection.agent = event.agent;
         connection.room = event.room;
         remember(destination(event.room, event.agent, event.workspace));
+        mark(connection);
         showStatus(connection, false);
         registerTools();
         await activate(true);
         if (current === connection) connection.ctx.ui.notify(`In hepos Arena #${event.room} as @${event.agent}. ${event.url}\nPeople there can now message this session. /${plugin}-leave leaves.`, "info");
+        if (current === connection && !remembered) connection.ctx.ui.notify("This hep is too old for the session to reconnect to Arena when you open it again. Update hep, then leave and join once more.", "warning");
         return;
       case "online": return showStatus(connection, true);
       case "offline": return showStatus(connection, false);
@@ -249,12 +281,12 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     }
   };
 
-  const connect = (ctx: C, { room, name, workspace }: Partial<Join>) => {
+  // back: this session was in the room when it closed, and connects again by itself.
+  const connect = (ctx: C, { room, name, workspace }: Partial<Join>, back = false) => {
     if (current) return already(current);
-    prompt?.abort();
-    prompt = undefined;
+    clearImmediate(returning);
     session = ctx.sessionManager.getSessionId();
-    const connection: Connection<C> = current = { ctx, calls: new Map(), stderr: "" };
+    const connection: Connection<C> = current = { ctx, calls: new Map(), stderr: "", ...(back && { back: room }) };
     const args = ["alpha", "arena", "connect", "--env", env, "--harness", "omp", `--session=${session}`,
       ...(room ? [`--room=${room}`] : []), ...(name ? [`--name=${name}`] : []), ...(workspace ? [`--workspace=${workspace}`] : [])];
     ctx.ui.setStatus(statusKey, "○ Joining Arena");
@@ -289,8 +321,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
   };
 
   const disconnect = () => {
-    prompt?.abort();
-    prompt = undefined;
+    clearImmediate(returning);
     const connection = current;
     if (!connection) return;
     end(connection);
@@ -323,18 +354,12 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     const saved = remembered = destination(data.room, data.name, data.workspace);
     if (!saved) return;
 
-    // Let omp finish opening the session before it gives the dialog focus.
-    const { signal } = prompt = new AbortController();
-    setImmediate(async () => {
-      if (signal.aborted) return;
-      const yes = await ctx.ui.confirm(`Rejoin hepos Arena #${saved.room} as @${saved.name}?`,
-        "People in the room will be able to message this session.", { signal }).catch(() => {
-        if (!signal.aborted) ctx.ui.notify(`Could not ask to rejoin hepos Arena. Use /${plugin}-join to join manually.`, "warning");
-        return false;
-      });
-      if (signal.aborted) return;
-      prompt = undefined;
-      if (yes && ctx.sessionManager.getSessionId() === id) connect(ctx, saved);
+    // Let omp finish opening the session first.
+    returning = setImmediate(() => {
+      const marker = markerOf(env, id);
+      // Joining would take the session away from the window that has it. Only the person decides that.
+      if (marker && heldElsewhere(marker)) ctx.ui.notify(`This session is in hepos Arena #${saved.room} in another window. /${plugin}-join moves it here.`, "info");
+      else connect(ctx, saved, true);
     });
   };
 
