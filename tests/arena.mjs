@@ -237,6 +237,7 @@ test("a held message is not reported as posted", async t => {
   assert.match(answer, /^Not posted/);
   assert.doesNotMatch(answer, /question/);
   assert.match(await session.use("send", { content: "Done?", question: { to: "@ada", text: "Done?" } }), /with new content and your question again/);
+  assert.match(await session.use("send", { send_draft: true }), /with new content, and the draft's question again/, "a draft can be held twice");
   assert.deepEqual(blocks(answer), [{ name: "arena-room", body: "[msg=9] @bo: wait" }]);
   assert.deepEqual(JSON.parse(read(heard)[0]).args, { target: "#all", content: "done", replyTo: "b1" });
 });
