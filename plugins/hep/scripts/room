@@ -1,0 +1,37 @@
+#!/bin/sh
+# Usage: room claude <pid>    Claude Code's Stop and SessionStart hook
+#
+# Waits, in the background, until the hepos Arena room this session is in has something for it, and
+# then starts the idle agent again. `hep alpha arena open` has started the process that stays in the
+# room and keeps what arrives while the agent works, so nothing is lost between two of these hooks.
+#
+# It exits 10 when there is something to read, as in scripts/answers, which says why.
+umask 077
+read -r env < "${0%/*}/../env" || exit 0
+case $env in prod | qa) ;; *) exit 0 ;; esac
+process=${2:-}
+session=$(grep -oE '"session_id":[[:space:]]*"[A-Za-z0-9-]+"' | head -n 1)
+session=${session%\"} session=${session##*\"}
+case $session in '' | *[!A-Za-z0-9-]*) exit 0 ;; esac
+case $process in '' | *[!0-9]*) exit 0 ;; esac
+
+# Most sessions are in no room, and cost nothing here.
+rooms=${XDG_STATE_HOME:-$HOME/.local/state}/hep/arena
+[ -d "$rooms" ] || exit 0
+if command -v hep > /dev/null 2>&1; then hep=hep; elif [ -x "$HOME/.local/bin/hep" ]; then hep=$HOME/.local/bin/hep; else exit 0; fi
+
+# After /clear or /resume the same process shows another session. The one before leaves its room:
+# its agent would answer from a conversation that nobody sees anymore.
+shown=$rooms/shown-$env-$process
+before=''
+[ ! -r "$shown" ] || read -r before < "$shown" || :
+if [ -n "$before" ] && [ "$before" != "$session" ]; then
+  rm -f "$shown"
+  "$hep" alpha arena leave --env "$env" --session "$before" > /dev/null 2>&1 || :
+fi
+[ -e "$rooms/$env-$session.pid" ] || exit 0
+printf '%s\n' "$session" > "$shown"
+
+news=$("$hep" alpha arena wait --env "$env" --session "$session" 2> /dev/null) && [ -n "$news" ] || exit 0
+printf '%s\n' "$news" >&2
+exit 10

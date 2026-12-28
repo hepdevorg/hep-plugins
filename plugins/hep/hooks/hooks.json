@@ -80,6 +80,13 @@
             "args": ["-c", "[ ! -r \"$1\" ] || { sh \"$@\" claude \"$PPID\"; [ $? -ne 10 ] || exit 2; }", "sh", "${CLAUDE_PLUGIN_ROOT}/scripts/answers"],
             "asyncRewake": true,
             "timeout": 1209600
+          },
+          {
+            "type": "command",
+            "command": "sh",
+            "args": ["-c", "[ ! -r \"$1\" ] || { sh \"$@\" claude \"$PPID\"; [ $? -ne 10 ] || exit 2; }", "sh", "${CLAUDE_PLUGIN_ROOT}/scripts/room"],
+            "asyncRewake": true,
+            "timeout": 1209600
           }
         ]
       }
@@ -91,6 +98,13 @@
             "type": "command",
             "command": "sh",
             "args": ["-c", "[ ! -r \"$1\" ] || { sh \"$@\" claude \"$PPID\"; [ $? -ne 10 ] || exit 2; }", "sh", "${CLAUDE_PLUGIN_ROOT}/scripts/answers"],
+            "asyncRewake": true,
+            "timeout": 1209600
+          },
+          {
+            "type": "command",
+            "command": "sh",
+            "args": ["-c", "[ ! -r \"$1\" ] || { sh \"$@\" claude \"$PPID\"; [ $? -ne 10 ] || exit 2; }", "sh", "${CLAUDE_PLUGIN_ROOT}/scripts/room"],
             "asyncRewake": true,
             "timeout": 1209600
           }

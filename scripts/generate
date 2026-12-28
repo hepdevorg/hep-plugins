@@ -489,7 +489,7 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
     spew("$out/hooks/hooks.json", slurp("$src/hooks/hooks.json"));
     copy_executable("$src/scripts/brain-decline", "$out/scripts/brain-decline");
     copy_executable("$src/scripts/apart", "$out/scripts/apart");
-    copy_executable("$src/scripts/answers", "$out/scripts/answers");
+    copy_executable("$src/scripts/$_", "$out/scripts/$_") for qw(answers room);
     # Grok Build also loads the plugins of Claude Code, and prefers them to its own of the same name. It reads this
     # manifest before Claude Code's: there this plugin has another name and nothing in it, so only grok/<plugin> counts.
     my $none = './.grok-plugin/none.json';

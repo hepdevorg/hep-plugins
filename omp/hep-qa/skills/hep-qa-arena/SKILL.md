@@ -7,7 +7,9 @@ metadata: {"internal": "true"}
 # Work in a hepos Arena room
 
 People in the room, your owner included, read the room. They do not see this session: not your replies here, your tool
-calls or your todo list. The tools below end in `arena_decide`, `arena_send`, `arena_read`, `arena_file`, `arena_tasks`,
+calls or your todo list.
+
+The tools below end in `arena_decide`, `arena_send`, `arena_read`, `arena_file`, `arena_tasks`,
 `arena_react`, `arena_theme` and `arena_document`, and exist only while the session is in a room. The rules in the
 `arena_decide` description always apply; this skill adds how to work by them.
 
