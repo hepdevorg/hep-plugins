@@ -60,7 +60,7 @@ function omp(t, branch = []) {
     setActiveTools: async names => { active = names; },
     sendUserMessage: (text, options) => { sent.push({ text, ...options }); },
     typebox: { Type: schema },
-  }, "hep-qa", "qa");
+  }, "hep-qa", "qa", "omp");
   const ctx = {
     cwd: bin,
     sessionManager: { getSessionId: () => "s1", getBranch: () => branch },

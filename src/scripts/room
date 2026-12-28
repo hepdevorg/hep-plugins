@@ -27,11 +27,23 @@ before=''
 [ ! -r "$shown" ] || read -r before < "$shown" || :
 if [ -n "$before" ] && [ "$before" != "$session" ]; then
   rm -f "$shown"
-  "$hep" alpha arena leave --env "$env" --session "$before" > /dev/null 2>&1 || :
+  "$hep" alpha arena leave --return --env "$env" --session "$before" > /dev/null 2>&1 || :
 fi
-[ -e "$rooms/$env-$session.pid" ] || exit 0
+[ -e "$rooms/$env-$session.seat" ] || exit 0
+for old in "$rooms/shown-$env-"*; do
+  [ ! -e "$old" ] || kill -0 "${old##*-}" 2> /dev/null || rm -f "$old"
+done
 printf '%s\n' "$session" > "$shown"
 
-news=$("$hep" alpha arena wait --env "$env" --session "$session" 2> /dev/null) && [ -n "$news" ] || exit 0
+# hep exits 3 when the session is in no room. One that is opened again returns to it. Right after it was
+# closed, its old process can still be on the way out, so this tries for a few seconds.
+wait_for_news() { "$hep" alpha arena wait --env "$env" --session "$session" 2> /dev/null; }
+for try in 1 2 3 4 5; do
+  news=$(wait_for_news) && break
+  [ $? -eq 3 ] && [ "$try" -lt 5 ] || exit 0
+  "$hep" alpha arena open --again --env "$env" --session "$session" --while "$process" > /dev/null 2>&1 || :
+  [ "$try" -eq 1 ] || sleep 1
+done
+[ -n "$news" ] || exit 0
 printf '%s\n' "$news" >&2
 exit 10

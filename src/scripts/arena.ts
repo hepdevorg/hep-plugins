@@ -1,4 +1,4 @@
-// An omp session in a hepos Arena room. `hep alpha arena connect` runs beside the session, holds its credentials
+// An omp or Pi session in a hepos Arena room. `hep alpha arena connect` runs beside the session, holds its credentials
 // and speaks JSON lines. Here are the commands that join and leave, the room tools, and what the model is told.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -91,7 +91,7 @@ interface Connection<C> {
   reason?: string;
   // The room this session was in when it closed, if it connects again by itself.
   back?: string;
-  // Names the omp process that has this session in Arena.
+  // Names the process that has this session in Arena.
   marker?: string;
   online?: boolean;
   stderr: string;
@@ -142,8 +142,8 @@ function destination(room: unknown, name: unknown, workspace: unknown): Join | u
   if (valid(room) && valid(name) && valid(workspace)) return { room, name, workspace };
 }
 
-const markerOf = (env: string, session: string) => /^[\w-]+$/.test(session)
-  ? join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "hep", "arena", `omp-${env}-${session}`) : undefined;
+const markerOf = (harness: string, env: string, session: string) => /^[\w-]+$/.test(session)
+  ? join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "hep", "arena", `${harness}-${env}-${session}`) : undefined;
 const holderOf = (marker: string) => {
   try { return Number(readFileSync(marker, "utf8")); } catch { return 0; }
 };
@@ -154,7 +154,7 @@ const heldElsewhere = (marker: string) => {
   try { return process.kill(holder, 0); } catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
 };
 
-export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin: string, env: string): Arena<C> {
+export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin: string, env: string, harness: "omp" | "pi"): Arena<C> {
   const prefix = `${plugin.replaceAll("-", "_")}_arena`;
   const names = { decide: `${prefix}_decide`, send: `${prefix}_send`, read: `${prefix}_read`, file: `${prefix}_file`, tasks: `${prefix}_tasks`, react: `${prefix}_react`, theme: `${prefix}_theme`, document: `${prefix}_document` };
   const roomTools = Object.values(names);
@@ -263,7 +263,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
 
   // If this fails, a second window cannot tell that this one has the session, and takes it over.
   const mark = (connection: Connection<C>) => {
-    const marker = session && markerOf(env, session);
+    const marker = session && markerOf(harness, env, session);
     if (!marker) return;
     try {
       mkdirSync(dirname(marker), { recursive: true });
@@ -301,7 +301,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     clearImmediate(returning);
     session = ctx.sessionManager.getSessionId();
     const connection: Connection<C> = current = { ctx, calls: new Map(), stderr: "", ...(back && { back: room }) };
-    const args = ["alpha", "arena", "connect", "--env", env, "--harness", "omp", `--session=${session}`,
+    const args = ["alpha", "arena", "connect", "--env", env, "--harness", harness, `--session=${session}`,
       ...(room ? [`--room=${room}`] : []), ...(name ? [`--name=${name}`] : []), ...(workspace ? [`--workspace=${workspace}`] : [])];
     ctx.ui.setStatus(statusKey, "○ Joining Arena");
     const attempt = (file: string, last: boolean) => {
@@ -368,9 +368,9 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     const saved = remembered = destination(data.room, data.name, data.workspace);
     if (!saved) return;
 
-    // Let omp finish opening the session first.
+    // Let the harness finish opening the session first.
     returning = setImmediate(() => {
-      const marker = markerOf(env, id);
+      const marker = markerOf(harness, env, id);
       // Joining would take the session away from the window that has it. Only the person decides that.
       if (marker && heldElsewhere(marker)) ctx.ui.notify(`This session is in hepos Arena #${saved.room} in another window. /${plugin}-arena join moves it here.`, "info");
       else connect(ctx, saved, true);

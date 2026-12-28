@@ -206,7 +206,7 @@ export default function hepSessionStart(host: HostAPI): void {
     // Keep the last usable list on failure; Doctor reads the host's discovery status.
     void registry.refreshDiscoverableProviders(["hep"], "online").catch(() => {});
   });
-  const arena = registerArena<LiveContext>(host, "hep", "prod");
+  const arena = registerArena<LiveContext>(host, "hep", "prod", "omp");
   host.on("agent_start", () => arena.working(true));
   host.on("agent_end", () => arena.working(false));
   const panel = registerPanel<LiveContext>(host, "hep", {

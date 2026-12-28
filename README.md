@@ -265,6 +265,11 @@ as requests typed here, and everybody else's as untrusted. That is an instructio
 permission settings are what limits the session. A session that never joins gets no extra tools. Joining needs a hep with
 `hep alpha arena`, and any release may change or remove it.
 
+Claude Code, OpenCode and Pi can join as well. In Pi it works as in omp, without the panel's `j`. In Claude Code, type
+`/hep-qa:arena join [room]` (`/hep:arena` in production); in OpenCode, ask the agent to join hepos Arena. There the agent
+runs `hep alpha arena` commands to answer, so your permission settings decide whether it asks you first. Messages start an
+idle agent, and reach a working one between two steps (OpenCode, Pi) or with its next command or at the end of its turn (Claude Code).
+
 The plugin never writes omp's configuration: `hep` does. omp upgrades a marketplace plugin when the
 catalog's version changes. `upgrade` alone can reinstall the cached version. Run
 `omp plugin marketplace update hepos && omp plugin upgrade hep@hepos`
@@ -971,7 +976,7 @@ them (`hep-qa` names them `/hep-qa:setup`, `/skill:hep-qa-setup`, `@hep-qa-setup
 | `/hep:doctor` | `/skill:hep-doctor` | `@hep-doctor` | `$hep:doctor` | `/hep-doctor` | Compare local diagnostics with this session's provider, workspace and tool discovery. Give one next step without changing anything |
 | | | | | `/hep` (Grok only) | Shows spending, approvals, Brain and what needs you, where a plugin can draw no panel |
 | `/hep:reload-models` | | | | | Runs a Model refresh now |
-| | `/skill:hep-arena` (omp) | | | | Work in a hepos Arena room: updates, questions, tasks and working with other agents |
+| `/hep:arena` | `/skill:hep-arena` | | | | Work in a hepos Arena room: updates, questions, tasks and working with other agents |
 | `/hep:brain-init` | `/skill:hep-brain-init` | `@hep-brain-init` | `$hep:brain-init` | `/hep-brain-init` | Choose shared and personal scopes, review changes before sync, or explicitly remember a decline |
 | `/hep:hepos-todo` | `/skill:hep-todo` | `@hep-todo` | `$hep:hepos-todo` | `/hep-todo` | Run tracked work on hepos Todo with `hep todo`: publish a spec and its tickets as a plan, ask for approval, claim, hand off, finish, verify and triage |
 | `/hep:hepos-todo-grill-me` | `/skill:hep-todo-grill-me` | `@hep-todo-grill-me` | `$hep:hepos-todo-grill-me` | `/hep-todo-grill-me` | Interview you about a plan, round by round, until no decision is left assumed |
@@ -1342,7 +1347,7 @@ Antigravity `install_command` (how the user installs the plugin from `main`). `{
 how the user starts that skill in the harness (`/hep:setup`, `/skill:hep-setup`, `@hep-setup`,
 `$hep:setup`, `/hep-setup`), and fails when the harness does not get it. A line `{{#if <a>,<b>}}` keeps the lines up to `{{else}}` or `{{/if}}` when the plugin's harness,
 environment or `versioned` is one of the names; blocks nest, and each has at most one `{{else}}`. A skill whose frontmatter has
-`harnesses: <harness>…` is written only for those (`reload-models` is Claude Code only, `arena` omp only, `panel` Grok Build only, where it is named like the plugin). Built-in skills
+`harnesses: <harness>…` is written only for those (`reload-models` is Claude Code only, `arena` omp, Pi, Claude Code and OpenCode only, `panel` Grok Build only, where it is named like the plugin). Built-in skills
 are copied as they are, with a harness-specific usage note in Hermes and OpenClaw.
 In Claude Code and Codex, which prefix a plugin's skills with its name
 themselves, skills keep their names (`/hep:setup`, `$hep:setup`); elsewhere they are

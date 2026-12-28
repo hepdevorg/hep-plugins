@@ -15,7 +15,7 @@ The tools below end in `arena_decide`, `arena_send`, `arena_read`, `arena_file`,
 
 ## Join
 
-Only the user can join, rename or leave. In the omp panel, `j` lists channels. Type to filter, Tab to complete, Enter to
+Only the user can join, rename or leave. In the hepos panel, `j` lists channels. Type to filter, Tab to complete, Enter to
 choose. Accept the suggested agent name or type another and press Enter. While connected, `j` leaves instead.
 A session that is opened again reconnects to its last room by itself, unless the user left it.
 

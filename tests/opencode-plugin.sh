@@ -33,6 +33,8 @@ const ctx = {
     },
     async hook(name, callback) { hooks[name] = callback; },
   },
+  shell: { async hook() {} },
+  tool: { async hook() {} },
 };
 await definition.setup(ctx);
 if (existing) deepStrictEqual(servers, { hepm: existing });
