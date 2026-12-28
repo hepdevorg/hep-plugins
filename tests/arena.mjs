@@ -256,6 +256,16 @@ test("an agent that reads a room gets its links, and nothing in them passes for 
   assert.deepEqual(rest, ["", "[msg=9] @bo: hi"]);
 });
 
+test("an agent learns a room's repositories, also when the room has nothing else to tell", async t => {
+  const channel = { name: "ship", description: null, links: [], mainRepository: "acme/app", otherRepositories: ["acme/docs"] };
+  hep([joined], { answer: { ok: true, data: { channel, messages: [] } } });
+  const session = omp(t);
+  await session.join();
+  await until("tools", () => session.active().length > 2);
+  const [{ body }] = blocks(await session.use("read", {}));
+  assert.deepEqual(JSON.parse(body.split("\n")[0].replace("About this room: ", "")), channel);
+});
+
 test("a question for one person reaches Arena, and a held draft goes out without its text again", async t => {
   hep([joined], { answer: { ok: true, data: {} } });
   const session = omp(t);
