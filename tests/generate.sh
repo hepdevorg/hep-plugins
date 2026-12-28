@@ -92,14 +92,14 @@ for plugin_dir in plugins/hep plugins/hep-qa omp/hep omp/hep-qa pi/hep pi/hep-qa
       check "$plugin_dir: Setup and Doctor offer no Gateway install, which Cursor CLI cannot use" \
         lacks "$setup$doctor" 'hep install --'
       check "$plugin_dir: it can install skills, and Cursor CLI takes no agents" \
-        eq "$(contains "$setup" "hep skills add <name> --harness cursor --env $env" && lacks "$setup$doctor" '--subagent' && echo ok)" ok
+        eq "$(contains "$setup" "hep skills add <name> --harness cursor --env $env" && lacks "$setup$doctor" 'hep subagent' && echo ok)" ok
       ;;
     grok)
       check "$plugin_dir: Setup and Doctor say that hepos models are not in Grok yet" \
         eq "$(contains "$setup" 'hepos models are not in Grok Build yet' && contains "$doctor" '`models_later` in hep'"'"'s report is no fault' && echo ok)" ok
       check "$plugin_dir: nothing in it offers hepos models" eq "$(offers_models "$dir")" ''
       check "$plugin_dir: it can install skills, and Grok takes no agents" \
-        eq "$(contains "$setup" "hep skills add <name> --harness grok --env $env" && lacks "$setup$doctor" '--subagent' && echo ok)" ok
+        eq "$(contains "$setup" "hep skills add <name> --harness grok --env $env" && lacks "$setup$doctor" 'hep subagent' && echo ok)" ok
       check "$plugin_dir: Setup signs hepm in where Grok does it, and offers no other hep installer" \
         eq "$(contains "$setup" "select \`$server\` and press \`i\`" && printf '%s' "$setup" | grep -c 'hep install [a-z]')" 0
       check "$plugin_dir: without a panel, Setup, Doctor and /$plugin name the two commands that say what is left and which MCP servers wait" \
@@ -113,7 +113,7 @@ for plugin_dir in plugins/hep plugins/hep-qa omp/hep omp/hep-qa pi/hep pi/hep-qa
       check "$plugin_dir: Doctor targets the matching server" contains "$doctor" "$harness mcp login $server"
       check "$plugin_dir: Setup and Doctor offer no hep install, which is not for this harness" lacks "$setup$doctor" 'hep install --'
       check "$plugin_dir: names the command for skills, not agents, and says that channels can use them" \
-        eq "$(contains "$setup" "hep skills add <name> --harness $harness --env $env" && lacks "$setup$doctor" '--subagent' && contains "$setup" 'channels included' && echo ok)" ok
+        eq "$(contains "$setup" "hep skills add <name> --harness $harness --env $env" && lacks "$setup$doctor" 'hep subagent' && contains "$setup" 'channels included' && echo ok)" ok
       check "$plugin_dir: approved skills only for the owner in private" contains "$setup" 'only for the owner in a private session'
       check "$plugin_dir: Doctor says that channels can use an installed skill" contains "$doctor" 'channels included'
       check "$plugin_dir: the Brain skill recalls unasked in private and on the owner's request elsewhere" \

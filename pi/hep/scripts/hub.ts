@@ -506,7 +506,7 @@ function registryItem(state: State): Item {
   const kind = harness === "pi" ? "skills" : "skills and agents", left = check?.state === "pending";
   const facts = ['For example: "Find a skill for database migrations and install it."',
     ...(left ? ["An earlier install did not finish."] : installed ? [`${apps[harness]} has ${installed} of them installed.`] : installed === 0 ? [`None is installed in ${apps[harness]} yet.`] : check?.reason === "installed" ? [`Some are installed in ${apps[harness]}.`] : []),
-    "To pick them yourself, run in a terminal:", terminal.registry(target)];
+    "To pick them yourself, run in a terminal:", ...terminal.registry(target)];
   const base = { id: "registry", label: "Registry", group: "connections" as const, detail: "Ask your agent to find and install one for you.", facts };
   if (registry?.state === "ok") {
     const { skills, subagents, more, url } = registry, open = opening("hepos Registry", url), many = (n: number | undefined, one: string) => n ? [plural(n, one).replace(" ", more ? "+ " : " ")] : [];

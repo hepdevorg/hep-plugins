@@ -1012,18 +1012,15 @@ asks for 14 days after its last proposal. Other tools wait with `hep approvals w
 ### Approved skills and agents
 
 Your workspace approves skills and agents in hepos Registry. Run `hep skills` in a terminal to see them all, with
-where each is installed: tick to install or update, untick to remove. **Or just ask your agent:** it searches
-the approved ones, and installs the one you choose, or loads it for that session only. By name:
+where each is installed: tick to install or update, untick to remove. `hep subagent` is the same for agents. **Or just
+ask your agent:** it searches the approved ones, and installs the one you choose, or loads it for that session only. By name:
 
 ```sh
 hep skills list
 hep skills add <name> --harness codex
-hep skills update                       # every skill you installed, or name some
+hep skills update                       # everything you installed, or name some
 hep skills remove <name> --harness codex
 ```
-
-For an agent, give `--subagent <name>` instead of the name: `hep skills add --subagent <name> --harness codex`.
-`hep skills update --subagent all` updates every agent.
 
 - **Skills** go into Claude Code, omp, Codex, OpenCode, Pi, Copilot CLI, Grok Build, Cursor CLI, Hermes and OpenClaw, **agents** into
   the first four and Copilot CLI. Start a new session to use them.

@@ -159,12 +159,12 @@ there: for OpenClaw and Cursor CLI the shared copy in `~/.agents/skills`, for He
   asks once for everything, or in the Claude Code panel. An agent never turns them on. The rules are
   `mcp__plugin_<plugin>_hepm__` + `brain_recall`, `brain_search`, `brain_related` and `brain_get`, and
   `Bash(hep brain recall --env <env> *)`, in `permissions.allow` of the user's settings.
-- **Approved Registry skills and agents** are the person's choice, outside `hep install`: `hep skills` (a list
-  to tick in a terminal) with `list`, `add <name>`, `update` and `remove <name>`, `--harness` and `--env`; for an agent
-  `--subagent <name>` instead of the name. Skills go into every tool but Kiro and Antigravity, agents into Claude Code,
-  omp, Codex, OpenCode and Copilot CLI. An agent searches with hepm's `registry_skill_search` and
-  `registry_agent_search`. Only after the person chose and said yes it runs `add` with the name,
-  `--harness <harness> --env <env> --yes` (`setup`), or loads the one for the session with `registry_skill_load` or `registry_agent_load`.
+- **Approved Registry skills and agents** are the person's choice, outside `hep install`: `hep skills` and
+  `hep subagent` (a list to tick in a terminal), each with `list`, `add <name>`, `update` and `remove <name>`,
+  `--harness` and `--env`. Skills go into every tool but Kiro and Antigravity, agents into Claude Code, omp, Codex,
+  OpenCode and Copilot CLI. An agent searches with hepm's `registry_skill_search` and `registry_agent_search`. Only after
+  the person chose and said yes it runs `add <name> --harness <harness> --env <env> --yes` (`setup`), or loads the one for
+  the session with `registry_skill_load` or `registry_agent_load`.
 - **`hep uninstall --harness <harness> --env <env>`** takes out everything hep set up there, the plugin only when hep
   installed it.
 

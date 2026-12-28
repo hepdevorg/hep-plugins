@@ -129,7 +129,7 @@ Never pick one for the user, and install none without their yes in this conversa
 
      ```sh
      hep skills add <name> --harness codex --env prod --yes
-     hep skills add --subagent <name> --harness codex --env prod --yes   # an agent
+     hep subagent add <name> --harness codex --env prod --yes   # an agent
      ```
 
      **Without a terminal hep never asks:** leaving out both flags installs at once. A preview sends only an access
@@ -137,8 +137,8 @@ Never pick one for the user, and install none without their yes in this conversa
      an ambiguous name as `owner/repo:name`. A new session loads it.
    - **This session only:** `registry_skill_load` or `registry_agent_load`. It installs nothing.
 
-`update` and `remove` need the same preview and yes. In their own terminal `hep skills --env prod` shows the
-whole list, to tick or untick.
+`update` and `remove` need the same preview and yes. In their own terminal `hep skills --env prod` and
+`hep subagent --env prod` show the whole list, to tick or untick.
 
 
 ## Optional Brain and finish

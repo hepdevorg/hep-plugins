@@ -838,12 +838,13 @@ test("the Registry row counts what the workspace approved, calmly, and says how 
   // Without the counts it says what hep installed, as before.
   assert.deepEqual(says(undefined, { state: "ok", reason: "installed" }), ["Approved skills and agents installed", "ok", "fine", undefined]);
   assert.deepEqual(registryRow("claude-code", approved, { state: "ok", reason: "installed", installed: 2 }).brief, ["12 skills and 3 subagents approved", "12 skills · 3 subagents"]);
-  for (const harness of ["omp", "pi", "opencode", "claude-code"]) {
+  const commands = { omp: ["hep skills --env qa", "hep subagent --env qa"], pi: ["hep skills --env qa"], opencode: ["hep skills --env qa", "hep subagent --env qa"], "claude-code": ["hep skills --env qa", "hep subagent --env qa"] };
+  for (const [harness, list] of Object.entries(commands)) {
     const { detail, facts } = registryRow(harness, approved, { state: "ok", reason: "installed", installed: 2 });
     assert.equal(detail, "Ask your agent to find and install one for you.");
     assert.match(facts[0], /^For example: "Find a skill for .* and install it\."$/);
     assert.match(facts[1], /has 2 of them installed\.$/);
-    assert.deepEqual(facts.slice(2), ["To pick them yourself, run in a terminal:", "hep skills --env qa"]);
+    assert.deepEqual(facts.slice(2), ["To pick them yourself, run in a terminal:", ...list]);
   }
 });
 
@@ -857,7 +858,7 @@ test("Enter on the Registry row opens its site without a page in between, and De
   f.press("right");
   const page = await f.until(/For example/);
   assert.match(page, /› +Open/);
-  assert.match(page, /run in a terminal:\n +hep skills --env qa\n/);
+  assert.match(page, /run in a terminal:\n +hep skills --env qa\n +hep subagent --env qa\n/);
   f.press("esc"); await f.until(/At a glance/); f.press("esc"); await done;
 });
 

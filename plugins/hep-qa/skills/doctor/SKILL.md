@@ -103,8 +103,9 @@ Selecting a different provider is valid. `sign_in.models.ok` can attest to a cat
 
 Approved skills and agents are optional (`/hep-qa:setup`), so none installed is normal.
 `registry.packages` lists the installed ones. `pending` is incomplete, and installed does not mean loaded. Check
-for shadowing or drift. The user repairs, updates or removes them with `hep skills --env qa` in their own
-terminal.
+for shadowing or drift. The user repairs, updates or removes them with `hep skills --env qa`
+or `hep subagent --env qa`
+in their own terminal.
 
 For Brain's read tools, use the report's `brain.access`. `preapproved` means user settings allow
 `brain_recall`, `brain_search`, `brain_related` and `brain_get`; it does not prove hepm is connected or
