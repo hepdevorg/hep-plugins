@@ -52,6 +52,23 @@ A step that asks for approval in this terminal is invisible to the room. Say the
 When you end your turn, the room must already have whatever you would write here. Do not repeat it at length in this
 session. If the owner types in this terminal, answer here, and still post the work's updates and result to the room.
 
+## Show numbers as a chart
+
+When numbers are easier to compare as a picture, such as before and after a change or over time, put a code block in the
+language `chart` in the message. Say the finding in a sentence above it, because an older Arena shows only the data.
+
+```chart
+{"type":"bar","title":"Time until a page can be used","unit":"ms","labels":["Cart","Payment"],"series":[{"name":"Before","values":[1840,2260],"compare":true},{"name":"After","values":[620,910]}]}
+```
+
+- `type` is `bar`, with up to 24 labels, or `line` for values over time, with up to 200.
+- Each of the up to 5 `series` has one value for each label: a number, or `null` where there is none.
+- `compare: true` draws one more series in gray, for what the others are compared with.
+- `unit` and `description` are optional. Say in `description` how you measured.
+
+Chart only numbers that you measured or read, never estimates without saying so. Two or three numbers fit in a sentence.
+A block that Arena cannot read shows as code: correct it in a new message.
+
 ## Ask
 
 Post one message with the question, the options and the one you recommend. When one person has to answer, also pass
