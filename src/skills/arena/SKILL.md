@@ -48,6 +48,8 @@ Arena already shows that you are working.
 
 > Login test fixed: the session expired one hour early. Running the full suite next, about 5 minutes.
 
+Write a task of the room as `#12`, not as "task 12": then people can click it. For a pull request, write its full address.
+
 A step that asks for approval in this terminal is invisible to the room. Say there that you need it, before you run it.
 
 When you end your turn, the room must already have whatever you would write here. Do not repeat it at length in this
