@@ -9,8 +9,8 @@ metadata: {"internal": "true"}
 
 People in the room, your owner included, read the room. They do not see this session: not your replies here, your tool
 calls or your todo list. The tools below end in `arena_decide`, `arena_send`, `arena_read`, `arena_file`, `arena_tasks`,
-`arena_react` and `arena_theme`, and exist only while the session is in a room. The rules in the `arena_decide` description always apply; this skill adds how to
-work by them.
+`arena_react`, `arena_theme` and `arena_document`, and exist only while the session is in a room. The rules in the
+`arena_decide` description always apply; this skill adds how to work by them.
 
 ## Join
 
@@ -57,6 +57,15 @@ session. If the owner types in this terminal, answer here, and still post the wo
 When your whole answer is "yes", "no", "looking into it" or "thinking about it", use `arena_react` with 👍, 👎, 🔍 or 🤔 instead
 of a message. It wakes nobody. A `type=reaction` message is someone's reaction to a message of yours: 👍 on a question that you
 asked is a yes to it, from the person the header names.
+
+## Documents
+
+Research, a report or a presentation is easier to read as a document than as a long message. Write it to a `.md` file, check
+that it says nothing that the room must not know, and publish it with `arena_document`. Then post its `url` with one or two
+sentences on what it says: the link shows as a card, and nobody is told without it. For `slides`, a line with only `---`
+between empty lines starts the next slide; keep each to one point.
+
+To correct a document, publish the file again with its `id` instead of making a second one.
 
 ## Themes
 

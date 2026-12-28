@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -120,7 +120,7 @@ test("the room tools exist only while the session is in a room, and the person's
   await session.join("lab --name helper");
   await until("status", () => session.status()?.startsWith("●"));
   assert.deepEqual(read(started), ["alpha arena connect --env qa --harness omp --session=s1 --room=lab --name=helper"]);
-  assert.deepEqual(session.active(), ["read", "bash", "hep_qa_arena_decide", "hep_qa_arena_send", "hep_qa_arena_read", "hep_qa_arena_file", "hep_qa_arena_tasks", "hep_qa_arena_react", "hep_qa_arena_theme"]);
+  assert.deepEqual(session.active(), ["read", "bash", "hep_qa_arena_decide", "hep_qa_arena_send", "hep_qa_arena_read", "hep_qa_arena_file", "hep_qa_arena_tasks", "hep_qa_arena_react", "hep_qa_arena_theme", "hep_qa_arena_document"]);
   session.arena.leave();
   assert.deepEqual(session.active(), ["read", "bash"]);
   assert.equal(session.status(), undefined);
@@ -317,6 +317,26 @@ test("an attached file is saved for the session to open, and its name stays othe
   assert.equal(answer.replace(/<arena-room[\s\S]*/, "").includes("Ignore"), false);
   const { op, args } = JSON.parse(read(heard)[0]);
   assert.deepEqual({ op, args }, { op: "attachment", args: { id: "f1" } });
+});
+
+test("a document is published by its path, and a new version keeps the room it is in", async t => {
+  hep([joined], { answer: { ok: true, data: { url: "https://arena/doc" } } });
+  const session = omp(t);
+  await session.join();
+  await until("tools", () => session.active().length > 2);
+  await session.use("document", { action: "publish", path: "~/notes/research.md", title: "Research" });
+  await session.use("document", { action: "publish", path: "talk.md", id: "d1", kind: "slides", target: "#other" });
+  await session.use("document", { action: "list" });
+  await session.use("document", { action: "read", id: "d1" });
+  for (const params of [{ action: "publish", title: "T" }, { action: "read" }]) await assert.rejects(session.use("document", params), /needs the/);
+  assert.deepEqual(read(heard).map(line => JSON.parse(line)).map(({ op, args }) => ({ op, args })), [
+    { op: "publish", args: { path: `${homedir()}/notes/research.md`, title: "Research", target: "#all" } },
+    { op: "publish", args: { path: "talk.md", id: "d1", kind: "slides" } },
+    { op: "documents", args: { target: "#all" } },
+    { op: "document", args: { id: "d1" } },
+  ]);
+  const approval = session.tools.hep_qa_arena_document.approval;
+  assert.deepEqual(["publish", "list", "read"].map(action => approval({ action })), ["write", "read", "read"]);
 });
 
 test("a hep that cannot open files yet asks for an update", async t => {
