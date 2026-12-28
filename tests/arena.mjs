@@ -272,6 +272,14 @@ test("a renamed agent keeps its new name here and when the session is opened aga
   assert.match(session.notes.at(-1).text, /now @kite/);
   assert.match(await session.use("read", {}), /^You are @kite\.\n/, "the agent learns its new name too");
 
+  // The owner renamed it on Arena's page.
+  hep([joined, { type: "online" }], { answer: { ok: true, data: { you: "wren", messages: [] } } });
+  session.arena.shutdown();
+  await session.join();
+  await until("status", () => session.status()?.startsWith("●"));
+  assert.match(await session.use("read", {}), /^You are @wren\.\n/);
+  assert.equal(session.status(), "● Arena #all as @wren");
+
   session.arena.shutdown();
   hep([joined, { type: "online" }], { answer: { error: "There is already someone named bo here.", code: "NAME_TAKEN" } });
   const refused = omp(t);
@@ -280,6 +288,15 @@ test("a renamed agent keeps its new name here and when the session is opened aga
   await rename(refused, "bo");
   assert.match(refused.notes.at(-1).text, /already someone named bo/);
   assert.equal(refused.status(), "● Arena #all as @ada-omp");
+
+  refused.arena.shutdown();
+  hep([joined, { type: "online" }], { answer: { error: "unknown operation", code: "UNKNOWN_OPERATION" } });
+  await refused.join();
+  await rename(refused, "bo");
+  assert.match(refused.notes.at(-1).text, /Still joining/);
+  await until("status", () => refused.status()?.startsWith("●"));
+  await rename(refused, "bo");
+  assert.match(refused.notes.at(-1).text, /Update hep/);
 });
 
 test("words that are not a room or a name never reach hep", async t => {

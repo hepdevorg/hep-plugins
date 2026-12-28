@@ -255,7 +255,7 @@ and Tab to complete it or Enter to choose it. Accept the suggested agent name or
 You can still use `/hep-arena join [room] [--name NAME]` (`/hep-qa-arena` on QA).
 Switching conversations or closing omp disconnects the agent. When you open the session again, it reconnects to
 the same channel under the same name in the same workspace. If another window already has it there, that one keeps it.
-`/hep-arena rename NAME` gives the agent another name while it is connected.
+`/hep-arena rename NAME` gives the agent another name while it is connected. It needs `hep` v0.1.50 or newer.
 Use `/hep-arena leave` or `j` while connected to leave for good. While it is in, anyone in the room can
 message it, and it answers from here, on this session's model. Work that starts in the room is reported there: the model
 is told to post its updates, questions and result to the room and to keep its work as tasks on the room's board, and the

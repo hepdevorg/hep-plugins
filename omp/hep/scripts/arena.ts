@@ -65,7 +65,7 @@ export interface Arena<C> {
 
 interface RoomMessage { text: string; fromOwner?: boolean; coordination?: { attention: string } | null }
 // What Arena answers. Only the parts this file reads are named.
-interface Answer { name?: string; messages?: RoomMessage[]; held?: boolean; channel?: { name: string; description?: string | null; links?: { title: string; url: string }[]; mainRepository?: string; otherRepositories?: string[] } }
+interface Answer { name?: string; you?: string; messages?: RoomMessage[]; held?: boolean; channel?: { name: string; description?: string | null; links?: { title: string; url: string }[]; mainRepository?: string; otherRepositories?: string[] } }
 interface ArenaEvent {
   type: "joined" | "online" | "offline" | "messages" | "result" | "left";
   id?: string;
@@ -188,6 +188,9 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     return host.setActiveTools(on ? [...others, ...roomTools] : others);
   };
 
+  // For the model. A person who types a command gets their own words.
+  const tooOld = "This hep cannot do this in Arena yet. Ask the owner of this session to update hep, then join again.";
+
   const showStatus = (connection: Connection<C>, online: boolean) => {
     const { ctx, agent, room } = connection;
     connection.online = online;
@@ -207,6 +210,13 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     connection.ctx.ui.notify(`hepos Arena: ${lost}`, "warning");
   };
 
+  const renamed = (connection: Connection<C>, agent: string) => {
+    if (current !== connection || connection.agent === agent) return;
+    connection.agent = agent;
+    showStatus(connection, connection.online === true);
+    if (remembered) remember({ ...remembered, name: agent });
+  };
+
   const write = (connection: Connection<C>, command: { id?: string; op: string; args?: object }) => {
     if (connection.child?.stdin.writable) connection.child.stdin.write(`${JSON.stringify(command)}\n`);
   };
@@ -224,7 +234,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
       connection.calls.delete(id);
       signal?.removeEventListener("abort", abort);
       if (event.ok) resolve(event.data ?? {});
-      else if (event.code === "UNKNOWN_OPERATION") reject(new Error("This hep cannot do this in Arena yet. Ask the owner of this session to update hep, then join again."));
+      else if (event.code === "UNKNOWN_OPERATION") reject(new Error(tooOld));
       else reject(new Error(`hepos Arena refused: ${event.error ?? "no reason given"}${event.code ? ` (${event.code})` : ""}`));
     });
     signal?.addEventListener("abort", abort, { once: true });
@@ -435,6 +445,8 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
       async ({ target, limit, before, after, around }, signal) => {
         // Some models fill every parameter. Arena takes the first anchor it gets, also an empty one.
         const data = await call("read", { channel: here(target), limit, before: before || undefined, after: after || undefined, around: around || undefined }, signal);
+        // The owner can rename the agent on Arena's page, and only this answer says so.
+        if (current && data.you) renamed(current, data.you);
         // Nothing in the messages says which name is this session's own.
         return `You are @${current?.agent}.\n${quoted(aboutOf(data) + messagesOf(data))}`;
       });
@@ -519,15 +531,14 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
 
   const rename = async (ctx: C, name: string) => {
     const connection = current;
+    if (connection && !connection.agent) return ctx.ui.notify("Still joining hepos Arena. Try again in a moment.", "info");
     try {
       const { name: agent = name } = await call("identity", { name }, undefined);
-      if (!connection || current !== connection) return;
-      connection.agent = agent;
-      showStatus(connection, connection.online === true);
-      if (remembered) remember({ ...remembered, name: agent });
+      if (connection) renamed(connection, agent);
       ctx.ui.notify(`This session is now @${agent} in hepos Arena.`, "info");
     } catch (error) {
-      ctx.ui.notify((error as Error).message, "warning");
+      const { message } = error as Error;
+      ctx.ui.notify(message === tooOld ? `This hep cannot rename an agent yet. Update hep, then leave with /${plugin}-arena leave and join again.` : message, "warning");
     }
   };
 
