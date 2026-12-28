@@ -10,6 +10,8 @@ hepos. The `hep` command's terms (Environment, Login mode, Key mode, Install tar
 An agent the **Plugin** serves: Claude Code, omp, Pi, OpenCode, Codex, GitHub Copilot CLI, Grok Build, Cursor CLI, Kiro, Antigravity, Hermes Agent or OpenClaw.
 _Avoid_: client, IDE, host
 
+OpenBot (CopilotKit) is none: it runs on a server and takes the **OpenBot pack** instead of a plugin.
+
 **Marketplace** (`hepos`):
 The catalogue in this repository that a harness adds with `plugin marketplace add hepdevorg/hep-plugins`:
 `.claude-plugin/marketplace.json` for Claude Code, `.omp-plugin/marketplace.json` for omp,
@@ -28,6 +30,11 @@ from the repository by that path.
 Hermes Agent and OpenClaw use native plugins with a model provider for each **Plugin environment**; OpenClaw's
 are the branches `openclaw` and `openclaw-qa`.
 _Avoid_: extension, add-on
+
+**OpenBot pack**:
+`openbot/hep` or `openbot/hep-qa`: the skills an OpenBot chat gets, the zip of them that a person uploads, and `setup.py`, with
+which the OpenBot's admin adds hepm as a connector and makes hepos's changes ask.
+_Avoid_: OpenBot plugin, integration
 
 **Plugin source**:
 `src/`, the one place the plugins are edited; `scripts/generate` writes every plugin from it.
