@@ -375,7 +375,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
         question: Type.Optional(Type.Object({
           to: text("@name of the one person who has to answer"),
           text: text("The question in one sentence that makes sense without the message, up to 300 characters"),
-          answers: Type.Optional(Type.Array(Type.String(), { maxItems: 4, description: "Up to 4 short answers to offer as buttons, such as Yes and No. A click posts the answer at once. Leave them out when the person has to write" })),
+          answers: Type.Optional(Type.Array(Type.String(), { maxItems: 4, description: "Up to 4 short answers without @ to offer as buttons, such as Yes and No. A click posts the answer at once. Leave them out when the person has to write" })),
         }, { description: "Use this when you need an answer or a decision from one person: it stays under the room's tabs for them until they answer or dismiss it. Say the same in content, with what they need to decide" })),
       }), "write",
       async ({ target, content = "", reply_to, send_draft, question }, signal) => {
