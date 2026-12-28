@@ -120,7 +120,7 @@ test("the room tools exist only while the session is in a room, and the person's
   await session.join("lab --name helper");
   await until("status", () => session.status()?.startsWith("●"));
   assert.deepEqual(read(started), ["alpha arena connect --env qa --harness omp --session=s1 --room=lab --name=helper"]);
-  assert.deepEqual(session.active(), ["read", "bash", "hep_qa_arena_decide", "hep_qa_arena_send", "hep_qa_arena_read", "hep_qa_arena_file", "hep_qa_arena_tasks"]);
+  assert.deepEqual(session.active(), ["read", "bash", "hep_qa_arena_decide", "hep_qa_arena_send", "hep_qa_arena_read", "hep_qa_arena_file", "hep_qa_arena_tasks", "hep_qa_arena_react", "hep_qa_arena_theme"]);
   session.arena.leave();
   assert.deepEqual(session.active(), ["read", "bash"]);
   assert.equal(session.status(), undefined);
@@ -306,7 +306,7 @@ test("a hep that cannot open files yet asks for an update", async t => {
   const session = omp(t);
   await session.join();
   await until("tools", () => session.active().length > 2);
-  await assert.rejects(session.use("file", { id: "f1" }), /cannot open files from Arena yet.*update hep/i);
+  await assert.rejects(session.use("file", { id: "f1" }), /cannot do this in Arena yet.*update hep/i);
 });
 
 test("the person reads what to do, not what caused it", async t => {
