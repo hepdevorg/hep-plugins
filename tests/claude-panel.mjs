@@ -57,6 +57,7 @@ case "$1 $2" in
 ${mcpCase}
 "brain scope") echo '{"scopes":[{"path":"/projects/accounts"},{"path":"/projects/repo"}]}';;
 "brain api") echo '{"id":"'$current'"}';;
+"alpha arena") [ "$3" = rooms ] && echo '{"workspace":"${acme}","rooms":["all","jobs"]}';;
 "brain init") echo "project: $4" > .brain.yaml;;
 "brain sync") [ "$3" = --help ] && exit 0; [ "$3" = --check ] && exit 0; echo x >> AGENTS.md;;
 "status "*) cat "$d/status-$4" 2>/dev/null;;
@@ -79,7 +80,7 @@ esac
     child.on("spawn", () => resolve(child));
   });
   const api = {
-    session: { version: async () => ({ version }), model: async () => "claude-opus-5-5", cwd: async () => root, info: async () => ({ platform }), surfaces: async () => behave.surfaces ?? [surface], usage: async () => ({ cost: { usd: 1.129 } }) },
+    session: { version: async () => ({ version }), model: async () => "claude-opus-5-5", cwd: async () => root, info: async () => ({ platform, transcriptPath: `/x/${acme}.jsonl` }), surfaces: async () => behave.surfaces ?? [surface], usage: async () => ({ cost: { usd: 1.129 } }) },
     env: { get: async name => env[name] },
     settings: { read: async ({ source }) => { assert.equal(source, "user"); return behave.settings ?? settings; } },
     config: { list: async () => [{ key: "theme", value: "dark" }] },
@@ -249,6 +250,26 @@ test("/hep-qa shows spending first and one repair, and sends nothing to a model"
   assert.deepEqual([f.logs, f.debug, f.ran, f.opened], [[], [], [], []]);
   await f.escape();
   assert.equal(f.isOpen(), false);
+});
+
+test("j joins a hepos Arena room by the command the person could type, and leaves the one the session is in", async t => {
+  const f = await fixture(t);
+  await f.ready();
+  await f.key("j");
+  await f.until(/#jobs/);
+  await f.key("down"); await f.key("return");
+  await f.until(/Join as @claude-code-launch/);
+  await sleep(700);
+  await f.key("right");
+  for (let i = 0; i < 300 && !f.ran.length; i++) await sleep(10);
+  assert.deepEqual(f.ran, ["/hep-qa:arena join jobs --name claude-code-launch"]);
+  const rooms = join(f.env.HOME, ".local/state/hep/arena");
+  mkdirSync(rooms, { recursive: true });
+  writeFileSync(join(rooms, `qa-${acme}.pid`), `${process.pid}\n`);
+  await f.ready();
+  await f.key("j");
+  await sleep(200);
+  assert.match(f.log(), new RegExp(`alpha arena leave --env qa --session ${acme}`));
 });
 
 test("a panel that cannot be drawn closes with one sentence", async t => {

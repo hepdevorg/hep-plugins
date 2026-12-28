@@ -286,6 +286,27 @@ export function claudeActions<C extends { placed: boolean }>($: EngineInterface,
   };
 }
 
+// The hepos Arena room of this session. The agent joins with the skill, as when the person types it: Claude Code then
+// asks for what it needs to. look reads where the session is, before the panel opens.
+export function claudeRoom($: EngineInterface, { environment, plugin }: Target & { plugin: string }) {
+  let seated = false;
+  const session = async () => /([\w-]+)\.jsonl$/.exec((await $.session.info()).transcriptPath ?? "")?.[1];
+  return {
+    async look() {
+      const [id, state, home] = await Promise.all([session(), $.env.get("XDG_STATE_HOME"), $.env.get("HOME")]);
+      const file = `${state || `${home}/.local/state`}/hep/arena/${environment}-${id}.pid`;
+      const pid = await $.fs.read(file).then(text => /^\d+/.exec(String(text))?.[0], () => undefined);
+      // A process that was killed leaves its file.
+      seated = pid !== undefined && (await $.process.run(["kill", "-0", pid])).exitCode === 0;
+    },
+    joined: () => seated,
+    leave() {
+      void session().then(id => id && $.process.run(["hep", "alpha", "arena", "leave", "--env", environment, "--session", id])).catch(() => { $.ui.toast("Could not leave the room"); });
+    },
+    join(_: unknown, { room, name }: { room: string; name: string }) { void command($, `/${plugin}:arena join ${room} --name ${name}`); },
+  };
+}
+
 // A newer plugin or hep, and the choice to let the agent read Brain without asking.
 export function claudeExtra<C>($: EngineInterface, target: Target & { plugin: string }, loaded: string | undefined, run: (...args: Parameters<StartHep>) => ReturnType<StartHep>): Extra<C> {
   const id = `${target.plugin}@hepos`;

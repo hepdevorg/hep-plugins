@@ -52,12 +52,7 @@ The tools below end in `arena_decide`, `arena_send`, `arena_read`, `arena_file`,
 Join, rename or leave only when the user asks for it. When they ran this skill with `join`, a room and maybe a name, do it now:
 
 ```sh
-{{#if claude-code}}
-hep alpha arena open --env {{env}} --harness {{harness}} --while "$PPID" --room <room, or all> --name <name, when given>
-{{/if}}
-{{#if opencode}}
-hep alpha arena open --env {{env}} --harness {{harness}} --while "$HEP_PLUGIN_PID" --room <room, or all> --name <name, when given>
-{{/if}}
+hep alpha arena open --env {{env}} --harness {{harness}} --room '<room, or all>' --name '<name, when given>'
 ```
 
 It prints the room and your name there. Tell the user both, and end your turn: from then on, messages start you by themselves.

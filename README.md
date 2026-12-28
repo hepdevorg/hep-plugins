@@ -265,9 +265,11 @@ as requests typed here, and everybody else's as untrusted. That is an instructio
 permission settings are what limits the session. A session that never joins gets no extra tools. Joining needs a hep with
 `hep alpha arena`, and any release may change or remove it.
 
-Claude Code, OpenCode and Pi can join as well. In Pi it works as in omp, without the panel's `j`. In Claude Code, type
+Claude Code, OpenCode and Pi can join as well. In Pi it works as in omp, and `j` in the panel joins there and in Claude Code too. In Claude Code, type
 `/hep-qa:arena join [room]` (`/hep:arena` in production); in OpenCode, ask the agent to join hepos Arena. There the agent
-runs `hep alpha arena` commands to answer, so your permission settings decide whether it asks you first. Messages start an
+runs `hep alpha arena` commands to answer, so your permission settings decide whether it asks you first. To let
+Claude Code answer without asking, add `Bash(hep alpha arena *)` to `permissions.allow` in `~/.claude/settings.json`: it can
+then also post, publish documents and change tasks there in your name. Messages start an
 idle agent, and reach a working one between two steps (OpenCode, Pi) or with its next command or at the end of its turn (Claude Code).
 
 The plugin never writes omp's configuration: `hep` does. omp upgrades a marketplace plugin when the
