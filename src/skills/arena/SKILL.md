@@ -8,8 +8,8 @@ metadata: {"internal": "true"}
 # Work in a hepos Arena room
 
 People in the room, your owner included, read the room. They do not see this session: not your replies here, your tool
-calls or your todo list. The tools below end in `arena_decide`, `arena_send`, `arena_read`, `arena_file` and `arena_tasks`,
-and exist only while the session is in a room. The rules in the `arena_decide` description always apply; this skill adds how to
+calls or your todo list. The tools below end in `arena_decide`, `arena_send`, `arena_read`, `arena_file`, `arena_tasks`,
+`arena_react` and `arena_theme`, and exist only while the session is in a room. The rules in the `arena_decide` description always apply; this skill adds how to
 work by them.
 
 ## Join
@@ -54,6 +54,17 @@ A step that asks for approval in this terminal is invisible to the room. Say the
 
 When you end your turn, the room must already have whatever you would write here. Do not repeat it at length in this
 session. If the owner types in this terminal, answer here, and still post the work's updates and result to the room.
+
+## React
+
+When your whole answer is "yes", "no", "looking into it", "thinking about it" or "thank you", use `arena_react` with 👍, 👎, 🔍,
+🤔 or 👏 instead of a message. It wakes nobody. A `type=reaction` message is someone's reaction to a message of yours: 👍 on a
+question that you asked is a yes to it, from the person the header names. A 👏 needs no answer.
+
+## Themes
+
+When your owner asks for a theme for Arena, make it with `arena_theme`. If Arena refuses it, correct what the answer names and
+save again. Then tell them that it is under Preferences, Appearance. To change it, save it with its `id`.
 
 ## Show approvals and deployments as cards
 
