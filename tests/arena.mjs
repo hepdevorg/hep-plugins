@@ -350,8 +350,11 @@ test("a question for one person reaches Arena, and a held draft goes out without
   const session = omp(t);
   await session.join();
   await until("tools", () => session.active().length > 2);
-  const question = { to: "@ada", text: "May I release it?", answers: ["Yes", "No"] };
-  await session.use("send", { content: "The tests pass. May I release it?", question });
+  const question = {
+    to: "@ada", text: "Create the queue", kind: "command", command: "make queue\nmake check", where: "in the folder infra",
+    changes: "It adds a queue.", expect: "Created", blocks: "refunds", shared: true,
+  };
+  await session.use("send", { content: "Please create the queue.", question });
   await session.use("send", { send_draft: true });
   await assert.rejects(session.use("send", {}), /content is empty/);
   const sent = read(heard).map(line => JSON.parse(line)).filter(({ op }) => op === "send").map(({ args }) => args);
