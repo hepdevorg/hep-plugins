@@ -1008,15 +1008,22 @@ review in the console. Private memory stays personal. Ask for activity to inspec
 and correct an entry; the plugin does not poll for changes or vote from a session hook.
 Use the matching environment throughout (`--env qa` for `hep-qa`, `--env prod` for `hep`).
 
-### Answers from hepos Approvals
+### Answers from hepos Approvals and hepos Todo
 
-In omp and Claude Code, an agent that proposed something with `hep approvals propose` starts again when a person
-answers: approves, asks for changes, rejects or comments. It is the same session, also hours later. If you closed the
-session, the agent gets the answer when you open it again. It needs hep 0.1.35 or later.
+In omp and Claude Code, an idle agent starts again by itself:
 
-The plugin only says who answered which proposal, and the agent reads the answer with `hep approvals answers`. It says
-so once while the session runs. A session that proposed nothing starts no process and asks hepos nothing; one that did
-asks for 14 days after its last proposal. Other tools wait with `hep approvals wait`.
+| When it | it starts again once | It needs |
+|---|---|---|
+| proposed something with `hep approvals propose` | a person answers: approves, asks for changes, rejects or comments | hep 0.1.35 or later |
+| published a plan with `hep todo`: created it, asked its gate or updated it | a person comments on the plan or answers its gate, or another agent leaves notes on it | a hep released after 0.1.52 |
+
+It is the same session, also hours later. If you closed the session, the agent hears of it when you open it again.
+
+The plugin only says who did what on which proposal or plan, and the agent reads it with `hep approvals answers` or
+`hep todo feedback`. It says so once while the session runs. A session that proposed nothing and published no plan starts
+no process and asks hepos nothing. One that did asks for 14 days after its last proposal, and for 14 days after it last
+published a plan. In other tools, wait for an answer with `hep approvals wait` and read a plan's comments with
+`hep todo feedback <plan>`.
 
 ### Approved skills and agents
 

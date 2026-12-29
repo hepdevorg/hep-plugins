@@ -1,10 +1,11 @@
 #!/bin/sh
-# Usage: answers claude <pid>          Claude Code's Stop and SessionStart hook
-#        answers omp <pid> <session>   omp's extension
+# Usage: answers <product> claude <pid>          Claude Code's Stop and SessionStart hook
+#        answers <product> omp <pid> <session>   omp's extension
 #
-# Waits, in the background, until a person answered in hepos Approvals something this session
-# proposed, and then starts the idle agent again. `hep approvals answers --wait` does the waiting: it
-# says who answered what, never what they wrote, and ends with the harness or with its session.
+# Waits, in the background, until somebody answered what this session proposed in hepos Approvals
+# (approvals) or said something on a plan it published in hepos Todo (todo), and then starts the idle
+# agent again. hep does the waiting: it says who did what, never what they wrote, and ends with the
+# harness or with its session. Each product has a listener of its own, which knows nothing of the other.
 #
 # Claude Code starts an idle session again when an asyncRewake hook exits 2, and shows the agent its
 # error output. A hep that doesn't know the command exits 2 as well, and so does a broken script. So this one
@@ -12,11 +13,16 @@
 # In omp the note and hep's own status go to the extension.
 umask 077
 read -r env < "${0%/*}/../env" || exit 0
-# hep names its files after the environment's domain, and after its name when the hosts are overridden.
-case $env in prod) domain=hep.dev ;; qa) domain=qa.hep.dev ;; *) exit 0 ;; esac
-harness=${1:-} process=${2:-}
+# hep names prod's files prod and QA's after its domain, and after the environment and a hash when the hosts are overridden.
+case $env in prod) store=prod ;; qa) store=qa.hep.dev ;; *) exit 0 ;; esac
+product=${1:-} harness=${2:-} process=${3:-}
+case $product in
+  approvals) name=Approvals command=answers ;;
+  todo) name=Todo command=feedback ;;
+  *) exit 0 ;;
+esac
 if [ "$harness" = omp ]; then
-  session=${3:-}
+  session=${4:-}
 else
   session=$(grep -oE '"session_id":[[:space:]]*"[A-Za-z0-9-]+"' | head -n 1)
   session=${session%\"} session=${session##*\"}
@@ -24,19 +30,20 @@ fi
 case $session in '' | *[!A-Za-z0-9-]*) exit 0 ;; esac
 case $process in '' | *[!0-9]*) exit 0 ;; esac
 
-# hep keeps one file for each session that proposed something. Most have none, and cost nothing here.
-# Without one, a listener of the session this process showed before (/clear, /resume) must end.
-sessions=${XDG_STATE_HOME:-$HOME/.local/state}/hep/approvals/sessions
+# hep keeps one file for each session that proposed or published something. Most have none, and cost
+# nothing here. A listener of the session this process showed before (/clear, /resume) must end, also
+# when hep has nothing to wait for in this one. It ends without its claim, which names its session's file.
+sessions=${XDG_STATE_HOME:-$HOME/.local/state}/hep/$product/sessions
 found=''
 for file in "$sessions"/*-"$session".json; do [ ! -e "$file" ] || found=1; done
-if [ -z "$found" ]; then
-  rm -f "$sessions/process-$process-$domain" "$sessions/process-$process-$env-"*
-  exit 0
-fi
+for claim in "$sessions/process-$process-$store" "$sessions/process-$process-$env-"*; do
+  if [ -z "$found" ] || ! grep -qsF -- "-$session.json" "$claim"; then rm -f "$claim"; fi
+done
+[ -n "$found" ] || exit 0
 
 if command -v hep > /dev/null 2>&1; then hep=hep; elif [ -x "$HOME/.local/bin/hep" ]; then hep=$HOME/.local/bin/hep; else exit 0; fi
-set -- approvals answers --wait --session "$session" --while "$process" --env "$env"
+set -- "$product" "$command" --wait --session "$session" --while "$process" --env "$env"
 [ "$harness" != omp ] || exec "$hep" "$@" 2> /dev/null
 note=$("$hep" "$@" 2> /dev/null) && [ -n "$note" ] || exit 0
-printf 'hepos Approvals: %s\n' "$note" >&2
+printf 'hepos %s: %s\n' "$name" "$note" >&2
 exit 10
