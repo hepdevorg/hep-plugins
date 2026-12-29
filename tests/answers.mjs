@@ -376,6 +376,31 @@ test("omp listens to calls right after the one that published the session's firs
   await fire("session_shutdown");
 });
 
+test("omp listens to calls before a command that names the tool, which can publish the session's first plan too", async () => {
+  const says = (...content) => ({ message: { content } });
+  const bash = command => ({ type: "toolCall", id: "1", name: "bash", arguments: { command } });
+  const cell = code => ({ type: "toolCall", id: "1", name: "eval", arguments: { code } });
+  const comments = [
+    bash("hep todo create plan.json --env qa\nmcp-hep_qa_hepm todo comment TODO-9 --body Mine"),
+    bash("mcp-hep_qa_hepm todo \\\n  comment TODO-9 --body Mine"),
+    cell("await tool.mcp__hep_qa_hepm_todo_comment(note)"),
+    cell("await hep_qa_hepm.todo.comment(note)"),
+    { type: "toolCall", id: "1", name: "mcp__hep_qa_hepm_todo_comment", arguments: comment },
+  ];
+  for (const call of comments) {
+    const { fire, handles } = omp();
+    await fire("assistant_message", says({ type: "text", text: "mcp-hep_qa_hepm todo comment" }, bash("hep todo comment TODO-9 Mine")));
+    assert.equal(handles("tool_call"), 0, "what it says, and hep's own command, need no listening");
+    await fire("assistant_message", says({ type: "text", text: "Publishing." }, call));
+    await fire("assistant_message", says(call));
+    assert.equal(handles("tool_call"), 1, JSON.stringify(call));
+    rmSync(given, { force: true });
+    await fire("tool_call", { toolName: "mcp__hep_qa_hepm_todo_comment", input: comment });
+    assert.deepEqual(heard().input, comment);
+    await fire("session_shutdown");
+  }
+});
+
 test("a hep that fails, or none, never holds a comment of omp", async () => {
   known("todo");
   const { fire, handles } = omp(session, { mode: "print" }); // which listens for no answers
