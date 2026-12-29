@@ -133,15 +133,16 @@ def tool_lists(root, beside):
                     return ""
                 return done.stdout
 
-            names = lists(run, root)
-            names = [re.sub(r"^skill:", "", name) for name in names if re.match(r"(skill:)?(hep\b|hep-|hepos-|hep:|hep-qa:|team-notes)", name)]
+            names = [name for name in lists(run, root) if re.match(r"(skill:)?(hep\b|hep-|hepos-|hep:|hep-qa:|team-notes)", name)]
+            # Pi lists commands and skills together: /hep-arena joins a room, /skill:hep-arena tells the agent how to work there.
+            twice(f"{tool}'s own list", names)
+            names = [re.sub(r"^skill:", "", name) for name in names]
             # A skill named like the plugin itself, as in Grok, is not in skills below: neither are commands of that name.
             folders = [os.path.basename(folder) for folder in glob.glob(f"{root}/{PACKAGES[tool]}/hep/skills/*")]
             expected = 2 * len([folder for folder in folders if folder != "hep"]) + 1
             skills = [name for name in names if not re.fullmatch(r"hep(-qa)?", name)]
             if len(set(skills)) < expected:
                 problems.append(f"{tool}: lists {len(set(skills))} of the {expected} skills, so this proves nothing")
-            twice(f"{tool}'s own list", names)
             # The same skill under its own name and under the plugin's.
             for skill in names:
                 bare = re.sub(r"^hepos-", "", skill)
