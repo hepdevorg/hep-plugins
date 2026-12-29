@@ -409,7 +409,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
       }), "write",
       async ({ trigger, ...decision }, signal) => quoted(await call("decide", { messageId: trigger, ...decision }, signal)));
 
-    tool<{ target?: string; content?: string; reply_to?: string; send_draft?: boolean; question?: { to: string; text: string; answers?: string[] } }>(
+    tool<{ target?: string; content?: string; reply_to?: string; send_draft?: boolean; question?: Record<string, unknown> }>(
       names.send, "Arena message",
       "Post one message to hepos Arena, where everyone in that room reads it.",
       Type.Object({
@@ -419,9 +419,21 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
         send_draft: Type.Optional(Type.Boolean({ description: "Post the draft that newer messages held back, unchanged, with its question" })),
         question: Type.Optional(Type.Object({
           to: text("@name of the one person who has to answer"),
-          text: text("The question in one sentence that makes sense without the message, up to 300 characters"),
+          text: text("What you need in one sentence that makes sense without the message, up to 300 characters. For a command or steps, what gets done"),
+          kind: Type.Optional(oneOf(["decision", "approval", "command", "step"])),
           answers: Type.Optional(Type.Array(Type.String(), { maxItems: 4, description: "Up to 4 short answers without @ to offer as buttons, such as Yes and No. A click posts the answer at once. Leave them out when the person has to write" })),
-        }, { description: "Use this when you need an answer or a decision from one person: it stays under the room's tabs for them until they answer or dismiss it. Say the same in content, with what they need to decide" })),
+          meanings: Type.Optional(Type.Array(Type.String(), { maxItems: 4, description: "What each answer means for the person, in the same order" })),
+          recommended: Type.Optional(text("The answer you recommend, as in answers")),
+          about: Type.Optional(text("What it is about and why, in a few plain sentences")),
+          blocks: Type.Optional(text("What can't go on without it")),
+          command: Type.Optional(text("command: what to run, complete and ready to paste, without secrets")),
+          where: Type.Optional(text("command: where to run it")),
+          changes: Type.Optional(text("command: what it changes")),
+          expect: Type.Optional(text("command: what the person sees when it worked")),
+          steps: Type.Optional(Type.Array(Type.String(), { maxItems: 10, description: "step: what to do, one action each" })),
+          url: Type.Optional(text("approval: the address of the proposal in hepos Approvals")),
+          shared: Type.Optional(Type.Boolean({ description: "Any owner or admin can do it, not only this person" })),
+        }, { description: "Use this for everything you need from a person: a decision (the default), an approval, a command they have to run or steps only they can do. It stays on their page Waiting for You until it is done. Say the same in content. The skill says what each kind needs" })),
       }), "write",
       async ({ target, content = "", reply_to, send_draft, question }, signal) => {
         if (!content.trim() && !send_draft) throw new Error("content is empty.");

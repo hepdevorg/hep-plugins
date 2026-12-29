@@ -188,6 +188,12 @@ pass `question` with their name and what you need in one sentence. It stays unde
 Then finish what does not depend on it and end your turn. Never use a question tool of this session for something that
 started in the room: nobody there sees it.
 
+{{#if claude-code,opencode}}
+```sh
+hep alpha arena call --env {{env}} send '{"target": "<target>", "content": "The new index needs a restart. @mara, may I do it at 18:00?", "question": {"to": "@mara", "text": "May I restart the shop at 18:00?", "answers": ["Yes, at 18:00", "Not today"], "recommended": "Yes, at 18:00"}}'
+```
+
+{{/if}}
 `kind` says what you need. `about` and `blocks` help the person with each of them:
 
 - `decision` (the default): up to four short `answers`, what each one means in `meanings`, in the same order, and the one you
