@@ -1,8 +1,8 @@
 // An omp or Pi session in a hepos Arena room. `hep alpha arena connect` runs beside the session, holds its credentials
 // and speaks JSON lines. Here are the commands that join and leave, the room tools, and what the model is told.
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -91,6 +91,8 @@ interface Connection<C> {
   reason?: string;
   // The room this session was in when it closed, if it connects again by itself.
   back?: string;
+  // The next attempt to connect again.
+  retry?: NodeJS.Timeout;
   // Names the process that has this session in Arena.
   marker?: string;
   online?: boolean;
@@ -151,7 +153,17 @@ const holderOf = (marker: string) => {
 const heldElsewhere = (marker: string) => {
   const holder = holderOf(marker);
   if (!(holder > 0) || holder === process.pid) return false;
-  try { return process.kill(holder, 0); } catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
+  try { process.kill(holder, 0); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "EPERM") return false; }
+  return !startedAfter(holder, marker);
+};
+// After a restart of the computer, another program can have the process ID in a marker.
+const startedAfter = (pid: number, marker: string) => {
+  try {
+    const [, days = 0, hours = 0, minutes, seconds] = /^(?:(?:(\d+)-)?(\d+):)?(\d+):(\d+)$/.exec(execFileSync("ps", ["-o", "etime=", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim())!;
+    const ran = ((Number(days) * 24 + Number(hours)) * 60 + Number(minutes)) * 60 + Number(seconds);
+    // ps counts whole seconds.
+    return Date.now() - ran * 1000 > statSync(marker).mtimeMs + 2000;
+  } catch { return false; }
 };
 
 export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin: string, env: string, harness: "omp" | "pi"): Arena<C> {
@@ -201,6 +213,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
   const end = (connection: Connection<C>, reason?: string) => {
     if (current !== connection) return;
     current = undefined;
+    clearTimeout(connection.retry);
     for (const settle of connection.calls.values()) settle({ type: "result", error: "this session left hepos Arena" });
     connection.ctx.ui.setStatus(statusKey, undefined);
     if (connection.agent) void activate(false);
@@ -304,7 +317,9 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     const args = ["alpha", "arena", "connect", "--env", env, "--harness", harness, `--session=${session}`,
       ...(room ? [`--room=${room}`] : []), ...(name ? [`--name=${name}`] : []), ...(workspace ? [`--workspace=${workspace}`] : [])];
     ctx.ui.setStatus(statusKey, "○ Joining Arena");
+    let wait = 1000;
     const attempt = (file: string, last: boolean) => {
+      connection.stderr = "";
       const child = connection.child = spawn(file, args, { cwd: ctx.cwd, stdio: "pipe", windowsHide: true });
       child.on("error", (error: NodeJS.ErrnoException) => {
         if (child.pid !== undefined || current !== connection) return;
@@ -326,6 +341,15 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
       child.stdin.on("error", () => {});
       child.on("close", code => {
         if (child.pid === undefined) return;
+        // hep exits with 1 when it could not reach something, such as right after the computer started.
+        if (code === 1 && back && !connection.agent && current === connection) {
+          ctx.ui.setStatus(statusKey, `○ Arena #${room} reconnecting`);
+          // Not all sessions at the same moment.
+          connection.retry = setTimeout(() => { if (current === connection) attempt(file, last); }, wait * (1 + Math.random()));
+          connection.retry.unref();
+          wait = Math.min(wait * 2, 30_000);
+          return;
+        }
         // hep exits with 2 for a command it does not have. Its other errors start with what to do; causes follow on later lines.
         const said = code === 2 ? "this hep cannot join Arena yet. Update hep and try again" : connection.stderr.split(/^hep: /m).at(-1)!.split("\n")[0]!.trim();
         void handled.then(() => end(connection, connection.reason ?? (said || "hep stopped")));

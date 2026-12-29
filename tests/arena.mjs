@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
@@ -173,7 +173,7 @@ test("a failed join and a session switch keep the last room, and a failed return
   assert.equal(read(started).length, 1, "another session does not join");
   assert.equal(session.arena.joined(), false);
 
-  hep([], { exit: 1, stderr: "hep: workspace changed" });
+  hep([], { exit: 6, stderr: "hep: workspace changed" });
   session.ctx.sessionManager.getSessionId = () => "s1";
   session.start();
   await until("failed return", () => session.notes.some(n => /reconnect to #all: workspace changed.*\/hep-qa-arena join/.test(n.text)));
@@ -184,6 +184,72 @@ test("a failed join and a session switch keep the last room, and a failed return
   session.start();
   await until("return", () => session.arena.joined() && read(started).length);
   assert.match(read(started)[0], /--room=all --name=ada-omp/);
+});
+
+test("a reopened session tries again while Arena cannot be reached, until it is back or the person leaves", async t => {
+  hep([joined]);
+  const branch = [], first = omp(t, branch);
+  await first.join();
+  await until("room", () => first.notes.some(n => n.text.includes("@ada-omp")));
+  first.arena.shutdown();
+
+  hep([], { exit: 1, stderr: "hep: reach Arena: no such host" });
+  const reopened = omp(t, branch);
+  reopened.start();
+  await until("first attempt", () => read(started).length === 1);
+  await until("status", () => reopened.status() === "○ Arena #all reconnecting");
+  assert.deepEqual(reopened.notes, []);
+  hep([joined]);
+  await until("return", () => reopened.notes.some(n => n.text.includes("@ada-omp")));
+  assert.match(read(started)[0], /--room=all --name=ada-omp --workspace=w1/);
+  reopened.arena.shutdown();
+
+  hep([], { exit: 1 });
+  const left = omp(t, branch);
+  left.start();
+  await until("attempt", () => read(started).length === 1);
+  await until("status", () => left.status() === "○ Arena #all reconnecting");
+  left.arena.leave();
+  await sleep(2500);
+  assert.equal(read(started).length, 1, "nobody tries again after leaving");
+  assert.equal(left.status(), undefined);
+});
+
+test("switching to another session while still connecting, and back, returns to the room", async t => {
+  hep([joined]);
+  const branch = [], session = omp(t, branch);
+  await session.join();
+  await until("room", () => session.notes.some(n => n.text.includes("@ada-omp")));
+  session.arena.shutdown();
+  hep([]);
+  session.start();
+  await until("connecting", () => read(started).length === 1);
+  session.ctx.sessionManager.getSessionId = () => "s2";
+  session.start();
+  assert.equal(session.arena.joined(), false);
+  session.notes.length = 0;
+  hep([joined]);
+  session.ctx.sessionManager.getSessionId = () => "s1";
+  session.start();
+  await until("return", () => session.notes.some(n => n.text.includes("@ada-omp")));
+});
+
+test("a program that got the old window's process ID after a restart does not hold the session", async t => {
+  hep([joined]);
+  const branch = [], first = omp(t, branch);
+  await first.join();
+  await until("room", () => first.notes.some(n => n.text.includes("@ada-omp")));
+  first.arena.shutdown();
+  const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"]);
+  t.after(() => other.kill());
+  const marker = join(process.env.XDG_STATE_HOME, "hep", "arena", "omp-qa-s1"), before = Date.now() / 1000 - 3600;
+  writeFileSync(marker, String(other.pid));
+  utimesSync(marker, before, before);
+  hep([joined]);
+  process.env.PATH += ":/usr/bin:/bin";
+  const reopened = omp(t, branch);
+  reopened.start();
+  await until("return", () => reopened.notes.some(n => n.text.includes("@ada-omp")));
 });
 
 test("a session replaced before it could reconnect does not join", async t => {
