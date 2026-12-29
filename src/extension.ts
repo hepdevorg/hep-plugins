@@ -85,6 +85,7 @@ interface HostAPI extends PanelHost<LiveContext>, LiveHost, FromArena {
 {{#if omp}}
   on(event: "agent_end", handler: (event: unknown, ctx: LiveContext) => void): void;
   on(event: "tool_call", handler: (event: { toolName: string; input: unknown }, ctx: LiveContext) => Promise<void>): void;
+  on(event: "assistant_message", handler: (event: { message: { content: readonly { type: string }[] } }) => void): void;
   on(event: "turn_start" | "tool_execution_end", handler: (event: unknown, ctx: LiveContext) => void): void;
   sendMessage(message: { customType: string; content: string; display: boolean }, options: { triggerTurn: boolean; deliverAs: "aside" }): void;
   on(event: "message_end", handler: (event: { message: { role: string; provider?: string; stopReason?: string } }, ctx: LiveContext) => void): void;
@@ -393,10 +394,11 @@ export default function hepSessionStart(host: HostAPI): void {
   host.on("agent_end", (_event, ctx) => listen(ctx));
   // A note that this session writes through hepos MCP must not start it again. hep hears of it before it is
   // sent, also when a shell command or a cell of eval sends it. omp starts subagents later as soon as an
-  // extension listens to tool_call, so this one does only once the session published a plan.
-  // shortcut: a note sent by the same command or batch of calls that publishes the session's first plan is missed. Listen from the start once omp has no price on it.
+  // extension listens to tool_call, so this one does only once the session published a plan or is about to
+  // run something that names the tool, which can publish the first plan too.
+  // shortcut: missed are a note and the session's first plan from one script that it did not write, or from one command of a Cursor model, which omp runs before the message ends. Listen from the start once omp has no price on it.
   let warned = false;
-  const warn = (ctx: LiveContext) => {
+  const warnIfPublished = (ctx: LiveContext) => {
     if (warned) return;
     try {
       // The file of a subagent's session lies in the directory of its main agent's, whose plans these are.
@@ -405,6 +407,10 @@ export default function hepSessionStart(host: HostAPI): void {
     } catch {
       return;
     }
+    warn();
+  };
+  const warn = () => {
+    if (warned) return;
     warned = true;
     host.on("tool_call", ({ toolName, input }, ctx) => new Promise<void>((resolve) => {
       if (toolName !== "mcp__{{hepm_tools}}_todo_comment") return resolve();
@@ -415,8 +421,13 @@ export default function hepSessionStart(host: HostAPI): void {
     }));
   };
   // A background job publishes a plan after the last tool's end, and the turn it starts can begin with a note.
-  host.on("turn_start", (_event, ctx) => warn(ctx));
-  host.on("tool_execution_end", (_event, ctx) => warn(ctx));
+  host.on("turn_start", (_event, ctx) => warnIfPublished(ctx));
+  host.on("tool_execution_end", (_event, ctx) => warnIfPublished(ctx));
+  // omp waits for this before it runs any call of the message. Shell commands and cells of eval write the tool's name in many ways.
+  host.on("assistant_message", ({ message }) => {
+    const calls = JSON.stringify(message.content.filter(({ type }) => type === "toolCall"));
+    if (calls.includes("{{hepm_tools}}") && calls.includes("comment")) warn();
+  });
   host.on("session_shutdown", () => { ++session; panel.reset(); hush(); arena.shutdown(); });
 {{else}}
   host.on("session_shutdown", () => { ++session; panel.reset(); arena.shutdown(); });
@@ -430,7 +441,7 @@ export default function hepSessionStart(host: HostAPI): void {
     // Also in a session that was closed: it hears what was answered and said since.
     hush();
     listen(ctx);
-    warn(ctx);
+    warnIfPublished(ctx);
 {{/if}}
     if (!ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return arena.shutdown();
     const branch = reason === "new" || reason === "fork" ? [] : ctx.sessionManager.getBranch();
