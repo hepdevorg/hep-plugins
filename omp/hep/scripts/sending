@@ -1,0 +1,16 @@
+#!/bin/sh
+# Usage: sending < {"tool_input": …}
+#
+# Runs before the todo_comment tool of hepos MCP: Claude Code's PreToolUse hook and omp's extension. hep
+# takes note that this session writes the comment, so its listener (scripts/answers todo) doesn't start
+# the session again with it. hep keeps a digest and no text. The call goes on whatever happens here.
+read -r env < "${0%/*}/../env" || exit 0
+case $env in prod | qa) ;; *) exit 0 ;; esac
+if command -v hep > /dev/null 2>&1; then hep=hep; elif [ -x "$HOME/.local/bin/hep" ]; then hep=$HOME/.local/bin/hep; else exit 0; fi
+input=$(cat)
+# Claude Code names its session only here, and omp's extension in the environment. Quotes inside the comment are escaped.
+session=$(printf '%s\n' "$input" | grep -oE '"session_id":[[:space:]]*"[A-Za-z0-9-]+"' | head -n 1)
+session=${session%\"} session=${session##*\"}
+[ -z "$session" ] || export CLAUDE_CODE_SESSION_ID="$session"
+printf '%s' "$input" | "$hep" todo feedback --sending --env "$env" > /dev/null 2>&1
+exit 0

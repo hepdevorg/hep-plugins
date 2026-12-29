@@ -24,6 +24,18 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "^mcp__plugin_{{plugin}}_hepm__todo_comment$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": ["-c", "[ ! -r \"$1\" ] || sh \"$@\" || :", "sh", "${CLAUDE_PLUGIN_ROOT}/scripts/sending"],
+            "onFailure": "continue",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [
