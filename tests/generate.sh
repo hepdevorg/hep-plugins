@@ -214,13 +214,13 @@ skill_names() {
 check 'omp/hep: skills are named hep-<name>, the Built-in hepos-brain hep-brain, with arena, without reload-models' \
   eq "$(skills_of omp/hep)" "$(only=arena; skill_names hep-)"
 check 'omp/hep-qa: skills are named hep-qa-<name>' eq "$(skills_of omp/hep-qa)" "$(only=arena; skill_names hep-qa-)"
-check 'pi/hep: skills are named hep-<name>, without reload-models' eq "$(skills_of pi/hep)" "$(skill_names hep-)"
+check 'pi/hep: skills are named hep-<name>, with arena, without reload-models' eq "$(skills_of pi/hep)" "$(only=arena; skill_names hep-)"
 check 'package.json: the repository root is the prod Pi package, loading pi/hep with the release version' \
   eq "$(json_field "$tree/package.json" '(j["pi"], j["version"])')" \
   "({'extensions': ['./pi/hep/hep.ts'], 'skills': ['./pi/hep/skills']}, '$(json_field "$tree/src/plugin.json" 'j["version"]')')"
 check 'pi/hep-qa: its package.json is a Pi package root of its own (the pi-qa branch), without a version' \
   eq "$(json_field "$tree/pi/hep-qa/package.json" '(j["pi"], "version" in j)')" "({'extensions': ['./hep-qa.ts'], 'skills': ['./skills']}, False)"
-check 'opencode/hep: skills are named hep-<name>, without reload-models' eq "$(skills_of opencode/hep)" "$(skill_names hep-)"
+check 'opencode/hep: skills are named hep-<name>, with arena, without reload-models' eq "$(skills_of opencode/hep)" "$(only=arena; skill_names hep-)"
 check 'opencode/hep-qa: a skill names the other skills as OpenCode starts them' \
   contains "$(cat "$tree/opencode/hep-qa/skills/hep-qa-setup/SKILL.md")" '`@hep-qa-brain-init` skill'
 check 'opencode/hep: its package.json loads server.ts as the server part and tui.ts as the terminal part, with the release version' \

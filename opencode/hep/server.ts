@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { rooms } from "./scripts/opencode-room.ts";
 import { recall } from "./scripts/task-recall.mjs";
 
 interface Skill {
@@ -45,7 +46,10 @@ interface Context {
     get(input: { sessionID: string }): Promise<Session>;
     hook(name: "prompt", callback: (event: Prompt) => void): Promise<unknown>;
     hook(name: "context", callback: (call: ModelCall) => Promise<void>): Promise<unknown>;
+    prompt(input: { sessionID: string; text: string; delivery: "steer" }): Promise<unknown>;
   };
+  shell: { hook(name: "create.before", callback: (call: { env: Record<string, string | undefined> }) => void): Promise<unknown> };
+  tool: { hook(name: "execute.after", callback: (call: { sessionID: string; input: unknown }) => void): Promise<unknown> };
 }
 
 const root = fileURLToPath(new URL(".", import.meta.url));
@@ -90,6 +94,13 @@ export default {
       if (!server) editor.set("hepm", { type: "remote", url: "https://gw.mcp.hep.dev/" });
     });
 
+    // What a hepos Arena room has for a session comes in as a prompt, also while the agent works.
+    const arena = rooms("prod", (sessionID, text) => ctx.session.prompt({ sessionID, text, delivery: "steer" }));
+    // A command's parent is OpenCode's terminal helper, which outlives the server. A session stays in a room as long
+    // as the server that runs it.
+    await ctx.shell.hook("create.before", ({ env }) => { env.HEP_PLUGIN_PID = String(process.pid); });
+    await ctx.tool.hook("execute.after", ({ sessionID, input }) => arena.ran(sessionID, input));
+
     // Look up the current directory for each task: sessions can move. Never reject a host hook
     // (that would fail the request), and skip subagent sessions for both notices and recall.
     function inSession(sessionID: string, run: (cwd: string) => Promise<string>) {
@@ -113,6 +124,7 @@ export default {
     await ctx.session.hook("context", async (call) => {
       let start = started.get(call.sessionID);
       if (!start) {
+        arena.opened(call.sessionID);
         start = call.messages.some((message) => message.role === "assistant") ? Promise.resolve("")
           : inSession(call.sessionID, (cwd) => sessionStart(cwd, conflict));
         remember(started, call.sessionID, start);
@@ -130,5 +142,6 @@ export default {
       const reference = await task.result;
       if (reference) call.messages[index] = { ...user, content: [{ type: "text", text: reference }, ...user.content] };
     });
+    return arena.close;
   },
 };

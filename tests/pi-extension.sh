@@ -26,7 +26,7 @@ check 'Pi extension: a second copy adds no command, server, hook or setup notice
 start pi twin rpc
 check 'Pi extension: a second copy says nothing without a person' eq "$(field 'notices')" '[]'
 start pi none ui
-check 'Pi extension: the first copy has the command once' eq "$(field 'commands')" "['hep']"
+check 'Pi extension: the first copy has each command once' eq "$(field 'sorted(commands)')" "['hep', 'hep-arena']"
 
 new_case pi-extension-qa pi/hep-qa
 status_json qa "$pi_install" > "$case_dir/fake/status-qa.json"

@@ -2,7 +2,7 @@
 // are off, Claude Code skips this file and the rest of the plugin works. Claude Code reads $ calls from the source,
 // so $ is never stored or renamed.
 import type { EngineInterface, EventOf, On, RenderSurface } from "claude-code";
-import { after, brainProject, claudeActions, claudeCheckout, claudeExtra, copy, startHep, unfinished, type Session } from "../scripts/claude-host.ts";
+import { after, brainProject, claudeActions, claudeCheckout, claudeExtra, claudeRoom, copy, startHep, unfinished, type Session } from "../scripts/claude-host.ts";
 import { deferred, hepTools } from "../scripts/hep-tools.ts";
 import { brandName, inks, type Role, type Span } from "../scripts/ink.ts";
 import { choose, forward, insert, layout, matching, move, picksModel, retype, safely, wording, type Address, type Layout, type Model, type Page, type Row } from "../scripts/panel-layout.ts";
@@ -190,6 +190,7 @@ function key(now: Shown, name: string, shift = false): boolean {
   else if (name === "right" || name === "d") model.more(model.focus);
   else if (name === "r") model.refresh();
   else if (name === "m" && picksModel(hub)) model.act("gateway");
+  else if (name === "j" && model.arena) model.arena.toggle();
   else return false;
   model.render();
   return true;
@@ -265,6 +266,7 @@ function follows(now: Shown, element: string | undefined): boolean {
 type Context = PanelContext & { placed: boolean };
 const session: Session = { refocus: async () => {} };
 let open: ((args: string, ctx: Context) => Promise<void>) | undefined;
+let room: ReturnType<typeof claudeRoom> | undefined;
 
 export function register(on: On) {
   on("session.start", async ($, e, next) => {
@@ -276,10 +278,11 @@ export function register(on: On) {
     session.refocus = () => $.ui.open(pane);
     const run = (...args: Parameters<ReturnType<typeof hepTools>["startHep"]>) => startHep($, args);
     const hep = hepTools(run);
+    room = claudeRoom($, target);
     // One panel for the whole session: it remembers a switch that hep has not finished.
     ({ open } = createPanel<Context>({ registerCommand() {} }, "hep", target, claudeActions<Context>($, target, gateways, session), {
       hep, diagnose: hep.diagnose, checkout: claudeCheckout($), delay: ms => after($, ms), copy: (text, signal) => copy($, text, signal, shown?.surface ?? "terminal"), unfinished: () => unfinished($), show: async ({ placed }) => placed ? show($) : undefined,
-    }, { project: cwd => brainProject($, cwd), extra: claudeExtra<Context>($, target, loaded, run) }));
+    }, { arena: room, project: cwd => brainProject($, cwd), extra: claudeExtra<Context>($, target, loaded, run) }));
     // Taken by a command of the person's own: theirs stays.
     await $.command.register({
       name: "hep", description: "Your hepos at a glance · " + target.environment.toUpperCase(),
@@ -307,6 +310,7 @@ export function register(on: On) {
     if (!since(readable)) { free(); return told.length && !interactive ? { text: told.join("\n"), isTextDisplayOnly: true as const } : {}; }
     if (!placed) { free(); await $.ui.close({ id: PANE }); }
     drawn = deferred<void>();
+    await room!.look().catch(() => {});
     const done = open!(e.args, {
       placed, cwd: await $.session.cwd(), mode: "tui", hasUI: true, isIdle: () => true,
       ui: { notify: say, setStatus() {}, getEditorText: () => "", setEditorText() {} },

@@ -301,7 +301,8 @@ EOF
   result=$(env -i PATH="$case_dir/bin:$case_path:$(dirname "$node")" HOME="$case_dir/home" FAKE_HEP="$case_dir/fake" \
     XDG_STATE_HOME="$case_dir/state" "$node" "$work/host.mjs" "$1" "$extension" "$case_dir/project" "$2" "$3" "${4:-session_start}" "${5:-startup}" ${6:+"$6"} 2> "$case_dir/err")
 }
-field() { "$python" -c 'import json, sys; print(eval(sys.argv[1], {}, json.loads(sys.argv[2])))' "$1" "$result"; }
+# On stdin: Linux allows 128 KiB for one argument, and a plugin's skills are longer.
+field() { printf '%s' "$result" | "$python" -c 'import json, sys; print(eval(sys.argv[1], {}, json.load(sys.stdin)))' "$1"; }
 
 # Exercise a whole conversation in one extension instance. Replace only the copied
 # plugin's resolver; the host sees model context separately from saved messages.
