@@ -219,40 +219,48 @@ export default function hepSessionStart(host: HostAPI): void {
     native: () => import("./scripts/native-view.ts").then(({ load }) => load()).catch(() => undefined),
     project: cwd => brainConfig(cwd)?.project,
   });
-  // While the agent is idle, hep waits for people's answers to what this session proposed in hepos
-  // Approvals, and its note starts the agent again. scripts/answers says who answered, never what.
-  let listener: ChildProcess | undefined;
+  // While the agent is idle, hep waits for answers to what this session proposed in hepos Approvals, and
+  // for what is said on the plans it published in hepos Todo. Its note starts the agent again: it says who
+  // did what, never what they wrote. Each product has a listener of its own.
+  type Product = "Approvals" | "Todo";
+  const listeners = new Map<Product, ChildProcess>();
   const hush = () => {
-    listener?.kill();
-    listener = undefined;
+    for (const child of listeners.values()) child.kill();
+    listeners.clear();
   };
-  const listen = (ctx: LiveContext) => {
-    if (listener || !ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return;
-    // hep keeps a file for each session that proposed something. The others start no process.
-    let proposed: string[];
+  const listenTo = (product: Product, ctx: LiveContext) => {
+    if (listeners.has(product)) return;
+    const name = product.toLowerCase();
+    // hep keeps a file for each session that proposed or published something. The others start no process.
+    let known: string[];
     try {
-      proposed = readdirSync(join(stateHome, "hep", "approvals", "sessions"));
+      known = readdirSync(join(stateHome, "hep", name, "sessions"));
     } catch {
       return;
     }
     const id = ctx.sessionManager.getSessionId();
-    if (!proposed.some((file) => file.endsWith(`-${id}.json`))) return;
+    if (!known.some((file) => file.endsWith(`-${id}.json`))) return;
     let note = "";
-    const child = spawn("sh", [answers, "omp", String(process.pid), id], { cwd: ctx.cwd, stdio: ["ignore", "pipe", "ignore"] });
-    listener = child;
+    const child = spawn("sh", [answers, name, "omp", String(process.pid), id], { cwd: ctx.cwd, stdio: ["ignore", "pipe", "ignore"] });
+    listeners.set(product, child);
     child.stdout.setEncoding("utf8").on("data", (text: string) => { note += text; });
-    child.on("error", () => { if (listener === child) listener = undefined; });
+    child.on("error", () => { if (listeners.get(product) === child) listeners.delete(product); });
     child.on("close", (code) => {
-      if (listener !== child) return; // It listened for another session.
-      listener = undefined;
+      if (listeners.get(product) !== child) return; // It listened for another session.
+      listeners.delete(product);
       note = note.trim();
       // Nobody catches what a callback throws, and omp would end.
       try {
-        if (code === 0 && note) host.sendMessage({ customType: "hep-qa-answer", content: `hepos Approvals: ${note}`, display: true }, { triggerTurn: true, deliverAs: "aside" });
+        if (code === 0 && note) host.sendMessage({ customType: "hep-qa-answer", content: `hepos ${product}: ${note}`, display: true }, { triggerTurn: true, deliverAs: "aside" });
       } catch {
         // The session is closing. hep tells the next one that opens it.
       }
     });
+  };
+  const listen = (ctx: LiveContext) => {
+    if (!ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return;
+    listenTo("Approvals", ctx);
+    listenTo("Todo", ctx);
   };
   host.on("agent_end", (_event, ctx) => listen(ctx));
   host.on("session_shutdown", () => { ++session; panel.reset(); hush(); arena.shutdown(); });
@@ -261,7 +269,7 @@ export default function hepSessionStart(host: HostAPI): void {
     const active = ++session;
     panel.reset();
     attempted = false;
-    // Also in a session that was closed: it hears what people answered since.
+    // Also in a session that was closed: it hears what was answered and said since.
     hush();
     listen(ctx);
     if (!ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return arena.shutdown();
