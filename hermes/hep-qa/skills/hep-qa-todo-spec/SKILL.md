@@ -20,7 +20,8 @@ Read the `hep-qa:hep-qa-todo` skill first: it holds the commands and rules this 
    its acceptance: one `- AC-<n>: <text>` line each, a behavior a verifier who never saw this conversation can
    prove or refute. Together they cover every user story in scope.
 4. **Publish** them as one plan, held until a person approves it: "Publish a plan" in `hep-qa:hep-qa-todo`, step 1.
-   Search for it first, by a word or two of its title: a spec that exists is updated, not published twice.
+   Search for it first, by a word or two of its title: a spec that exists is updated, not published twice, and its
+   notes are answered ("Notes on a plan" there).
 5. **Report** the plan's `url` and offer the `hep-qa:hep-qa-todo-tickets` skill. Approval comes after the
    breakdown, so one answer covers both.
 

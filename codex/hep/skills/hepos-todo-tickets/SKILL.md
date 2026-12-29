@@ -10,9 +10,11 @@ Read the `$hep:hepos-todo` skill first: it holds the commands and rules this one
 
 ## 1. Gather context
 
-Start from the conversation. When the person names a plan, read it whole, with its comments. Tasks need a plan to
-live under: without one, offer the `$hep:hepos-todo-spec` skill. Explore the code if you have not, and use the
-project's own words in every title.
+Start from the conversation. When the person names a plan, read it whole, with its comments, and answer
+its open notes ("Notes on a plan" in `$hep:hepos-todo`). Carry an approval's conditions into the tasks that will
+meet them, and settle first only the questions that block the breakdown. Tasks need a plan to live under: without
+one, offer the `$hep:hepos-todo-spec` skill. Explore the code if you have not, and use the project's own words in
+every title.
 
 Look for a prefactor that makes the work easier: make the change easy, then make the easy change.
 
