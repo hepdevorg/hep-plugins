@@ -1,6 +1,6 @@
 {
   "name": "@hepdevorg/hep",
-  "version": "0.22.3",
+  "version": "0.23.0",
   "type": "module",
   "openclaw": {
     "extensions": ["./index.js"],
