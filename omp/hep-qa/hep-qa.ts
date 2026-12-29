@@ -22,7 +22,7 @@ interface ExecResult {
 interface SessionContext {
   mode: string;
   hasUI: boolean;
-  sessionManager: { getBranch(): readonly { type: string }[]; getSessionId(): string };
+  sessionManager: { getBranch(): readonly { type: string }[]; getSessionId(): string; getSessionFile?(): string | undefined };
   cwd: string;
   agent?: { kind: string };
   ui: {
@@ -54,6 +54,8 @@ interface HostAPI extends PanelHost<LiveContext>, LiveHost, ArenaHost<LiveContex
   on(event: "session_start" | "session_switch", handler: (event: { reason?: string }, ctx: LiveContext) => Promise<void>): void;
   on(event: "before_agent_start", handler: (event: AgentStart, ctx: SessionContext) => { systemPrompt: string[] } | void): void;
   on(event: "agent_end", handler: (event: unknown, ctx: LiveContext) => void): void;
+  on(event: "tool_call", handler: (event: { toolName: string; input: unknown }, ctx: LiveContext) => Promise<void>): void;
+  on(event: "turn_start" | "tool_execution_end", handler: (event: unknown, ctx: LiveContext) => void): void;
   sendMessage(message: { customType: string; content: string; display: boolean }, options: { triggerTurn: boolean; deliverAs: "aside" }): void;
   on(event: "message_end", handler: (event: { message: { role: string; provider?: string; stopReason?: string } }, ctx: LiveContext) => void): void;
   on(event: "agent_start", handler: () => void): void;
@@ -63,6 +65,7 @@ interface HostAPI extends PanelHost<LiveContext>, LiveHost, ArenaHost<LiveContex
 
 const script = fileURLToPath(new URL("./scripts/session-start", import.meta.url));
 const answers = fileURLToPath(new URL("./scripts/answers", import.meta.url));
+const sending = fileURLToPath(new URL("./scripts/sending", import.meta.url));
 const stateHome = process.env.XDG_STATE_HOME || join(homedir(), ".local", "state");
 const dataDir = join(stateHome, "hep-plugin", "omp-hep-qa");
 
@@ -263,6 +266,32 @@ export default function hepSessionStart(host: HostAPI): void {
     listenTo("Todo", ctx);
   };
   host.on("agent_end", (_event, ctx) => listen(ctx));
+  // A note that this session writes through hepos MCP must not start it again. hep hears of it before it is
+  // sent, also when a shell command or a cell of eval sends it. omp starts subagents later as soon as an
+  // extension listens to tool_call, so this one does only once the session published a plan.
+  // shortcut: a note sent by the same command or batch of calls that publishes the session's first plan is missed. Listen from the start once omp has no price on it.
+  let warned = false;
+  const warn = (ctx: LiveContext) => {
+    if (warned) return;
+    try {
+      // The file of a subagent's session lies in the directory of its main agent's, whose plans these are.
+      const here = `${ctx.sessionManager.getSessionFile?.() ?? ""} ${ctx.sessionManager.getSessionId()}`;
+      if (!readdirSync(join(stateHome, "hep", "todo", "sessions")).some((name) => name.endsWith(".json") && here.includes(name.slice(-41, -5)))) return;
+    } catch {
+      return;
+    }
+    warned = true;
+    host.on("tool_call", ({ toolName, input }, ctx) => new Promise<void>((resolve) => {
+      if (toolName !== "mcp__hep_qa_hepm_todo_comment") return resolve();
+      const env = { ...process.env, PI_SESSION_ID: ctx.sessionManager.getSessionId(), PI_SESSION_FILE: ctx.sessionManager.getSessionFile?.() ?? "" };
+      const child = spawn("sh", [sending], { cwd: ctx.cwd, env, stdio: ["pipe", "ignore", "ignore"], timeout: 5000 });
+      child.on("error", () => resolve()).on("close", () => resolve());
+      child.stdin.on("error", () => {}).end(JSON.stringify({ tool_input: input }));
+    }));
+  };
+  // A background job publishes a plan after the last tool's end, and the turn it starts can begin with a note.
+  host.on("turn_start", (_event, ctx) => warn(ctx));
+  host.on("tool_execution_end", (_event, ctx) => warn(ctx));
   host.on("session_shutdown", () => { ++session; panel.reset(); hush(); arena.shutdown(); });
   const start = async ({ reason }: { reason?: string }, ctx: LiveContext): Promise<void> => {
     reset();
@@ -272,6 +301,7 @@ export default function hepSessionStart(host: HostAPI): void {
     // Also in a session that was closed: it hears what was answered and said since.
     hush();
     listen(ctx);
+    warn(ctx);
     if (!ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return arena.shutdown();
     const branch = reason === "new" || reason === "fork" ? [] : ctx.sessionManager.getBranch();
     arena.start(ctx, branch);

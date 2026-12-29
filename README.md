@@ -1022,8 +1022,9 @@ It is the same session, also hours later. If you closed the session, the agent h
 The plugin only says who did what on which proposal or plan, and the agent reads it with `hep approvals answers` or
 `hep todo feedback`. It says so once while the session runs. A session that proposed nothing and published no plan starts
 no process and asks hepos nothing. One that did asks for 14 days after its last proposal, and for 14 days after it last
-published a plan. In other tools, wait for an answer with `hep approvals wait` and read a plan's comments with
-`hep todo feedback <plan>`.
+published a plan. What the agent writes itself does not start it: neither with `hep todo`, nor with
+`todo_comment` of hepos MCP, which needs a hep released after 0.1.54. In other tools, wait for an answer with
+`hep approvals wait` and read a plan's comments with `hep todo feedback <plan>`.
 
 ### Approved skills and agents
 

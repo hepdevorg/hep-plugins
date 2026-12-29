@@ -214,7 +214,7 @@ sub copy_executable { my ($from, $to) = @_; make_path(dirname($to)); copy($from,
 
 sub copy_session_start { # copy_session_start <plugin directory> <harness>: omp and Pi word the Brain line in their extension
   my ($out, $harness) = @_;
-  copy_executable("$src/scripts/answers", "$out/scripts/answers") if $harness eq 'omp';
+  if ($harness eq 'omp') { copy_executable("$src/scripts/$_", "$out/scripts/$_") for qw(answers sending) }
   copy_executable("$src/scripts/$_", "$out/scripts/$_") for 'session-start', $harness eq 'omp' || $harness eq 'pi' ? () : 'brain-line';
 }
 
@@ -266,6 +266,8 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
   }->{$harness};
   # Pi names a tool mcp__<server>__<tool>.
   ($vars{hepm_tools} = $hepm_name) =~ tr{-}{_} if $harness eq 'pi';
+  # omp names it mcp__<plugin>_<server>_<tool>.
+  ($vars{hepm_tools} = "${plugin}_hepm") =~ tr{-}{_} if $harness eq 'omp';
   $vars{hepm_sign_in} = {
     'claude-code' => "run `/mcp`, select `$vars{hepm}` and choose Authenticate",
     omp => "run `/mcp reauth $vars{hepm}` in omp",
@@ -486,10 +488,10 @@ sub generate_plugin { # generate_plugin <output root> <harness> <env>
     my $text = $manifest_text =~ s/^(  "name": *)"hep"/$1"$plugin"/mr;
     $text =~ s/^  "version":.*\n//m if $env ne 'prod';
     spew("$out/.claude-plugin/plugin.json", $text);
-    spew("$out/hooks/hooks.json", slurp("$src/hooks/hooks.json"));
+    spew("$out/hooks/hooks.json", render(slurp("$src/hooks/hooks.json"), \%vars, \%conditions, \%skills, 'src/hooks/hooks.json'));
     copy_executable("$src/scripts/brain-decline", "$out/scripts/brain-decline");
     copy_executable("$src/scripts/apart", "$out/scripts/apart");
-    copy_executable("$src/scripts/$_", "$out/scripts/$_") for qw(answers room);
+    copy_executable("$src/scripts/$_", "$out/scripts/$_") for qw(answers room sending);
     # Grok Build also loads the plugins of Claude Code, and prefers them to its own of the same name. It reads this
     # manifest before Claude Code's: there this plugin has another name and nothing in it, so only grok/<plugin> counts.
     my $none = './.grok-plugin/none.json';

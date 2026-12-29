@@ -195,7 +195,7 @@ function omp(id = session, { kind = "main", mode = "tui" } = {}) {
     mode, hasUI: mode === "tui", cwd: root, agent: { kind }, ui: { notify() {} },
     sessionManager: { getBranch: () => [{ type: "message" }], getSessionId: () => id },
   };
-  return { sent, ctx, fire: async (name, event = {}) => { for (const handler of handlers[name] ?? []) await handler(event, ctx); } };
+  return { sent, ctx, handles: name => handlers[name]?.length ?? 0, fire: async (name, event = {}) => { for (const handler of handlers[name] ?? []) await handler(event, ctx); } };
 }
 
 const told = product => ({ customType: "hep-qa-answer", content: message[product], display: true, triggerTurn: true, deliverAs: "aside" });
@@ -298,4 +298,93 @@ test("omp listens in no subagent, no headless run and no session that proposed a
   await omp(session, { mode: "print" }).fire("agent_end");
   await sleep(150);
   assert.deepEqual(products.flatMap(shells), []);
+});
+
+// hep takes note of a comment that the session sends through hepos MCP. The fake one keeps what it was given.
+const given = join(root, "given");
+const keeps = `printf '%s|%s|%s|' "$CLAUDE_CODE_SESSION_ID" "$PI_SESSION_ID" "$PI_SESSION_FILE" > '${given}'; cat >> '${given}'`;
+const comment = { id: "TODO-9", body: 'Say "session_id":"no" $(x)\n', notes: [{ revision: 7, part: "text", passage: "é \\ `five`", text: "Why?" }] };
+const heard = () => { const [claude, id, file, ...call] = readFileSync(given, "utf8").split("|"); return { claude, id, file, input: JSON.parse(call.join("|")).tool_input }; };
+const sendingHooks = hooks.PreToolUse.filter(({ hooks }) => hooks.some(({ args }) => args.at(-1).endsWith("/scripts/sending")));
+function claudeSends(plugin = "hep-qa") {
+  const [{ hooks: [hook] }] = sendingHooks;
+  const args = hook.args.map(a => a.replace("${CLAUDE_PLUGIN_ROOT}", new URL(`../plugins/${plugin}`, import.meta.url).pathname));
+  const { CLAUDE_CODE_SESSION_ID: _, ...env } = process.env;
+  const child = spawn(hook.command, args, { env }), out = { stdout: "", stderr: "" };
+  for (const name of ["stdout", "stderr"]) child[name].setEncoding("utf8").on("data", text => { out[name] += text; });
+  child.stdin.on("error", () => {}).end(JSON.stringify({ session_id: session, tool_name: `mcp__plugin_${plugin}_hepm__todo_comment`, tool_input: comment }));
+  return new Promise(resolve => child.on("close", status => resolve([status, out.stdout, out.stderr])));
+}
+
+test("before Claude Code sends a comment through hepos MCP, hep hears of it", async () => {
+  assert.equal(sendingHooks.length, 1);
+  // Claude Code looks for a matcher anywhere in the tool's name.
+  const matcher = new RegExp(sendingHooks[0].matcher);
+  assert.match("mcp__plugin_hep-qa_hepm__todo_comment", matcher);
+  for (const tool of ["mcp__plugin_hep-qa_hepm__todo_comments", "mcp__plugin_hep_hepm__todo_comment"]) assert.doesNotMatch(tool, matcher);
+  assert.equal(sendingHooks[0].hooks[0].onFailure, "continue", "Code Mode refuses a call whose hook took too long");
+  for (const [plugin, env] of [["hep-qa", "qa"], ["hep", "prod"]]) {
+    rmSync(ran, { force: true });
+    hep({ todo: keeps });
+    assert.deepEqual(await claudeSends(plugin), quiet);
+    assert.match(runs()[0], new RegExp(` todo feedback --sending --env ${env}$`));
+    const { claude, input } = heard();
+    assert.equal(claude, session);
+    assert.deepEqual(input, comment);
+  }
+});
+
+test("a hep that fails, or none, never holds a comment of Claude Code", async () => {
+  // PreToolUse blocks the call when its hook exits 2, hep's status for a flag it does not know.
+  for (const script of [unknown, "exit 1", "echo no; exit 0"]) {
+    hep({ todo: script });
+    assert.deepEqual(await claudeSends(), quiet, script);
+  }
+  rmSync(join(bin, "hep"));
+  assert.deepEqual(await claudeSends(), quiet);
+});
+
+test("before omp sends a comment through hepos MCP, hep hears of it, also in a subagent", async () => {
+  const file = `/s/2026-12-28_${session}/Planner.jsonl`;
+  hep({ todo: `sleep 0.2; ${keeps}` });
+  const { ctx, fire, handles } = omp(other, { kind: "sub", mode: "print" });
+  ctx.sessionManager.getSessionFile = () => file;
+  rmSync(given, { force: true });
+  await fire("session_start", { reason: "startup" });
+  await fire("tool_execution_end");
+  // omp starts no subagent early while an extension listens to tool_call.
+  assert.equal(handles("tool_call"), 0, "a session that published nothing listens to no call");
+  known("todo");
+  await fire("turn_start");
+  assert.equal(handles("tool_call"), 1, "a plan that a background job published is found as the next turn starts");
+  await fire("tool_execution_end");
+  assert.equal(handles("tool_call"), 1);
+  for (const toolName of ["bash", "mcp__hep_qa_hepm_todo_comments", "mcp__hep_hepm_todo_comment"]) await fire("tool_call", { toolName, input: comment });
+  assert.deepEqual(runs(), []);
+  await fire("tool_call", { toolName: "mcp__hep_qa_hepm_todo_comment", input: comment });
+  const { id, file: named, input } = heard(); // already: the call waits for hep
+  assert.deepEqual({ id, named, input }, { id: other, named: file, input: comment });
+  assert.match(runs()[0], / todo feedback --sending --env qa$/);
+});
+
+test("omp listens to calls right after the one that published the session's first plan", async () => {
+  const { fire, handles } = omp();
+  await fire("turn_start");
+  known("todo");
+  await fire("tool_execution_end");
+  assert.equal(handles("tool_call"), 1);
+  await fire("session_shutdown");
+});
+
+test("a hep that fails, or none, never holds a comment of omp", async () => {
+  known("todo");
+  const { fire, handles } = omp(session, { mode: "print" }); // which listens for no answers
+  await fire("session_start", { reason: "startup" });
+  assert.equal(handles("tool_call"), 1, "a session opened again listens from its start");
+  const call = { toolName: "mcp__hep_qa_hepm_todo_comment", input: { ...comment, body: "x".repeat(200_000) } };
+  hep({ todo: unknown });
+  await fire("tool_call", call);
+  assert.equal(runs().length, 1);
+  rmSync(join(bin, "hep"));
+  await fire("tool_call", call);
 });

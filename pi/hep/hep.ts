@@ -20,7 +20,7 @@ interface ExecResult {
 interface SessionContext {
   mode: string;
   hasUI: boolean;
-  sessionManager: { getBranch(): readonly { type: string }[]; getSessionId(): string };
+  sessionManager: { getBranch(): readonly { type: string }[]; getSessionId(): string; getSessionFile?(): string | undefined };
   cwd: string;
   agent?: { kind: string };
   ui: {
