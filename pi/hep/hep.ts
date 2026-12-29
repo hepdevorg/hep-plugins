@@ -6,9 +6,11 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readBrainFile } from "./scripts/brain-file.ts";
 import { recall } from "./scripts/task-recall.mjs";
+import { registerArena, type ArenaContext, type ArenaHost } from "./scripts/arena.ts";
+import { Type } from "./scripts/schema.ts";
 import { piActions, type PiContext } from "./scripts/pi-live.ts";
 import { registerPanel, type PanelContext, type PanelHost } from "./scripts/panel.ts";
-type LiveContext = PanelContext & SessionContext & PiContext;
+type LiveContext = PanelContext & SessionContext & PiContext & ArenaContext;
 
 interface ExecResult {
   stdout: string;
@@ -18,7 +20,7 @@ interface ExecResult {
 interface SessionContext {
   mode: string;
   hasUI: boolean;
-  sessionManager: { getBranch(): readonly { type: string }[] };
+  sessionManager: { getBranch(): readonly { type: string }[]; getSessionId(): string };
   cwd: string;
   agent?: { kind: string };
   ui: {
@@ -40,12 +42,17 @@ interface AgentStart {
 }
 
 type LiveHost = Parameters<typeof piActions>[0];
-interface HostAPI extends PanelHost<LiveContext>, LiveHost {
+type FromArena = Pick<ArenaHost<LiveContext>, "appendEntry" | "registerCommand" | "getActiveTools">;
+interface HostAPI extends PanelHost<LiveContext>, LiveHost, FromArena {
+  registerTool(tool: object): void;
+  setActiveTools(names: string[]): void;
+  sendUserMessage(text: string, options: { deliverAs: "steer" | "followUp" }): void;
   on(event: "session_shutdown", handler: () => void): void;
   on(event: "session_start" | "session_switch", handler: (event: { reason?: string }, ctx: LiveContext) => Promise<void>): void;
   on(event: "before_agent_start", handler: (event: AgentStart, ctx: SessionContext) => { systemPrompt: string[] } | void): void;
   on(event: "context", handler: (event: { messages: Message[] }, ctx: SessionContext) => Promise<{ messages: Message[] } | void>): void;
   exec(command: string, args: string[], options: { timeout: number; cwd: string }): Promise<ExecResult>;
+  on(event: "agent_start" | "agent_end", handler: () => void): void;
   on(event: "input", handler: (event: { source: string; text: string }) => { action: "handled" } | void): void;
   on(event: "tool_result", handler: (event: { toolName: string; isError: boolean }) => void): void;
   registerMcpServer?(name: string, config: { url: string; description: string }): void;
@@ -196,18 +203,34 @@ export default function hepSessionStart(host: HostAPI): void {
   const key = Symbol.for("hep.pi.reload");
   const runtime = globalThis as typeof globalThis & { [key]?: WeakSet<object> };
   const reloads = runtime[key] ??= new WeakSet<object>();
+  // Pi has other names for how a message comes in, and for a tool that is off at first.
+  const arena = registerArena<LiveContext>({
+    appendEntry: (type, data) => host.appendEntry(type, data),
+    registerCommand: (name, config) => host.registerCommand(name, config),
+    registerTool: ({ name, label, description, parameters, execute }) =>
+      host.registerTool({ name, label, description, parameters, execute, defaultActive: false }),
+    getActiveTools: () => host.getActiveTools(),
+    setActiveTools: async names => host.setActiveTools(names),
+    sendUserMessage: (text, { deliverAs }) => host.sendUserMessage(text, { deliverAs: deliverAs === "aside" ? "steer" : "followUp" }),
+    typebox: { Type },
+  }, "hep", "prod", "pi");
+  host.on("agent_start", () => arena.working(true));
+  host.on("agent_end", () => arena.working(false));
   const panel = registerPanel<LiveContext>(host, "hep", {
     harness: "pi", environment: "prod", server: "hepm", provider: "hep",
   }, actions, measure, {
+    arena,
     beforeReload: ctx => reloads.add(ctx.sessionManager),
     project: cwd => brainConfig(cwd)?.project,
   });
-  host.on("session_shutdown", () => { ++session; panel.reset(); });
+  host.on("session_shutdown", () => { ++session; panel.reset(); arena.shutdown(); });
   const start = async ({ reason }: { reason?: string }, ctx: LiveContext): Promise<void> => {
     reset();
     const active = ++session;
     panel.reset();
-    if (!ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return;
+    if (!ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return arena.shutdown();
+    const branch = reason === "new" || reason === "fork" ? [] : ctx.sessionManager.getBranch();
+    arena.start(ctx, branch);
     if (reason === "reload" && reloads.delete(ctx.sessionManager)) {
       // Pi restores focus and replaces the last status after session_start.
       // Resume outside the event with only the new runtime's context.
@@ -218,7 +241,7 @@ export default function hepSessionStart(host: HostAPI): void {
     }
     if (reason && reason !== "startup" && reason !== "new") return;
     // --continue can report startup rather than a switch to an existing conversation.
-    if (reason !== "new" && ctx.sessionManager.getBranch().some((entry) => entry.type === "message")) return;
+    if (reason !== "new" && branch.some((entry) => entry.type === "message")) return;
     if (conflict) {
       ctx.ui.notify("hepos: Another extension registered hepm or its namespace. Review /mcp before signing in.", "warning");
       return;

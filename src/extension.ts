@@ -19,9 +19,11 @@ import { inks, type Theme } from "./scripts/ink.ts";
 import { saveLesson, type LessonContext } from "./scripts/lesson.ts";
 type LiveContext = LessonContext & SessionContext & OmpContext & ArenaContext;
 {{else}}
+import { registerArena, type ArenaContext, type ArenaHost } from "./scripts/arena.ts";
+import { Type } from "./scripts/schema.ts";
 import { piActions, type PiContext } from "./scripts/pi-live.ts";
 import { registerPanel, type PanelContext, type PanelHost } from "./scripts/panel.ts";
-type LiveContext = PanelContext & SessionContext & PiContext;
+type LiveContext = PanelContext & SessionContext & PiContext & ArenaContext;
 {{/if}}
 
 interface ExecResult {
@@ -32,11 +34,7 @@ interface ExecResult {
 interface SessionContext {
   mode: string;
   hasUI: boolean;
-{{#if omp}}
   sessionManager: { getBranch(): readonly { type: string }[]; getSessionId(): string };
-{{else}}
-  sessionManager: { getBranch(): readonly { type: string }[] };
-{{/if}}
   cwd: string;
   agent?: { kind: string };
   ui: {
@@ -75,7 +73,11 @@ type LiveHost = Parameters<typeof {{harness}}Actions>[0];
 interface HostAPI extends PanelHost<LiveContext>, LiveHost, ArenaHost<LiveContext> {
   getActiveTools(): readonly string[];
 {{else}}
-interface HostAPI extends PanelHost<LiveContext>, LiveHost {
+type FromArena = Pick<ArenaHost<LiveContext>, "appendEntry" | "registerCommand" | "getActiveTools">;
+interface HostAPI extends PanelHost<LiveContext>, LiveHost, FromArena {
+  registerTool(tool: object): void;
+  setActiveTools(names: string[]): void;
+  sendUserMessage(text: string, options: { deliverAs: "steer" | "followUp" }): void;
 {{/if}}
   on(event: "session_shutdown", handler: () => void): void;
   on(event: "session_start" | "session_switch", handler: (event: { reason?: string }, ctx: LiveContext) => Promise<void>): void;
@@ -89,6 +91,7 @@ interface HostAPI extends PanelHost<LiveContext>, LiveHost {
   on(event: "context", handler: (event: { messages: Message[] }, ctx: SessionContext) => Promise<{ messages: Message[] } | void>): void;
   exec(command: string, args: string[], options: { timeout: number; cwd: string }): Promise<ExecResult>;
 {{#if pi}}
+  on(event: "agent_start" | "agent_end", handler: () => void): void;
   on(event: "input", handler: (event: { source: string; text: string }) => { action: "handled" } | void): void;
   on(event: "tool_result", handler: (event: { toolName: string; isError: boolean }) => void): void;
   registerMcpServer?(name: string, config: { url: string; description: string }): void;
@@ -308,10 +311,22 @@ export default function hepSessionStart(host: HostAPI): void {
   const reloads = runtime[key] ??= new WeakSet<object>();
 {{/if}}
 {{#if omp}}
-  const arena = registerArena<LiveContext>(host, "{{plugin}}", "{{env}}");
+  const arena = registerArena<LiveContext>(host, "{{plugin}}", "{{env}}", "omp");
+{{else}}
+  // Pi has other names for how a message comes in, and for a tool that is off at first.
+  const arena = registerArena<LiveContext>({
+    appendEntry: (type, data) => host.appendEntry(type, data),
+    registerCommand: (name, config) => host.registerCommand(name, config),
+    registerTool: ({ name, label, description, parameters, execute }) =>
+      host.registerTool({ name, label, description, parameters, execute, defaultActive: false }),
+    getActiveTools: () => host.getActiveTools(),
+    setActiveTools: async names => host.setActiveTools(names),
+    sendUserMessage: (text, { deliverAs }) => host.sendUserMessage(text, { deliverAs: deliverAs === "aside" ? "steer" : "followUp" }),
+    typebox: { Type },
+  }, "{{plugin}}", "{{env}}", "pi");
+{{/if}}
   host.on("agent_start", () => arena.working(true));
   host.on("agent_end", () => arena.working(false));
-{{/if}}
   const panel = registerPanel<LiveContext>(host, "{{plugin}}", {
     harness: "{{harness}}", environment: "{{env}}", server: "{{hepm}}", provider: "{{provider}}",
 {{#if omp}}
@@ -323,6 +338,7 @@ export default function hepSessionStart(host: HostAPI): void {
     native: () => import("./scripts/native-view.ts").then(({ load }) => load()).catch(() => undefined),
 {{else}}
   }, actions, measure, {
+    arena,
     beforeReload: ctx => reloads.add(ctx.sessionManager),
 {{/if}}
     project: cwd => brainConfig(cwd)?.project,
@@ -366,7 +382,7 @@ export default function hepSessionStart(host: HostAPI): void {
   host.on("agent_end", (_event, ctx) => listen(ctx));
   host.on("session_shutdown", () => { ++session; panel.reset(); hush(); arena.shutdown(); });
 {{else}}
-  host.on("session_shutdown", () => { ++session; panel.reset(); });
+  host.on("session_shutdown", () => { ++session; panel.reset(); arena.shutdown(); });
 {{/if}}
   const start = async ({ reason }: { reason?: string }, ctx: LiveContext): Promise<void> => {
     reset();
@@ -377,11 +393,11 @@ export default function hepSessionStart(host: HostAPI): void {
     // Also in a session that was closed: it hears what people answered since.
     hush();
     listen(ctx);
+{{/if}}
     if (!ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return arena.shutdown();
     const branch = reason === "new" || reason === "fork" ? [] : ctx.sessionManager.getBranch();
     arena.start(ctx, branch);
-{{else}}
-    if (!ctx.hasUI || ctx.mode !== "tui" || ctx.agent?.kind === "sub") return;
+{{#if pi}}
     if (reason === "reload" && reloads.delete(ctx.sessionManager)) {
       // Pi restores focus and replaces the last status after session_start.
       // Resume outside the event with only the new runtime's context.
@@ -393,11 +409,7 @@ export default function hepSessionStart(host: HostAPI): void {
 {{/if}}
     if (reason && reason !== "startup" && reason !== "new") return;
     // --continue can report startup rather than a switch to an existing conversation.
-{{#if omp}}
     if (reason !== "new" && branch.some((entry) => entry.type === "message")) return;
-{{else}}
-    if (reason !== "new" && ctx.sessionManager.getBranch().some((entry) => entry.type === "message")) return;
-{{/if}}
 {{#if pi}}
     if (conflict) {
       ctx.ui.notify("hepos: Another extension registered {{hepm}} or its namespace. Review /mcp before signing in.", "warning");

@@ -1,4 +1,4 @@
-// An omp session in a hepos Arena room. `hep alpha arena connect` runs beside the session, holds its credentials
+// An omp or Pi session in a hepos Arena room. `hep alpha arena connect` runs beside the session, holds its credentials
 // and speaks JSON lines. Here are the commands that join and leave, the room tools, and what the model is told.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -91,7 +91,7 @@ interface Connection<C> {
   reason?: string;
   // The room this session was in when it closed, if it connects again by itself.
   back?: string;
-  // Names the omp process that has this session in Arena.
+  // Names the process that has this session in Arena.
   marker?: string;
   online?: boolean;
   stderr: string;
@@ -142,8 +142,8 @@ function destination(room: unknown, name: unknown, workspace: unknown): Join | u
   if (valid(room) && valid(name) && valid(workspace)) return { room, name, workspace };
 }
 
-const markerOf = (env: string, session: string) => /^[\w-]+$/.test(session)
-  ? join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "hep", "arena", `omp-${env}-${session}`) : undefined;
+const markerOf = (harness: string, env: string, session: string) => /^[\w-]+$/.test(session)
+  ? join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "hep", "arena", `${harness}-${env}-${session}`) : undefined;
 const holderOf = (marker: string) => {
   try { return Number(readFileSync(marker, "utf8")); } catch { return 0; }
 };
@@ -154,7 +154,7 @@ const heldElsewhere = (marker: string) => {
   try { return process.kill(holder, 0); } catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
 };
 
-export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin: string, env: string): Arena<C> {
+export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin: string, env: string, harness: "omp" | "pi"): Arena<C> {
   const prefix = `${plugin.replaceAll("-", "_")}_arena`;
   const names = { decide: `${prefix}_decide`, send: `${prefix}_send`, read: `${prefix}_read`, file: `${prefix}_file`, tasks: `${prefix}_tasks`, react: `${prefix}_react`, theme: `${prefix}_theme`, document: `${prefix}_document` };
   const roomTools = Object.values(names);
@@ -263,7 +263,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
 
   // If this fails, a second window cannot tell that this one has the session, and takes it over.
   const mark = (connection: Connection<C>) => {
-    const marker = session && markerOf(env, session);
+    const marker = session && markerOf(harness, env, session);
     if (!marker) return;
     try {
       mkdirSync(dirname(marker), { recursive: true });
@@ -301,7 +301,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     clearImmediate(returning);
     session = ctx.sessionManager.getSessionId();
     const connection: Connection<C> = current = { ctx, calls: new Map(), stderr: "", ...(back && { back: room }) };
-    const args = ["alpha", "arena", "connect", "--env", env, "--harness", "omp", `--session=${session}`,
+    const args = ["alpha", "arena", "connect", "--env", env, "--harness", harness, `--session=${session}`,
       ...(room ? [`--room=${room}`] : []), ...(name ? [`--name=${name}`] : []), ...(workspace ? [`--workspace=${workspace}`] : [])];
     ctx.ui.setStatus(statusKey, "○ Joining Arena");
     const attempt = (file: string, last: boolean) => {
@@ -368,9 +368,9 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
     const saved = remembered = destination(data.room, data.name, data.workspace);
     if (!saved) return;
 
-    // Let omp finish opening the session first.
+    // Let the harness finish opening the session first.
     returning = setImmediate(() => {
-      const marker = markerOf(env, id);
+      const marker = markerOf(harness, env, id);
       // Joining would take the session away from the window that has it. Only the person decides that.
       if (marker && heldElsewhere(marker)) ctx.ui.notify(`This session is in hepos Arena #${saved.room} in another window. /${plugin}-arena join moves it here.`, "info");
       else connect(ctx, saved, true);
@@ -409,7 +409,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
       }), "write",
       async ({ trigger, ...decision }, signal) => quoted(await call("decide", { messageId: trigger, ...decision }, signal)));
 
-    tool<{ target?: string; content?: string; reply_to?: string; send_draft?: boolean; question?: { to: string; text: string; answers?: string[] } }>(
+    tool<{ target?: string; content?: string; reply_to?: string; send_draft?: boolean; question?: Record<string, unknown> }>(
       names.send, "Arena message",
       "Post one message to hepos Arena, where everyone in that room reads it.",
       Type.Object({
@@ -419,9 +419,21 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
         send_draft: Type.Optional(Type.Boolean({ description: "Post the draft that newer messages held back, unchanged, with its question" })),
         question: Type.Optional(Type.Object({
           to: text("@name of the one person who has to answer"),
-          text: text("The question in one sentence that makes sense without the message, up to 300 characters"),
+          text: text("What you need in one sentence that makes sense without the message, up to 300 characters. For a command or steps, what gets done"),
+          kind: Type.Optional(oneOf(["decision", "approval", "command", "step"])),
           answers: Type.Optional(Type.Array(Type.String(), { maxItems: 4, description: "Up to 4 short answers without @ to offer as buttons, such as Yes and No. A click posts the answer at once. Leave them out when the person has to write" })),
-        }, { description: "Use this when you need an answer or a decision from one person: it stays under the room's tabs for them until they answer or dismiss it. Say the same in content, with what they need to decide" })),
+          meanings: Type.Optional(Type.Array(Type.String(), { maxItems: 4, description: "What each answer means for the person, in the same order" })),
+          recommended: Type.Optional(text("The answer you recommend, as in answers")),
+          about: Type.Optional(text("What it is about and why, in a few plain sentences")),
+          blocks: Type.Optional(text("What can't go on without it")),
+          command: Type.Optional(text("command: what to run, complete and ready to paste, without secrets")),
+          where: Type.Optional(text("command: where to run it")),
+          changes: Type.Optional(text("command: what it changes")),
+          expect: Type.Optional(text("command: what the person sees when it worked")),
+          steps: Type.Optional(Type.Array(Type.String(), { maxItems: 10, description: "step: what to do, one action each" })),
+          url: Type.Optional(text("approval: the address of the proposal in hepos Approvals")),
+          shared: Type.Optional(Type.Boolean({ description: "Any owner or admin can do it, not only this person" })),
+        }, { description: "Use this for everything you need from a person: a decision (the default), an approval, a command they have to run or steps only they can do. It stays on their page Waiting for You until it is done. Say the same in content. The skill says what each kind needs" })),
       }), "write",
       async ({ target, content = "", reply_to, send_draft, question }, signal) => {
         if (!content.trim() && !send_draft) throw new Error("content is empty.");

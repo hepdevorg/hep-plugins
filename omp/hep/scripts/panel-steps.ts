@@ -880,14 +880,14 @@ export function createPanel<C extends PanelContext>(host: PanelHost<C>, name: st
           if (!data || typeof data.workspace !== "string" || !data.workspace || !Array.isArray(data.rooms)) {
             return void await control.page({ title, tone: "warn", head: "Could not list Arena channels.",
               lines: [result.code === 2 ? "Update hep to choose a channel here." : "Check your workspace and Arena access.",
-                `You can also use /${name}-arena join <channel> --name <name>.`] });
+                `You can also use /${name}${target.harness === "claude-code" ? ":" : "-"}arena join <channel> --name <name>.`] });
           }
           const workspace: string = data.workspace;
           const rooms: string[] = data.rooms.filter((room: unknown) => typeof room === "string" && room && text(room) === room);
           if (!rooms.length) return void await control.page({ title, head: "No channels available in this workspace." });
           const slug = await project(cwd);
           if (signal.aborted) return;
-          const suggestion = `omp-${slug ?? ""}`.replace(/[^a-z0-9_-]+/gi, "-").slice(0, 64).replace(/-+$/, "");
+          const suggestion = `${target.harness}-${slug ?? ""}`.replace(/[^a-z0-9_-]+/gi, "-").slice(0, 64).replace(/-+$/, "");
           const channels: Omit<Page, "done"> = { title, filter: "", complete: true, options: rooms.map(room => ({ id: `#${room}`, label: `#${room}` })) };
           while (!signal.aborted) {
             const selected = await control.page(channels);
