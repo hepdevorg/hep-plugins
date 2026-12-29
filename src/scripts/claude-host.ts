@@ -301,7 +301,7 @@ export function claudeRoom($: EngineInterface, { environment, plugin }: Target &
     },
     joined: () => seated,
     leave() {
-      void session().then(id => id && $.process.run(["hep", "alpha", "arena", "leave", "--env", environment, "--session", id])).catch(() => { $.ui.toast("Could not leave the room"); });
+      void session().then(id => id ? $.process.run(["hep", "alpha", "arena", "leave", "--env", environment, "--session", id]) : undefined).catch(() => { $.ui.toast("Could not leave the room"); });
     },
     join(_: unknown, { room, name }: { room: string; name: string }) { void command($, `/${plugin}:arena join ${room} --name ${name}`); },
   };
