@@ -6,6 +6,7 @@ SHELL_SCRIPTS = src/scripts/session-start src/scripts/answers src/scripts/room s
 check: generated validate test lint
 
 generated:
+	scripts/vendor-skills --check
 	scripts/generate --check
 	scripts/twice
 

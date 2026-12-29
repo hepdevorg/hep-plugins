@@ -10,8 +10,8 @@
 # package.json, the Pi package of the repository root, which loads pi/hep; and .antigravity-plugin,
 # mcp_config.json and hooks.json, the Antigravity plugin of the repository root (see generate_antigravity_root),
 # with .grok-plugin/plugin.json, the same for Grok Build (see generate_grok_root).
-# Own skills in src/skills are templates (see render); the Built-in skills listed in
-# src/skills.lock are copied as they are, with a usage note added in Hermes and
+# The skills listed as templates in src/skills.lock are rendered (see render); those listed
+# as skills are copied as they are, with a usage note added in Hermes and
 # OpenClaw. Codex, like Claude Code, namespaces a plugin's
 # skills itself; elsewhere a skill is named <plugin>-<name>, a skill hepos-<name>
 # <plugin>-<name>.
