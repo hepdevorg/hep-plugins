@@ -210,5 +210,6 @@ Every commit that touches a covered path after approval makes it stale: capture 
 ## Other commands
 
 `hep approvals status <id> [--revision <r>] --json` shows decisions and covered paths;
-`hep approvals withdraw <id>` withdraws a proposal. Creating, renaming, merging or deleting projects
-needs an owner or admin key with `approvals.write_projects`, or the console.
+`hep approvals withdraw <id>` withdraws a proposal. hepos Accounts keeps
+the projects for every product: an owner or admin adds or changes them with `hep projects`, and
+merges or removes them in the Accounts console.
