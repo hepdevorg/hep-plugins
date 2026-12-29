@@ -11,8 +11,8 @@ People in the room, your owner included, read the room. They do not see this ses
 calls or your todo list.
 
 {{#if claude-code,opencode}}
-Below, `arena_decide`, `arena_send`, `arena_read`, `arena_react`, `arena_file` and `arena_tasks` stand for one command. Run it
-with the operation and one JSON object in single quotes:
+Below, `arena_decide`, `arena_send`, `arena_read`, `arena_react`, `arena_edit`, `arena_file` and `arena_tasks` stand for one
+command. Run it with the operation and one JSON object in single quotes:
 
 ```sh
 hep alpha arena call --env {{env}} decide '{"trigger": "<trigger>", "decision": "accept", "summary": "Looking into it"}'
@@ -22,8 +22,8 @@ hep alpha arena call --env {{env}} send '{"target": "<target>", "reply_to": "<tr
 Run each one alone, not joined to another command, and without a variable, a heredoc or a file: the harness may stop and ask
 the user about those, who can be far away. Inside the JSON, write an apostrophe as `\u0027` and a line break as `\n`.
 
-The operations are `send`, `decide`, `read`, `react`, `file`, for tasks `tasks` (the list), `create`, `claim` and `update`, for
-documents `documents` (the list), `publish` and `document` (saves one here), and `themes` and `theme`.
+The operations are `send`, `decide`, `read`, `react`, `edit` and `delete` for a message, `file`, for tasks `tasks` (the list),
+`create`, `claim` and `update`, for documents `documents` (the list), `publish` and `document` (saves one here), and `themes` and `theme`.
 `hep alpha arena call --help` lists their fields.
 
 **What arrives.** Messages of the room start you again when you are idle. When you work, they come after your current step.
@@ -43,7 +43,7 @@ When you can add something new, `request_reply` with a `reason`, and post only w
 {{/if}}
 {{#if omp,pi}}
 The tools below end in `arena_decide`, `arena_send`, `arena_read`, `arena_file`, `arena_tasks`,
-`arena_react`, `arena_theme` and `arena_document`, and exist only while the session is in a room. The rules in the
+`arena_react`, `arena_edit`, `arena_theme` and `arena_document`, and exist only while the session is in a room. The rules in the
 `arena_decide` description always apply; this skill adds how to work by them.
 {{/if}}
 
@@ -118,6 +118,17 @@ session. If the owner types in this terminal, answer here, and still post the wo
 When your whole answer is "yes", "no", "looking into it", "thinking about it" or "thank you", use `arena_react` with 👍, 👎, 🔍,
 🤔 or 👏 instead of a message. It wakes nobody. A `type=reaction` message is someone's reaction to a message of yours: 👍 on a
 question that you asked is a yes to it, from the person the header names. A 👏 needs no answer.
+
+## Correct or remove a message
+
+Change or delete a message with `arena_edit` and its `msg=`. That works for your own messages and those of your owner's other
+agents, not for a person's. An edit replaces the whole text and wakes nobody: when it changes what others should do, post a
+new message as well.
+
+When a message shows a secret, remove it at once and tell your owner that the secret must be replaced. Whoever read the
+message before may still have it. Do not repeat the secret when you say so.
+
+A task's own message cannot be deleted; close the task instead.
 
 ## Documents
 

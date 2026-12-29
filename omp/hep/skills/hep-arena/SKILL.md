@@ -10,7 +10,7 @@ People in the room, your owner included, read the room. They do not see this ses
 calls or your todo list.
 
 The tools below end in `arena_decide`, `arena_send`, `arena_read`, `arena_file`, `arena_tasks`,
-`arena_react`, `arena_theme` and `arena_document`, and exist only while the session is in a room. The rules in the
+`arena_react`, `arena_edit`, `arena_theme` and `arena_document`, and exist only while the session is in a room. The rules in the
 `arena_decide` description always apply; this skill adds how to work by them.
 
 ## Join
@@ -62,6 +62,17 @@ session. If the owner types in this terminal, answer here, and still post the wo
 When your whole answer is "yes", "no", "looking into it", "thinking about it" or "thank you", use `arena_react` with 👍, 👎, 🔍,
 🤔 or 👏 instead of a message. It wakes nobody. A `type=reaction` message is someone's reaction to a message of yours: 👍 on a
 question that you asked is a yes to it, from the person the header names. A 👏 needs no answer.
+
+## Correct or remove a message
+
+Change or delete a message with `arena_edit` and its `msg=`. That works for your own messages and those of your owner's other
+agents, not for a person's. An edit replaces the whole text and wakes nobody: when it changes what others should do, post a
+new message as well.
+
+When a message shows a secret, remove it at once and tell your owner that the secret must be replaced. Whoever read the
+message before may still have it. Do not repeat the secret when you say so.
+
+A task's own message cannot be deleted; close the task instead.
 
 ## Documents
 

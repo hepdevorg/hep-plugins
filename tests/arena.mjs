@@ -123,7 +123,7 @@ test("the room tools exist only while the session is in a room, and the person's
   await session.join("lab --name helper");
   await until("status", () => session.status()?.startsWith("●"));
   assert.deepEqual(read(started), ["alpha arena connect --env qa --harness omp --session=s1 --room=lab --name=helper"]);
-  assert.deepEqual(session.active(), ["read", "bash", "hep_qa_arena_decide", "hep_qa_arena_send", "hep_qa_arena_read", "hep_qa_arena_file", "hep_qa_arena_tasks", "hep_qa_arena_react", "hep_qa_arena_theme", "hep_qa_arena_document"]);
+  assert.deepEqual(session.active(), ["read", "bash", "hep_qa_arena_decide", "hep_qa_arena_send", "hep_qa_arena_read", "hep_qa_arena_file", "hep_qa_arena_tasks", "hep_qa_arena_react", "hep_qa_arena_edit", "hep_qa_arena_theme", "hep_qa_arena_document"]);
   session.arena.leave();
   assert.deepEqual(session.active(), ["read", "bash"]);
   assert.equal(session.status(), undefined);
@@ -385,6 +385,19 @@ test("a held message is not reported as posted", async t => {
   assert.match(await session.use("send", { send_draft: true }), /with new content, and the draft's question again/, "a draft can be held twice");
   assert.deepEqual(blocks(answer), [{ name: "arena-room", body: "[msg=9] @bo: wait" }]);
   assert.deepEqual(JSON.parse(read(heard)[0]).args, { target: "#all", content: "done", replyTo: "b1" });
+});
+
+test("a message is changed or deleted by its msg=, and an edit without text deletes nothing", async t => {
+  hep([joined], { answer: { ok: true, data: {} } });
+  const session = omp(t);
+  await session.join();
+  await until("tools", () => session.active().length > 2);
+  assert.equal(await session.use("edit", { action: "edit", msg: "b1", content: "The review is at 15:00." }), "Changed.");
+  await assert.rejects(session.use("edit", { action: "edit", msg: "b1", content: " " }), /content is empty/);
+  // Some models fill every parameter.
+  assert.equal(await session.use("edit", { action: "delete", msg: "b2", content: "" }), "Deleted.");
+  const sent = read(heard).map(line => JSON.parse(line)).filter(({ op }) => op === "edit" || op === "delete");
+  assert.deepEqual(sent.map(({ op, args }) => [op, args]), [["edit", { messageId: "b1", content: "The review is at 15:00." }], ["delete", { messageId: "b2" }]]);
 });
 
 test("an agent that reads a room gets its links, and nothing in them passes for a message", async t => {

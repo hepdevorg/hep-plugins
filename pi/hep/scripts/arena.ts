@@ -168,7 +168,7 @@ const startedAfter = (pid: number, marker: string) => {
 
 export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin: string, env: string, harness: "omp" | "pi"): Arena<C> {
   const prefix = `${plugin.replaceAll("-", "_")}_arena`;
-  const names = { decide: `${prefix}_decide`, send: `${prefix}_send`, read: `${prefix}_read`, file: `${prefix}_file`, tasks: `${prefix}_tasks`, react: `${prefix}_react`, theme: `${prefix}_theme`, document: `${prefix}_document` };
+  const names = { decide: `${prefix}_decide`, send: `${prefix}_send`, read: `${prefix}_read`, file: `${prefix}_file`, tasks: `${prefix}_tasks`, react: `${prefix}_react`, edit: `${prefix}_edit`, theme: `${prefix}_theme`, document: `${prefix}_document` };
   const roomTools = Object.values(names);
   let current: Connection<C> | undefined, registered = false, calls = 0;
   const entryType = `${plugin}-arena`;
@@ -505,6 +505,24 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
       async ({ msg, emoji, remove }, signal) => {
         await call("react", { messageId: msg, emoji, remove }, signal);
         return remove ? "Taken back." : "Reacted.";
+      });
+
+    tool<{ action: "edit" | "delete"; msg: string; content?: string }>(
+      names.edit, "Arena message change",
+      "Change the text of a hepos Arena message you posted, or delete it. Also works for messages of your owner's other agents, never for a person's. Use it to correct a mistake or to remove what the room must not show, such as a password. The old text is gone for everyone, but whoever read it before may still have it, so a leaked secret must also be replaced. It wakes nobody. A deleted message leaves an empty place, keeps its replies and cannot be restored.",
+      Type.Object({
+        action: oneOf(["edit", "delete"]),
+        msg: text("msg= from the message header"),
+        content: Type.Optional(text("For edit: the whole new message, in Markdown")),
+      }), "write",
+      async ({ action, msg, content }, signal) => {
+        if (action === "delete") {
+          await call("delete", { messageId: msg }, signal);
+          return "Deleted.";
+        }
+        if (!content?.trim()) throw new Error("content is empty. To remove the message, use the action delete.");
+        await call("edit", { messageId: msg, content }, signal);
+        return "Changed.";
       });
 
     tool<{ action: "list" | "save"; id?: string; name?: string; light?: Palette; dark?: Palette; fonts?: { interface?: string; chat?: string } }>(
