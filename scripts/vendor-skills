@@ -23,8 +23,8 @@ fail() {
   exit 1
 }
 
-checksum() { # of every file in src/skills/, by its path and content
-  (cd "$skills" && find . ! -type d | LC_ALL=C sort | while IFS= read -r file; do
+checksum() { # of every file in src/skills/, by its path and content; Finder adds .DS_Store
+  (cd "$skills" && find . ! -type d ! -name .DS_Store | LC_ALL=C sort | while IFS= read -r file; do
     echo "$(git hash-object --no-filters "$file") $file"
   done) | git hash-object --stdin
 }

@@ -59,7 +59,8 @@ vendored "$(git -C "$vendor/skills" rev-parse HEAD)"
 check 'vendor-skills: the lock tells templates from skills' \
   eq "$(sed -n '/^skill /p; /^template /p' "$lock" | tr '\n' ' ')" 'skill alpha skill gamma template setup '
 check 'vendor-skills: copies a template' grep -q "not the plugin's setup" "$vendor/tree/src/skills/setup/SKILL.md"
-check 'vendor-skills --check: accepts what was vendored' vendored --check
+touch "$vendor/tree/src/skills/.DS_Store"
+check 'vendor-skills --check: accepts what was vendored, also after Finder has shown it' vendored --check
 echo 'changed here' >> "$vendor/tree/src/skills/alpha/SKILL.md"
 check 'vendor-skills --check: refuses a changed copy' refused_for 'is not what was vendored'
 vendored
