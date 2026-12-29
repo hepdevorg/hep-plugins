@@ -715,7 +715,7 @@ test("the panel runs Claude Code's own commands instead of leaving them in the p
   // m does the same from another row, once.
   await f.ready();
   await f.to("Approvals");
-  assert.match(f.shown(), /r Refresh +m Model +Esc Close/);
+  assert.match(f.shown(), /r Refresh +m Model +j Join Arena +Esc Close/);
   await Promise.all([f.key("m"), f.key("m")]);
   await sleep(20);
   assert.deepEqual([f.ran, f.isOpen()], [["/model", "/model"], false]);
