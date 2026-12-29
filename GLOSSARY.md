@@ -62,7 +62,7 @@ Rewriting the models hep configured (Claude Code's mapped and workspace models, 
 _Avoid_: reload, sync
 
 **Built-in skill**:
-A skill from `hepdevorg/skills` that ships inside a plugin version and teaches the agent to use hepos.
+A skill from `hepdevorg/skills` that ships inside a plugin version and teaches the agent to use hepos. The plugin has no other skills. Some are templates there, which the plugin fills in for each harness.
 _Avoid_: bundled skill, core skill
 
 **Registry skill**:

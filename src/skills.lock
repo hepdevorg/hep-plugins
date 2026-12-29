@@ -1,6 +1,7 @@
 # Built-in skills vendored into skills/ by scripts/vendor-skills; run it to change this file.
 repository https://github.com/hepdevorg/skills
-commit 77b6693e2db8951279d6437a384e5ef4003f2841
+commit bf60b7f2bb832822d4f1187d1cab3697c14a3f9f
+checksum e6585c77149b7ad86795d12aacc052c69e936ab5
 skill hepos-approvals
 skill hepos-brain
 skill hepos-gateway
@@ -8,3 +9,14 @@ skill hepos-mcp
 skill hepos-publish
 skill hepos-registry
 skill hepos-workspace
+template arena
+template brain-init
+template doctor
+template hepos-todo-grill-me
+template hepos-todo-implement
+template hepos-todo-spec
+template hepos-todo-tickets
+template hepos-todo
+template panel
+template reload-models
+template setup

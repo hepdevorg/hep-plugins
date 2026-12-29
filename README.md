@@ -990,8 +990,9 @@ The last four are adapted to hepos Todo from Matt Pocock's `grilling`, `to-spec`
 ([mattpocock/skills](https://github.com/mattpocock/skills), MIT; the license is in each skill's folder). They need
 no skill from outside the plugin.
 
-Built-in skills come from [hepdevorg/skills](https://github.com/hepdevorg/skills) at the commit pinned in
-[`src/skills.lock`](src/skills.lock), which lists them: `hepos-brain`, `hepos-workspace` (sign-in,
+Every skill comes from [hepdevorg/skills](https://github.com/hepdevorg/skills) at the commit pinned in
+[`src/skills.lock`](src/skills.lock). Those above are templates there, filled in for each tool. The others are the
+same everywhere: `hepos-brain`, `hepos-workspace` (sign-in,
 workspaces, product access, keys), `hepos-gateway` (models, direct sessions, BYOK), `hepos-mcp` (hepm's
 tools), `hepos-registry`, `hepos-approvals` and `hepos-publish`. Claude Code shows them as
 `/hep:hepos-<name>` and Codex as `$hep:hepos-<name>`; elsewhere a Built-in `hepos-<name>` becomes
@@ -1279,8 +1280,8 @@ src/                              the Plugin source; edit only here
   kiro-instructions.md              the Kiro power's dev.kiro/INSTRUCTIONS.md (a template)
   copilot/, cursor/, grok/          native manifest, MCP server and hook templates
   hermes/, openclaw/                native plugin and provider templates
-  skills/                           own skills (templates) and Built-in skills
-  skills.lock                       the pinned hepdevorg/skills commit and its skills
+  skills/                           copies of the skills and templates in hepdevorg/skills; never change them here
+  skills.lock                       the pinned hepdevorg/skills commit, its skills and templates, and the copies' checksum
 plugins/hep/, plugins/hep-qa/     the Claude Code plugins (generated); their .grok-plugin/ makes them empty in Grok Build
 omp/hep/, omp/hep-qa/             the omp plugins (generated)
 pi/hep/, pi/hep-qa/               the Pi packages (generated); pi/hep-qa is the root of branch pi-qa
@@ -1297,7 +1298,7 @@ scripts/generate                  generates every plugin from src/
 scripts/package-branches          moves the package branches to HEAD's packages
 scripts/release                   releases hep
 scripts/validate                  claude plugin validate --strict, allowing hep-qa no version
-scripts/vendor-skills             vendors the Built-in skills into src/
+scripts/vendor-skills             copies the skills into src/, or checks the copies
 docs/hep-contract.md              every hep command and field the plugin uses
 tests/run                         runs the tests, tests/*.sh, eight files at a time
 tests/lib                         their assertions and fixtures
@@ -1349,8 +1350,8 @@ Antigravity `install_command` (how the user installs the plugin from `main`). `{
 how the user starts that skill in the harness (`/hep:setup`, `/skill:hep-setup`, `@hep-setup`,
 `$hep:setup`, `/hep-setup`), and fails when the harness does not get it. A line `{{#if <a>,<b>}}` keeps the lines up to `{{else}}` or `{{/if}}` when the plugin's harness,
 environment or `versioned` is one of the names; blocks nest, and each has at most one `{{else}}`. A skill whose frontmatter has
-`harnesses: <harness>…` is written only for those (`reload-models` is Claude Code only, `arena` omp, Pi, Claude Code and OpenCode only, `panel` Grok Build only, where it is named like the plugin). Built-in skills
-are copied as they are, with a harness-specific usage note in Hermes and OpenClaw.
+`harnesses: <harness>…` is written only for those (`reload-models` is Claude Code only, `arena` omp, Pi, Claude Code and OpenCode only, `panel` Grok Build only, where it is named like the plugin). Skills that
+are no templates are copied as they are, with a harness-specific usage note in Hermes and OpenClaw.
 In Claude Code and Codex, which prefix a plugin's skills with its name
 themselves, skills keep their names (`/hep:setup`, `$hep:setup`); elsewhere they are
 `<plugin>-<name>`, and a `hepos-<name>` becomes `<plugin>-<name>`; the folder name always
@@ -1421,9 +1422,9 @@ later. `tests/run tests/<file>.sh` runs one file. Set `HERMES_PYTHON` to the Pyt
 With the Antigravity CLI installed,
 `agy plugin validate --strict antigravity/hep` checks an Antigravity plugin against its own loader.
 
-To change the Built-in skills, run `scripts/vendor-skills <commit>` with a `hepdevorg/skills` commit:
-it replaces the skills the previous pin vendored, refuses a skill named like one of the plugin's own,
-and rewrites `src/skills.lock`. `scripts/vendor-skills` alone re-vendors the pinned commit; then run
-`scripts/generate`.
+To change or add a skill, do it in `hepdevorg/skills`, then run `scripts/vendor-skills <commit>` with the merged commit
+and `scripts/generate`. It replaces the skills the previous pin vendored and rewrites `src/skills.lock`.
+`scripts/vendor-skills` alone re-vendors the pinned commit. `make check` (and CI) fails when a skill is only here or
+differs from what was vendored.
 
 MIT licensed.

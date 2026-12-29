@@ -1,12 +1,14 @@
 #!/bin/sh
-# Usage: scripts/vendor-skills [<commit>]
+# Usage: scripts/vendor-skills [<commit> | --check]
 #
-# Vendors the Built-in skills: copies skills/* of the repository named in
-# src/skills.lock, at the commit pinned there (or at <commit>, which
-# becomes the new pin), into src/skills/. The skills the previous pin
-# vendored are replaced; the plugin's own skills are never touched, and a
-# Built-in skill named like one of them is refused. The only change to a skill
-# is a metadata line: `npx skills add hepdevorg/hep-plugins` skips an internal
+# Vendors the Built-in skills: copies skills/* and templates/* of the
+# repository named in src/skills.lock, at the commit pinned there (or at
+# <commit>, which becomes the new pin), into src/skills/. The skills the
+# previous pin vendored are replaced; a skill that is only here is never
+# touched, and a Built-in skill of the same name is refused. --check changes
+# nothing and needs no network: it fails when src/skills/ is not what was
+# vendored. The only change to a skill is a metadata line:
+# `npx skills add hepdevorg/hep-plugins` skips an internal
 # skill, and would else copy it beside the plugin's. OpenClaw reads metadata
 # only as JSON on one line, and Copilot CLI refuses a skill whose metadata has a
 # value that is not a string.
@@ -21,11 +23,29 @@ fail() {
   exit 1
 }
 
-[ "$#" -le 1 ] || fail 'usage: scripts/vendor-skills [<commit>]'
+checksum() { # of every file in src/skills/, by its path and content
+  (cd "$skills" && find . ! -type d | LC_ALL=C sort | while IFS= read -r file; do
+    echo "$(git hash-object --no-filters "$file") $file"
+  done) | git hash-object --stdin
+}
+
+[ "$#" -le 1 ] || fail 'usage: scripts/vendor-skills [<commit> | --check]'
 repository=$(sed -n 's/^repository //p' "$lock")
-pin=${1:-$(sed -n 's/^commit //p' "$lock")}
-previous=$(sed -n 's/^skill //p' "$lock")
+previous=$(sed -n 's/^skill //p; s/^template //p' "$lock")
 [ -n "$repository" ] || fail "$lock names no repository"
+
+if [ "${1:-}" = --check ]; then
+  for dir in "$skills"/*/; do
+    name=$(basename "$dir")
+    printf '%s\n' "$previous" | grep -Fqx -- "$name" ||
+      fail "src/skills/$name is only here. Add it to $repository, then run scripts/vendor-skills <commit>"
+  done
+  [ "$(checksum)" = "$(sed -n 's/^checksum //p' "$lock")" ] ||
+    fail "src/skills/ is not what was vendored. Change skills in $repository, then run scripts/vendor-skills <commit>"
+  exit 0
+fi
+
+pin=${1:-$(sed -n 's/^commit //p' "$lock")}
 [ -n "$pin" ] || fail "$lock pins no commit; pass one"
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/vendor-skills.XXXXXX")
@@ -35,32 +55,37 @@ git -C "$work/src" -c advice.detachedHead=false checkout --quiet "$pin" --
 commit=$(git -C "$work/src" rev-parse HEAD)
 
 vendored=''
-for dir in "$work/src/skills"/*/; do
+entries=''
+for dir in "$work/src/skills"/*/ "$work/src/templates"/*/; do
   [ -f "$dir/SKILL.md" ] || continue
   name=$(basename "$dir")
   if [ -e "$skills/$name" ] && ! printf '%s\n' "$previous" | grep -Fqx -- "$name"; then
-    fail "the Built-in skill $name has the name of one of the plugin's own skills (src/skills/$name)"
+    fail "the Built-in skill $name has the name of a skill that is only here (src/skills/$name)"
   fi
+  case " $vendored " in *" $name "*) fail "$repository has $name in both skills/ and templates/ at $commit" ;; esac
   vendored="$vendored $name"
+  kind=$(basename "$(dirname "$dir")")
+  entries="$entries${kind%s} $name
+"
 done
 [ -n "$vendored" ] || fail "$repository has no skills/<name>/SKILL.md at $commit"
 
 for name in $previous; do
   rm -rf "${skills:?}/$name"
 done
-for name in $vendored; do
-  cp -R "$work/src/skills/$name" "$skills/$name"
+printf '%s' "$entries" | while read -r kind name; do
+  from=$work/src/${kind}s/$name
+  cp -R "$from" "$skills/$name"
   awk '/^metadata:/ { has = 1 } /^---$/ && ++marks == 2 && !has { print "metadata: {\"internal\": \"true\"}" } { print }' \
-    "$work/src/skills/$name/SKILL.md" > "$skills/$name/SKILL.md"
+    "$from/SKILL.md" > "$skills/$name/SKILL.md"
 done
 
 {
   echo '# Built-in skills vendored into skills/ by scripts/vendor-skills; run it to change this file.'
   echo "repository $repository"
   echo "commit $commit"
-  for name in $vendored; do
-    echo "skill $name"
-  done
+  echo "checksum $(checksum)"
+  printf '%s' "$entries"
 } > "$lock"
 
 echo "Vendored$vendored from $repository at $commit."
