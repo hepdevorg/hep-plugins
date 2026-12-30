@@ -31,6 +31,11 @@ When one design is clearly better, submit it alone as an approval.
 **Several screens** that change together go in one proposal (`--screen`), 2 to 12 of them. The reviewer
 decides each one, and the proposal is approved only when every screen is. Each screen is its own approval
 or choice. Send unrelated changes as separate proposals, so one that needs work holds up nothing else.
+Every preview is **one screen of the product at its real size**, as its users see it. Another page, or the
+same page in another state that needs a decision (open, empty, after the click), is another `--screen`. A
+state the reviewer reaches in the mockup needs none. When the repository has a page that shows several
+screens side by side, give `--screen` the address of each one instead: a collage is too small to read, and
+the reviewer can't send back one part of it.
 
 A choice settles the design, not the merge: the winner needs its own approval afterwards. Offer the
 choice on prototypes, before the full implementation.
@@ -97,8 +102,8 @@ hep approvals capture ... \
   same, so the reviewer sees only what you changed. Leaving a screen out takes it out of the proposal.
 
 `capture` renders desktop and mobile, light and dark, locally; nothing is uploaded until `propose`. It
-prints the revision. It does not compare the options: before proposing, check that their after captures
-differ from each other and show the design each is named for.
+prints the revision. Before proposing, open the after captures, desktop and mobile: each shows one screen, and
+the change its label names is in it. For a choice, they also differ from each other. `capture` checks none of this.
 
 With hepm connected, `approvals_propose` (`proposal_id`, the bundle's `manifest.json` unchanged as
 `manifest`, optional `pr`, `project`, `blocks`) does the same as `hep approvals propose`: when it answers
