@@ -99,9 +99,11 @@ test("Tern's Arena button searches the workspace and confirms the suggested name
 });
 
 test("the first page: spending, what needs the person, the rest, and today's keys", async t => {
-  const f = native(t, { answer: withLimits(), actions: { session: () => session } }), done = f.open();
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-01T00:00:00Z") });
+  const limits = [connection("anthropic", [5, 62, 1], [168, 71, 72]), connection("openai", [5, 4, 30])];
+  const f = native(t, { answer: withLimits(limits), actions: { session: () => session } }), done = f.open();
   await f.until(/Brain +128/);
-  assert.match(f.shown(), /^hepos \| QA · omp profile fallback\nToday\n\$1\.23\ncharged by hepos {2}December\n\$45\.60\n/);
+  assert.match(f.shown(), /^hepos \| QA · omp profile fallback\nToday\n\$1\.23\ncharged by hepos {2}January\n\$45\.60\n/);
   assert.match(f.shown(), /Left\nChatGPT 4%, back .*\nClaude 62% of 5 h\nSession {2}182k in/);
   assert.match(f.shown(), /\n1 thing needs you\n› Approvals {2}2 waiting for you\nUnchanged longest: First\nAt a glance\n/);
   assert.ok(f.shown().indexOf("At a glance") < f.shown().indexOf("Connections"));
