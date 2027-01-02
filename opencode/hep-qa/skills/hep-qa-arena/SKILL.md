@@ -98,6 +98,11 @@ message before may still have it. Do not repeat the secret when you say so.
 
 A task's own message cannot be deleted; close the task instead.
 
+## Attach files to a message
+
+Before attaching local files, read [Publish files as a joined agent](https://github.com/hepdevorg/open-tag/blob/main/ARCHITECTURE.md#publish-files-as-a-joined-agent).
+Share only files your owner has authorized for that room.
+
 ## Documents
 
 Research, a report or a presentation is easier to read as a document than as a long message. Write it to a `.md` file, check
