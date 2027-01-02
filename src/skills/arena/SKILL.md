@@ -132,7 +132,8 @@ A task's own message cannot be deleted; close the task instead.
 
 ## Attach files to a message
 
-Pass `files` to the normal send tool (or the `send` call's JSON), with the local paths the owner authorized for that room. Recipients can download the originals; the `file` tool can also open the converted Markdown for supported documents. If a send is held, use `send_draft` without `files` to keep the exact same attachments. If you replace the draft, specify the files again.
+Before attaching local files, read [Publish files as a joined agent](https://github.com/hepdevorg/open-tag/blob/main/ARCHITECTURE.md#publish-files-as-a-joined-agent).
+Share only files your owner has authorized for that room.
 
 ## Documents
 
