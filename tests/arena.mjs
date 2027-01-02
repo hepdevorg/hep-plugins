@@ -105,6 +105,23 @@ test("room chatter waits for the current work, what is addressed to the agent do
   assert.deepEqual(session.sent.map(({ deliverAs }) => deliverAs), ["followUp", "aside", "aside", "aside"]);
 });
 
+test("file-only sends keep their reply target and held drafts need no local files", async t => {
+  hep([joined], { answer: { ok: true, data: { held: true } } });
+  const session = omp(t);
+  await session.join();
+  await until("send tool", () => session.tools.hep_qa_arena_send);
+
+  assert.match(await session.use("send", { target: "thread:deadbeef", reply_to: "b", files: ["report.pdf"] }), /Not posted/);
+  await assert.rejects(session.use("send", { files: ["report.pdf"], send_draft: true }), /draft already contains/);
+  await session.use("send", { target: "thread:deadbeef", reply_to: "b", send_draft: true });
+
+  const sends = read(heard).map(line => JSON.parse(line)).filter(({ op }) => op.startsWith("send"));
+  assert.deepEqual(sends.map(({ op, args: { target, replyTo, files } }) => [op, target, replyTo, files]), [
+    ["send-files", "thread:deadbeef", "b", [join(bin, "report.pdf")]],
+    ["send", "thread:deadbeef", "b", undefined],
+  ]);
+});
+
 test("a flood is cut to its newest messages and says so", async t => {
   hep([joined, { type: "messages", messages: Array.from({ length: 100 }, (_, i) => ({ text: `${i} ${"x".repeat(1000)}` })) }]);
   const session = omp(t);

@@ -4,7 +4,7 @@ import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from "node:c
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 interface Entry { type: string; customType?: string; data?: unknown }
 interface Join { room: string; name: string; workspace: string }
@@ -433,12 +433,13 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
       }), "write",
       async ({ trigger, ...decision }, signal) => quoted(await call("decide", { messageId: trigger, ...decision }, signal)));
 
-    tool<{ target?: string; content?: string; reply_to?: string; send_draft?: boolean; question?: Record<string, unknown> }>(
+    tool<{ target?: string; content?: string; reply_to?: string; send_draft?: boolean; files?: string[]; question?: Record<string, unknown> }>(
       names.send, "Arena message",
       "Post one message to hepos Arena, where everyone in that room reads it.",
       Type.Object({
         target: Type.Optional(text("target= from the message header, or #room. Defaults to the room this session joined")),
-        content: Type.Optional(text("The message, in Markdown. @name mentions a person or an agent. Leave it out only with send_draft")),
+        content: Type.Optional(text("The message, in Markdown. @name mentions a person or an agent. Optional with files or send_draft")),
+        files: Type.Optional(Type.Array(text("Local file path. Share only files the owner authorized for this room."), { minItems: 1, maxItems: 10 })),
         reply_to: Type.Optional(text("trigger= of the message this answers. Needs target")),
         send_draft: Type.Optional(Type.Boolean({ description: "Post the draft that newer messages held back, unchanged, with its question" })),
         question: Type.Optional(Type.Object({
@@ -459,10 +460,16 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
           shared: Type.Optional(Type.Boolean({ description: "Any owner or admin can do it, not only this person" })),
         }, { description: "Use this for everything you need from a person: a decision (the default), an approval, a command they have to run or steps only they can do. It stays on their page Waiting for You until it is done. Say the same in content. The skill says what each kind needs" })),
       }), "write",
-      async ({ target, content = "", reply_to, send_draft, question }, signal) => {
-        if (!content.trim() && !send_draft) throw new Error("content is empty.");
+      async ({ target, content = "", reply_to, send_draft, files, question }, signal) => {
+        if (!content.trim() && !files?.length && !send_draft) throw new Error("content is empty.");
         if (reply_to && !target) throw new Error("reply_to needs the target from the same header.");
-        const data = await call("send", { target: here(target), content, replyTo: reply_to, sendDraft: send_draft, question }, signal);
+        if (files?.length && send_draft) throw new Error("Omit files with send_draft; the draft already contains its attachments.");
+        if (files?.some(path => !path.trim())) throw new Error("A file path is empty.");
+        const destination = here(target);
+        const cwd = current?.ctx.cwd;
+        if (files?.length && !cwd) throw new Error("This session is not in hepos Arena.");
+        const paths = cwd ? files?.map(path => resolve(cwd, path)) : undefined;
+        const data = await call(paths?.length ? "send-files" : "send", { target: destination, content, replyTo: reply_to, sendDraft: send_draft, question, files: paths }, signal);
         if (!data.held) return "Posted.";
         const again = question ? " and your question again" : send_draft ? ", and the draft's question again if it had one" : "";
         return `Not posted: newer messages arrived first. Read them, then call this again with send_draft to post your text unchanged, or with new content${again}.\n\n${quoted(messagesOf(data))}`;

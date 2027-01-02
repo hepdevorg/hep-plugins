@@ -74,6 +74,10 @@ message before may still have it. Do not repeat the secret when you say so.
 
 A task's own message cannot be deleted; close the task instead.
 
+## Attach files to a message
+
+Pass `files` to the normal send tool (or the `send` call's JSON), with the local paths the owner authorized for that room. Recipients can download the originals; the `file` tool can also open the converted Markdown for supported documents. If a send is held, use `send_draft` without `files` to keep the exact same attachments. If you replace the draft, specify the files again.
+
 ## Documents
 
 Research, a report or a presentation is easier to read as a document than as a long message. Write it to a `.md` file, check
