@@ -4,7 +4,7 @@ import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from "node:c
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, sep } from "node:path";
 
 interface Entry { type: string; customType?: string; data?: unknown }
 interface Join { room: string; name: string; workspace: string }
@@ -231,17 +231,24 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
   };
 
   const write = (connection: Connection<C>, command: { id?: string; op: string; args?: object }) => {
-    if (connection.child?.stdin.writable) connection.child.stdin.write(`${JSON.stringify(command)}\n`);
+    const stdin = connection.child?.stdin;
+    if (!stdin?.writable) return false;
+    stdin.write(`${JSON.stringify(command)}\n`);
+    return true; // Backpressure still means the line was queued.
   };
 
   const call = (op: string, args: object, signal: AbortSignal | undefined) => {
-    const { promise, resolve, reject } = Promise.withResolvers<Answer>();
     const connection = current;
     if (!connection?.agent) throw new Error(`This session is not in hepos Arena. Its owner can join with /${plugin}-arena join.`);
+    const stopped = "Stopped waiting. hepos Arena may still have received this.";
+    if (signal?.aborted) throw new Error(stopped);
+    const { promise, resolve, reject } = Promise.withResolvers<Answer>();
     const id = String(++calls);
+    let submitted = false;
     const abort = () => {
       connection.calls.delete(id);
-      reject(new Error("Stopped waiting. hepos Arena may still have received this."));
+      if (submitted && op === "send-files") write(connection, { op: "cancel", args: { id } });
+      reject(new Error(stopped));
     };
     connection.calls.set(id, event => {
       connection.calls.delete(id);
@@ -251,8 +258,7 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
       else reject(new Error(`hepos Arena refused: ${event.error ?? "no reason given"}${event.code ? ` (${event.code})` : ""}`));
     });
     signal?.addEventListener("abort", abort, { once: true });
-    if (signal?.aborted) abort();
-    else write(connection, { id, op, args });
+    submitted = write(connection, { id, op, args });
     return promise;
   };
 
@@ -468,7 +474,8 @@ export function registerArena<C extends ArenaContext>(host: ArenaHost<C>, plugin
         const destination = here(target);
         const cwd = current?.ctx.cwd;
         if (files?.length && !cwd) throw new Error("This session is not in hepos Arena.");
-        const paths = cwd ? files?.map(path => resolve(cwd, path)) : undefined;
+        // Let the filesystem resolve components such as symlink/.. in order.
+        const paths = cwd ? files?.map(path => isAbsolute(path) ? path : `${cwd}${cwd.endsWith(sep) ? "" : sep}${path}`) : undefined;
         const data = await call(paths?.length ? "send-files" : "send", { target: destination, content, replyTo: reply_to, sendDraft: send_draft, question, files: paths }, signal);
         if (!data.held) return "Posted.";
         const again = question ? " and your question again" : send_draft ? ", and the draft's question again if it had one" : "";

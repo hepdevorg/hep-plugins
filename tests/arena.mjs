@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
@@ -18,8 +18,8 @@ after(() => { Object.assign(process.env, { PATH: path, HOME: home }); rmSync(bin
 const joined = { type: "joined", agent: "ada-omp", room: "all", workspace: "w1", url: "https://arena/room" };
 const lines = events => events.map(event => typeof event === "string" ? event : JSON.stringify(event)).join("\n") + "\n";
 
-// answer: what this hep says to every command with an ID.
-function hep(events, { answer, exit, stderr = "" } = {}) {
+// answer: what this hep says to commands with an ID unless the operation is held.
+function hep(events, { answer, exit, stderr = "", hold } = {}) {
   runs++;
   [say, heard, started] = ["say", "heard", "started"].map(name => join(bin, `${name}-${runs}`));
   writeFileSync(say, lines(events));
@@ -31,8 +31,8 @@ process.stderr.write(${JSON.stringify(stderr)});
 ${exit === undefined ? `
 require("node:readline").createInterface({ input: process.stdin }).on("line", line => {
   appendFileSync(${JSON.stringify(heard)}, line + "\\n");
-  const { id } = JSON.parse(line);
-  if (id) console.log(JSON.stringify({ type: "result", id, ...${JSON.stringify(answer ?? { ok: true, data: {} })} }));
+  const { id, op } = JSON.parse(line);
+  if (id && op !== ${JSON.stringify(hold)}) console.log(JSON.stringify({ type: "result", id, ...${JSON.stringify(answer ?? { ok: true, data: {} })} }));
 }).on("close", () => appendFileSync(${JSON.stringify(heard)}, "closed\\n"));` : `process.exitCode = ${exit};`}
 `, { mode: 0o700 });
   Object.assign(process.env, { PATH: bin, HOME: bin, XDG_STATE_HOME: join(bin, "state") });
@@ -74,7 +74,7 @@ function omp(t, branch = []) {
     join: (args = "") => commands["hep-qa-arena"].handler(`join ${args}`, ctx),
     leave: () => commands["hep-qa-arena"].handler("leave", ctx),
     start: () => arena.start(ctx, branch),
-    use: async (tool, params) => (await tools[`hep_qa_arena_${tool}`].execute("1", params, undefined)).content[0].text,
+    use: async (tool, params, signal) => (await tools[`hep_qa_arena_${tool}`].execute("1", params, signal)).content[0].text,
   };
 }
 const blocks = text => [...text.matchAll(/^<(arena-\w+) id="([^"]+)">\n([\s\S]*?)\n<\/\1 id="\2">$/gm)].map(([, name,, body]) => ({ name, body }));
@@ -120,6 +120,48 @@ test("file-only sends keep their reply target and held drafts need no local file
     ["send-files", "thread:deadbeef", "b", [join(bin, "report.pdf")]],
     ["send", "thread:deadbeef", "b", undefined],
   ]);
+});
+
+test("attachment sends preserve filesystem lookup through symlink/..", async t => {
+  hep([joined]);
+  const session = omp(t);
+  const cwd = mkdtempSync(join(bin, "paths-"));
+  session.ctx.cwd = cwd;
+  mkdirSync(join(cwd, "actual", "child"), { recursive: true });
+  symlinkSync(join(cwd, "actual", "child"), join(cwd, "link"), "dir");
+  writeFileSync(join(cwd, "actual", "report.pdf"), "authorized file");
+  writeFileSync(join(cwd, "report.pdf"), "different file");
+  const relative = "link/../report.pdf";
+  const absolute = `${cwd}/${relative}`;
+
+  await session.join();
+  await until("send tool", () => session.tools.hep_qa_arena_send);
+  await session.use("send", { files: [relative, absolute] });
+  const { args } = JSON.parse(read(heard)[0]);
+  assert.deepEqual(args.files, [absolute, absolute]);
+  assert.deepEqual(args.files.map(path => readFileSync(path, "utf8")), ["authorized file", "authorized file"]);
+});
+
+test("only a submitted attachment send emits cancel with its original wire ID", async t => {
+  hep([joined], { hold: "send-files" });
+  const session = omp(t);
+  await session.join();
+  await until("send tool", () => session.tools.hep_qa_arena_send);
+
+  await assert.rejects(session.use("send", { files: ["never.pdf"] }, AbortSignal.abort()), /Stopped waiting/);
+  const controller = new AbortController();
+  const canceled = assert.rejects(session.use("send", { files: ["report.pdf"] }, controller.signal), /Stopped waiting/);
+  await until("attachment send", () => read(heard).some(line => JSON.parse(line).op === "send-files"));
+  controller.abort();
+  await canceled;
+  await session.use("read", {}); // The reply ensures the bridge has read every earlier line.
+
+  const [send, cancel, readCommand, ...later] = read(heard).map(line => JSON.parse(line));
+  assert.equal(send.op, "send-files");
+  assert.deepEqual(send.args.files, [join(bin, "report.pdf")]);
+  assert.deepEqual(cancel, { op: "cancel", args: { id: send.id } });
+  assert.equal(readCommand.op, "read");
+  assert.deepEqual(later, []);
 });
 
 test("a flood is cut to its newest messages and says so", async t => {
@@ -546,12 +588,13 @@ test("a document is published by its path, and a new version keeps the room it i
   assert.deepEqual(["publish", "list", "read"].map(action => approval({ action })), ["write", "read", "read"]);
 });
 
-test("a hep that cannot open files yet asks for an update", async t => {
+test("a hep that cannot open or send files yet asks for an update", async t => {
   hep([joined], { answer: { error: "unknown operation", code: "UNKNOWN_OPERATION" } });
   const session = omp(t);
   await session.join();
   await until("tools", () => session.active().length > 2);
   await assert.rejects(session.use("file", { id: "f1" }), /cannot do this in Arena yet.*update hep/i);
+  await assert.rejects(session.use("send", { files: ["report.pdf"] }), /cannot do this in Arena yet.*update hep/i);
 });
 
 test("the person reads what to do, not what caused it", async t => {
